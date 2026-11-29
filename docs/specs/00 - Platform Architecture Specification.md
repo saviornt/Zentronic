@@ -218,6 +218,24 @@ Harnesses may also maintain private domain-specific storage.
 
 The data plane must remain logically separate from the control plane and execution plane.
 
+### 3.6 Platform-level and harness-level orchestration
+
+Zentronic provides orchestration at the platform level, while each harness remains responsible for its own internal operating strategy.
+
+**Platform-level orchestration** coordinates independently managed harnesses and platform components. The native Workflow Engine owns cross-harness workflow definitions, versions, triggers, scheduling, approvals, durable workflow and task state, retries between workflow steps, and recovery. It invokes harnesses through authorized Harness Management interfaces and treats each harness operation as a declared capability with an explicit input, output, and execution contract.
+
+**Harness-level orchestration** is the responsibility of the harness. A harness may define, bundle, reference, instantiate, configure, delegate work to, and coordinate its own agents or subagents. It owns its internal task decomposition, agent selection and delegation, context and memory strategy, internal model/tool selection within granted permissions, agent-level evaluation, and internal retry or handoff behavior. A harness may implement these functions using its own framework or delegate them to an external service, provided the integration is authorized and declared.
+
+The boundary is intentional:
+
+- Zentronic manages harness packages, installations, instances, runtime environments, platform permissions, resource limits, and cross-harness operations.
+- The harness manages its internal agents and specialized task execution. Zentronic does not need to understand or persist the harness's private agent graph to supervise the harness as a platform resource.
+- The Harness Runtime supervises the harness workload; it does not become the agent orchestrator merely because agent processes execute inside that workload.
+- The Workflow Engine may invoke an independently installed Agent component directly when a workflow explicitly models that agent as a platform-level step. This does not grant it ownership of agents that are internal to a harness.
+- Harnesses may continue supported local operations without continuous availability of the platform Workflow Engine, subject to platform security, resource, and dependency policies.
+
+A harness cannot use its internal orchestration layer to expand its granted permissions, bypass platform gateways, or access another harness's private state. Platform policy and authorization remain authoritative at every enforcement boundary.
+
 ## 4. Universal Component Architecture
 
 The universal component system is the central extensibility mechanism.
