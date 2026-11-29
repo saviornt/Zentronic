@@ -63,7 +63,7 @@ The phase must follow the Platform Foundation Implementation Specification (Docu
 
 ## 4. Governing decisions and constraints
 
-The phase implements the P0 baseline recorded in Document 07, particularly:
+The phase implements the P0 baseline recorded in Document 07 and the required foundation milestones in Document 08. Document 07 groups durable execution decisions TADR-007 and TADR-008 under its second dependency phase, while Document 08 includes an initial durable execution foundation in its platform-foundation milestones and completion criteria. To preserve both documents, Phase 1 delivers the foundational PostgreSQL task/worker/lease and outbox/dispatcher infrastructure; Phase 2 builds the native Workflow domain and orchestration semantics on top of it. In particular:
 
 - TADR-001 modular monolith.
 - TADR-002 Python 3.14+.
