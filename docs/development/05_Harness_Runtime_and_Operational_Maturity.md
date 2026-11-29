@@ -73,7 +73,6 @@ Security is continuous across all phases. Phase 1 establishes local identity, au
 
 - TADR-024 OCI-compatible runtime interface and TADR-025 Docker/Compose initial runtime direction.
 - TADR-016 optional OIDC, TADR-022 pgvector, TADR-023 analytical stack, TADR-034 OpenTelemetry, TADR-035 usage event ledger, TADR-036 coordinated backup/recovery, and TADR-037 harness autonomy.
-- TADR-020 S3-compatible storage and TADR-021 Redis may be implemented as optional P1 adapters; neither may replace authoritative PostgreSQL or Data Plane storage.
 - Document 09 defines runtime entities, state, provisioning, isolation, resources, supervision, recovery, and adapter contracts.
 - Document 05 requires deterministic security enforcement and defense in depth.
 - Resource Management owns allocation and scheduling policy; Harness Runtime enforces assigned limits and reports observed consumption.
@@ -167,9 +166,7 @@ Apply secure defaults appropriate to the deployment profile:
 - Document consistency boundaries and backup sequencing.
 - Demonstrate restore into a clean environment and verify references/integrity.
 - Define retention, encryption, access control, and recovery objectives as implementation decisions.
-- Add S3-compatible storage adapter through existing abstraction where approved.
-- Add Redis only for transient cache/coordination; never authoritative task/workflow/resource state.
-- Add pgvector and analytical processing only against defined Data Plane contracts and validated use cases.
+- Add pgvector and analytical processing only against defined Data Plane contracts and validated use cases. S3-compatible storage and Redis transient caching are planned in Phase 3 in accordance with the dependency order in Document 07.
 
 ### 5.10 Optional external identity
 
@@ -261,7 +258,7 @@ Apply secure defaults appropriate to the deployment profile:
 - [ ] Security monitoring, incident records, and authorized containment/isolation actions are available.
 - [ ] Sensitive administrative operations and break-glass access are separately controlled and audited.
 - [ ] Development, self-hosted, and production security profiles are documented and validated.
-- [ ] P1 S3/Redis/vector/analytical capabilities, if included, preserve authoritative storage/state boundaries.
+- [ ] P1 vector and analytical capabilities, if included, preserve Data Plane and subsystem ownership boundaries.
 - [ ] Harness autonomy is validated within explicit identity, permission, resource, and audit constraints.
 - [ ] Operational and recovery runbooks are documented.
 
