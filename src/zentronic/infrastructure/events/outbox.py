@@ -33,15 +33,17 @@ class Outbox:
         self,
         session: AsyncSession,
         *,
-        organization_id: UUID,
+        organization_id: UUID | None,
         event_type: str,
         payload: dict[str, object],
         correlation_id: str | None = None,
+        event_id: UUID | None = None,
     ) -> OutboxEvent:
         """Add an event to the active transaction; caller commits domain + event."""
         if not event_type or len(event_type) > 160:
             raise ValueError("Invalid event type")
         event = OutboxEvent(
+            id=event_id or UUID(int=0) if event_id is not None else None,
             organization_id=organization_id,
             event_type=event_type,
             payload=payload,
