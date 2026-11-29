@@ -40,7 +40,18 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             if settings.secrets_master_key is not None
             else None
         )
-        secrets = LocalEncryptedSecrets(encoded_key) if encoded_key else None
+        secrets = (
+            LocalEncryptedSecrets(
+                encoded_key,
+                key_id=settings.secrets_master_key_id,
+                decryption_keys={
+                    key_id: key.get_secret_value()
+                    for key_id, key in settings.secrets_decryption_keys.items()
+                },
+            )
+            if encoded_key
+            else None
+        )
         if settings.environment == "production" and secrets is None:
             raise ValueError("ZENTRONIC_SECRETS_MASTER_KEY is required in production")
         session_factory = async_sessionmaker(
