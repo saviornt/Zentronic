@@ -94,6 +94,21 @@ The platform consists of five principal architectural areas:
 
 Infrastructure provides the underlying compute, storage, networking, and container execution capabilities.
 
+These five areas are architectural groupings, not five additional planes. They map to the canonical logical planes defined by the Platform Architecture Baseline (Document 06):
+
+| Document 00 architectural area | Canonical plane or responsibility |
+|---|---|
+| Management and Marketplace Layer | User-facing product and management capabilities spanning the Control Plane; marketplace distribution is not an execution authority |
+| Control Plane | Control Plane |
+| Runtime and Execution Plane | Execution Plane |
+| Shared Services Layer | Reusable services implemented by their authoritative owners; not a separate authority plane |
+| Shared Data Plane | Data Plane |
+| Identity, authorization, security enforcement, and audit | Security Plane, regardless of which layer consumes those services |
+| Logs, metrics, traces, health, and operational diagnostics | Observability Plane |
+| Compute, storage, networking, and container infrastructure | Underlying infrastructure supporting all planes |
+
+Security and Observability are cross-cutting logical planes, not merely optional shared services. The five-area overview remains useful as a product/system decomposition; Document 06 is authoritative for plane boundaries and subsystem ownership.
+
 ### 3.1 Management and Marketplace Layer
 
 Provides the user-facing interfaces for operating the platform.
@@ -251,13 +266,15 @@ Each package must declare:
 
 ### 4.3 Component lifecycle
 
-Supported lifecycle states:
+The universal component lifecycle must support the states defined by the Universal Component Specification (Document 01):
 
 - Registered
 - Validating
 - Validated
 - Installing
-- Provisioning
+- Installed
+- Configuring
+- Starting
 - Running
 - Degraded
 - Failed
@@ -268,7 +285,7 @@ Supported lifecycle states:
 - Removing
 - Archived
 
-The control plane must reconcile desired component state with actual runtime state.
+Not every component category uses every state. Provisioning is an installation/runtime operation, not an additional universal component state. Harness runtime-instance lifecycle is defined separately by the Harness Runtime Specification (Document 09). The owning subsystem reconciles desired and observed state; component installation state must not be inferred solely from runtime state.
 
 ### 4.4 Package versioning
 
@@ -740,26 +757,34 @@ The SDK must be backed by language-neutral contracts so other languages can be s
 
 The control plane will expose versioned management APIs.
 
-Proposed initial namespaces:
+The following namespaces summarize the intended domain capabilities. The canonical external REST route catalog is maintained in the Platform Backend API Specification (Document 10); this list must not be interpreted as an independent or competing route definition.
 
 - `/api/v1/components`
-- `/api/v1/marketplace`
+- `/api/v1/installations`
+- `/api/v1/marketplace` (planned Marketplace API; detailed contract is future scope)
 - `/api/v1/harnesses`
-- `/api/v1/instances`
-- `/api/v1/tasks`
 - `/api/v1/workflows`
+- `/api/v1/workflow-executions`
 - `/api/v1/models`
-- `/api/v1/deployments`
-- `/api/v1/mcp`
-- `/api/v1/datasets`
+- `/api/v1/model-deployments`
+- `/api/v1/model-invocations`
+- `/api/v1/mcp-servers`
+- `/api/v1/connectors` (planned Connector API; detailed contract is future scope)
+- `/api/v1/data/resources`
+- `/api/v1/data/datasets`
 - `/api/v1/artifacts`
+- `/api/v1/roles`
 - `/api/v1/policies`
-- `/api/v1/nodes`
-- `/api/v1/events`
-- `/api/v1/audit`
-- `/api/v1/billing`
+- `/api/v1/resources`
+- `/api/v1/nodes` (distributed node operations; P2/future scope)
+- `/api/v1/operations`
+- `/api/v1/audit/events`
+- `/api/v1/usage`
+- `/api/v1/billing` (managed-cloud/future billing scope)
 
-These are proposed API contracts and are not existing endpoints.
+Generic `/instances`, `/tasks`, `/deployments`, `/mcp`, and `/audit` roots are not canonical public resource collections. Instance, task, deployment, MCP, and audit operations are exposed through their owning domain routes in Document 10.
+
+The task contract below describes a logical execution request. It does not require a generic public `/tasks` endpoint; workflow task execution is inspected through the workflow-execution API, while infrastructure task delivery remains internal.
 
 ### 11.1 Common task contract
 
@@ -939,32 +964,37 @@ The architecture must not couple harness business logic to a specific container 
 
 ## 14. Technology Baseline
 
-The following is the proposed initial technology stack. Dependencies remain subject to licensing, maintenance, security, and resource evaluation.
+The following summary is aligned with the selected implementation directions in the Technical Architecture Decision Register (Document 07). Where an earlier technology candidate differs from a recorded TADR, the TADR is authoritative. Priorities distinguish the initial foundation from production-readiness and distributed capabilities.
 
-| Area | Proposed technology |
-|---|---|
-| Primary language | Python 3.14+ |
-| API framework | FastAPI |
-| Validation | Pydantic v2 |
-| ORM | SQLAlchemy 2.x |
-| Migrations | Alembic |
-| Control-plane database | PostgreSQL |
-| Cache | Redis |
-| Object storage | S3-compatible |
-| Containers | Docker |
-| Single-node deployment | Docker Compose |
-| Distributed deployment | k3s/Kubernetes |
-| Event infrastructure | NATS JetStream candidate |
-| Workflow backend | Native engine; Temporal optional candidate |
-| Analytics | Parquet, DuckDB, Polars |
-| Vector retrieval | pgvector initially |
-| Model runtimes | Ollama, llama.cpp, compatible endpoints |
-| Identity | Keycloak candidate |
-| Policy | Open Policy Agent candidate |
-| Secrets | OpenBao candidate |
-| Observability | OpenTelemetry, Prometheus, Grafana |
+| Area | Selected direction | Priority/status |
+|---|---|---|
+| Primary language | Python 3.14+ | P0 |
+| API framework and validation | FastAPI and Pydantic v2 | P0 |
+| ORM and migrations | SQLAlchemy 2 async and Alembic | P0 |
+| Relational database | PostgreSQL | P0 |
+| Cache | Redis for transient state and cache | P1 |
+| Artifact storage | Filesystem through a replaceable storage abstraction | P0 |
+| Object storage | S3-compatible adapter | P1 |
+| Runtime | OCI-compatible interface; Docker and Docker Compose initially | P0 |
+| Alternative runtimes | Podman and Kubernetes adapters | P2/deferred |
+| Initial task and event durability | PostgreSQL-backed task queue and transactional outbox | P0 |
+| Distributed messaging | NATS JetStream adapter | P2/deferred |
+| Workflow execution | Native durable workflow engine; no mandatory Temporal dependency | P0 |
+| External workflow backend | Temporal may be evaluated as an optional future backend | Deferred |
+| Analytics | Parquet, DuckDB, Polars | P1 |
+| Vector retrieval | pgvector initially | P1 |
+| Model integration | Provider adapter architecture | P0 |
+| Local model runtimes | Ollama and llama.cpp as candidate integrations; select per deployment requirements | Candidate integrations, not mandated dependencies |
+| Identity | Native local identity | P0 |
+| External identity | Optional OIDC | P1 |
+| Authorization | Native deterministic RBAC/ABAC | P0 |
+| External policy engine | OPA adapter | P2/deferred |
+| Secrets | Native encrypted secrets interface and local backend | P0 |
+| External secrets backend | OpenBao adapter | P2/deferred |
+| Observability | OpenTelemetry | P1 |
+| Metrics and dashboards | Prometheus and Grafana candidates | Optional integrations |
 
-The architecture should favor a modular monolith initially rather than prematurely creating numerous independently deployed microservices.
+The architecture should favor a modular monolith initially rather than prematurely creating numerous independently deployed microservices. This table summarizes the current implementation baseline; detailed rationale, alternatives, and validation requirements remain in Document 07.
 
 ## 15. Multi-Tenancy and Cloud Architecture
 
@@ -1446,6 +1476,8 @@ The Research Harness should accept research tasks, access approved datasets, inv
 It should not require financial execution permissions or unrestricted access to external services.
 
 ## 21. Foundational Design Decisions
+
+Cross-specification authority, subsystem ownership, and shared architectural contracts are governed by the Platform Architecture Baseline (Document 06). Technical implementation selections are governed by the Technical Architecture Decision Register (Document 07). The canonical backend API contract is governed by the Platform Backend API Specification (Document 10).
 
 The following decisions form the current project baseline:
 
