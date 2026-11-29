@@ -60,7 +60,7 @@ class Settings(BaseSettings):
         "secrets_master_key", "smtp_password", "otlp_headers", mode="before"
     )
     @classmethod
-    def empty_secrets_are_unset(cls, value):
+    def empty_secrets_are_unset(cls, value: object) -> object:
         """Treat blank optional secret settings as absent rather than empty credentials."""
         return None if value == "" else value
 
@@ -68,7 +68,7 @@ class Settings(BaseSettings):
         "smtp_host", "smtp_sender", "smtp_username", "otlp_endpoint", mode="before"
     )
     @classmethod
-    def empty_optional_strings_are_unset(cls, value):
+    def empty_optional_strings_are_unset(cls, value: object) -> object:
         """Treat blank optional endpoint and identity settings as absent."""
         return None if value == "" else value
 
