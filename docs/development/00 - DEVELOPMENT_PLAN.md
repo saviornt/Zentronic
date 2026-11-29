@@ -140,7 +140,7 @@ Major areas:
 - Installation, configuration, update, rollback, and removal lifecycle.
 - Data Plane resource and artifact identities.
 - Artifact metadata and storage abstraction.
-- Initial filesystem storage adapter.
+- Initial filesystem storage adapter, followed by optional P1 S3-compatible storage and Redis transient cache adapters.
 - Namespaces, ownership, and access policies.
 - Data Access Gateway.
 - Artifact integrity, versioning, provenance, and lifecycle management.
@@ -192,7 +192,6 @@ Major areas:
 - Backup and restore procedures.
 - Usage metering and resource accounting.
 - External identity integration where approved (including the optional OIDC direction).
-- Optional S3-compatible storage and Redis transient caching through existing interfaces.
 - Vector search and analytical processing capabilities where required by the platform scope.
 - Additional security and operational validation.
 - Harness autonomy and bounded independent operation.
