@@ -1,0 +1,249 @@
+"""Authorization-aware encrypted secret persistence and key rotation."""
+
+import re
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from zentronic.infrastructure.database.models_security import SecretRecord
+from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+
+_SECRET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$")
+
+
+class SecretService:
+    """Persist ciphertext only and authorize every secret operation."""
+
+    def __init__(
+        self,
+        encryption: LocalEncryptedSecrets,
+        authorization: PersistentAuthorizationService,
+        audit: AuditService,
+    ) -> None:
+        self._encryption = encryption
+        self._authorization = authorization
+        self._audit = audit
+
+    @staticmethod
+    def _context(organization_id: UUID, secret_id: UUID) -> bytes:
+        """Bind ciphertext to the exact tenant and secret record."""
+        return f"zentronic:secret:{organization_id}:{secret_id}".encode("ascii")
+
+    async def create(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        name: str,
+        value: bytes,
+    ) -> SecretRecord:
+        """Create a new encrypted secret after an explicit authorization decision."""
+        if not _SECRET_NAME.fullmatch(name):
+            raise ValueError("Secret name contains unsupported characters")
+        if not value or len(value) > 1_048_576:
+            raise ValueError("Secret value must contain between 1 byte and 1 MiB")
+        await self._authorization.authorize(
+            session, principal, action="create", resource_type="secret"
+        )
+        existing = await session.scalar(
+            select(SecretRecord.id).where(
+                SecretRecord.organization_id == principal.organization_id,
+                SecretRecord.name == name,
+                SecretRecord.deleted_at.is_(None),
+            )
+        )
+        if existing is not None:
+            raise ValueError("Secret name already exists in this organization")
+        secret_id = uuid4()
+        record = SecretRecord(
+            id=secret_id,
+            organization_id=principal.organization_id,
+            name=name,
+            ciphertext=self._encryption.encrypt(
+                value, context=self._context(principal.organization_id, secret_id)
+            ),
+            version=1,
+            created_by=principal.user_id,
+        )
+        session.add(record)
+        await session.flush()
+        await self._audit.record(
+            session,
+            action="secret.created",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return record
+
+    async def read(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        secret_id: UUID,
+    ) -> tuple[SecretRecord, bytes]:
+        """Authorize and decrypt one secret; plaintext is returned only to the caller."""
+        record = await session.scalar(
+            select(SecretRecord).where(
+                SecretRecord.id == secret_id,
+                SecretRecord.organization_id == principal.organization_id,
+                SecretRecord.deleted_at.is_(None),
+            )
+        )
+        if record is None:
+            raise KeyError("Secret not found")
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="read",
+            resource_type="secret",
+            resource_id=str(secret_id),
+        )
+        try:
+            value = self._encryption.decrypt(
+                record.ciphertext,
+                context=self._context(principal.organization_id, secret_id),
+            )
+        except ValueError:
+            await self._audit.record(
+                session,
+                action="secret.decrypt",
+                outcome="failure",
+                organization_id=principal.organization_id,
+                principal_id=principal.user_id,
+            )
+            raise
+        await self._audit.record(
+            session,
+            action="secret.read",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return record, value
+
+    async def update(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        secret_id: UUID,
+        value: bytes,
+    ) -> SecretRecord:
+        """Replace secret material and increment its metadata version."""
+        if not value or len(value) > 1_048_576:
+            raise ValueError("Secret value must contain between 1 byte and 1 MiB")
+        record = await session.scalar(
+            select(SecretRecord)
+            .where(
+                SecretRecord.id == secret_id,
+                SecretRecord.organization_id == principal.organization_id,
+                SecretRecord.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if record is None:
+            raise KeyError("Secret not found")
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="update",
+            resource_type="secret",
+            resource_id=str(secret_id),
+        )
+        record.ciphertext = self._encryption.encrypt(
+            value, context=self._context(principal.organization_id, secret_id)
+        )
+        record.version += 1
+        record.updated_at = datetime.now(UTC)
+        await self._audit.record(
+            session,
+            action="secret.updated",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return record
+
+    async def delete(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        secret_id: UUID,
+    ) -> None:
+        """Soft-delete a secret after authorization while preserving auditability."""
+        record = await session.scalar(
+            select(SecretRecord)
+            .where(
+                SecretRecord.id == secret_id,
+                SecretRecord.organization_id == principal.organization_id,
+                SecretRecord.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if record is None:
+            raise KeyError("Secret not found")
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="delete",
+            resource_type="secret",
+            resource_id=str(secret_id),
+        )
+        record.deleted_at = datetime.now(UTC)
+        record.ciphertext = b""
+        record.version += 1
+        await self._audit.record(
+            session,
+            action="secret.deleted",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+
+    async def rotate_encryption_batch(
+        self, session: AsyncSession, *, limit: int = 100
+    ) -> int:
+        """Re-encrypt a bounded batch with the active key; old keys must remain loaded."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("Rotation batch size must be between 1 and 1000")
+        records = list(
+            (
+                await session.scalars(
+                    select(SecretRecord)
+                    .where(
+                        SecretRecord.deleted_at.is_(None),
+                    )
+                    .order_by(SecretRecord.created_at)
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
+                )
+            ).all()
+        )
+        rotated = 0
+        for record in records:
+            key_id = self._encryption.ciphertext_key_id(record.ciphertext)
+            if key_id == self._encryption.active_key_id:
+                continue
+            record.ciphertext = self._encryption.reencrypt(
+                record.ciphertext,
+                context=self._context(record.organization_id, record.id),
+            )
+            record.version += 1
+            record.updated_at = datetime.now(UTC)
+            rotated += 1
+        if rotated:
+            await self._audit.record(
+                session,
+                action="secret.encryption_key_rotated",
+                outcome="success",
+                detail=f"rotated_records={rotated}",
+            )
+        return rotated
