@@ -16,7 +16,7 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
         request_id = str(uuid4())
         request.state.request_id = request_id
         response = await call_next(request)
-        if request.url.path.startswith(("/api/v1/auth", "/api/v1/authorization")):
+        if request.url.path.startswith(("/api/v1/auth", "/api/v1/authorization", "/api/v1/secrets")):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"
         response.headers[REQUEST_ID_HEADER] = request_id
