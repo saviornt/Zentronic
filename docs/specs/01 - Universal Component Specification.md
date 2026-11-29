@@ -282,9 +282,11 @@ The universal lifecycle model must support:
 
 Not every category requires every state.
 
-For example, a Skill does not need a running state.
+For example, a Skill does not need a running state. The universal lifecycle describes component registration, validation, installation, configuration, and operational status where applicable; it does not require every component to be an executable process.
 
-Category-specific lifecycle adapters must map the universal lifecycle to the behavior of the component.
+The installation sequence above is a process, not a list of additional lifecycle states. Provisioning may occur as an installation step or as a category-specific runtime operation; it is not a universal component state.
+
+Harness instance and runtime-instance states are owned by Harness Management and Harness Runtime respectively, as defined by the Architecture Baseline and Harness Runtime Specification. Category-specific lifecycle adapters must map the universal lifecycle to the behavior of the component without taking ownership of another subsystem's state.
 
 The platform must distinguish desired state from observed state.
 
