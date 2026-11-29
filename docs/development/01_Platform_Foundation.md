@@ -239,6 +239,7 @@ Phase 1 is complete only when a clean installation can:
 - [ ] Recover expired task leases and handle duplicate delivery safely.
 - [ ] Publish and dispatch an event through the transactional outbox.
 - [ ] Report accurate application and subsystem health.
+- [ ] Demonstrate initial PostgreSQL backup and restore; coordinated database-plus-artifact recovery is expanded in Phase 5.
 - [ ] Shut down without unmanaged resources.
 - [ ] Pass automated unit, integration, architecture, migration, and acceptance tests.
 
