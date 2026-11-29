@@ -226,14 +226,19 @@ Component registry and Data Plane work may progress in parallel, but package ins
 - [ ] Registry distinguishes available, registered, installed, and running/observed states and supports public/private registry sources.
 - [ ] Publisher registration/verification, package submission, scanning/signature checks, version publication, and release management are supported.
 - [ ] Dependency resolution detects conflicts, cycles, missing dependencies, and incompatibility.
+- [ ] Platform API, component schema, runtime, service, and dependency compatibility are validated before install/update.
 - [ ] Installation plans are inspectable before execution.
 - [ ] Capability declarations do not grant permissions.
 - [ ] Requested permissions are presented and authorized before activation.
 - [ ] Updates introducing new permissions require renewed authorization.
+- [ ] A third-party component can be packaged, discovered, validated, and installed without modifying Zentronic platform source code.
+- [ ] Capabilities can be discovered and invoked only after independent authorization.
 - [ ] Failed installations do not leave inconsistent partial state.
 - [ ] Non-executable categories do not require a runtime process.
 - [ ] Universal lifecycle remains distinct from harness/runtime lifecycle.
-- [ ] Updates, rollback, and removal preserve ownership and data contracts.
+- [ ] Updates and rollback preserve component data and published version integrity.
+- [ ] Removal does not accidentally delete unrelated resources.
+- [ ] Components operate within supported self-hosted and cloud deployment contracts.
 
 ### Data Plane
 
