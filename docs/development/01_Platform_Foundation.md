@@ -119,6 +119,9 @@ Mandatory constraints from Document 08 include: no unrestricted global DB sessio
 ### 5.4 Identity, authorization, and audit
 
 - Implement local identity bootstrap and user authentication without mandatory external identity services.
+- Store passwords using a modern password-hashing algorithm (Argon2id is the proposed default); never store or log plaintext passwords.
+- Apply authentication rate limits and brute-force protections; define password reset and account-recovery behavior.
+- Implement session expiration, logout, revocation, rotation, idle timeout, and maximum lifetime.
 - Establish organization context and membership boundaries.
 - Define identity and principal types needed by human and service operations.
 - Integrate deterministic authorization checks at protected API/application-service boundaries.
@@ -131,7 +134,7 @@ Mandatory constraints from Document 08 include: no unrestricted global DB sessio
 ### 5.5 Shared infrastructure contracts
 
 - Storage contract and filesystem adapter; keep binary payloads outside PostgreSQL.
-- Secrets contract and reviewed encrypted local backend; define key separation, recovery, rotation, and access control before production use.
+- Secrets contract and reviewed encrypted local backend; separate secret metadata, encrypted material, encryption keys, policies, and access history; define key separation, recovery, rotation, and access control before production use.
 - OCI-compatible runtime interface; do not expose Docker-specific objects to domain services.
 - Task and event contracts, including durable task persistence and event publication.
 - Health contracts for mandatory infrastructure and subsystem dependencies.
