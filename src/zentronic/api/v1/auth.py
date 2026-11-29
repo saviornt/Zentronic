@@ -265,9 +265,14 @@ async def login(
 
     if failure_status is not None:
         if failure_status == status.HTTP_429_TOO_MANY_REQUESTS:
-            raise HTTPException(status_code=failure_status, detail="Authentication temporarily unavailable")
+            raise HTTPException(
+                status_code=failure_status,
+                detail="Authentication temporarily unavailable",
+            )
         if failure_status == status.HTTP_503_SERVICE_UNAVAILABLE:
-            raise HTTPException(status_code=failure_status, detail="Authentication service unavailable")
+            raise HTTPException(
+                status_code=failure_status, detail="Authentication service unavailable"
+            )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     assert session_token is not None and csrf_token is not None
     set_session_cookies(
@@ -335,7 +340,7 @@ async def begin_totp_enrollment(
         )
     label = quote(context.user.email, safe="")
     issuer = quote("Zentronic", safe="")
-    uri = f"otpauth://totp/{issuer}:{label}?secret={secret}&issuer={issuer}&algorithm=SHA1&digits=6&period=30"
+    uri = (\n        f"otpauth://totp/{issuer}:{label}?secret={secret}&issuer={issuer}"\n        "&algorithm=SHA1&digits=6&period=30"\n    )
     return {"secret": secret, "otpauth_uri": uri}
 
 
@@ -355,6 +360,8 @@ async def confirm_totp_enrollment(
     old_token = request.cookies.get(container.settings.session_cookie_name, "")
     new_csrf = secrets.token_urlsafe(32)
     enrollment_invalid = False
+    replacement: str | None = None
+    recovery_codes: tuple[str, ...] = ()
     async with session.begin():
         try:
             recovery_codes = await container.mfa.confirm_totp_enrollment(
@@ -371,9 +378,9 @@ async def confirm_totp_enrollment(
             )
         if not enrollment_invalid:
             replacement = await container.identity.rotate_session(
-            session,
-            token=old_token,
-            csrf_token=new_csrf,
+                session,
+                token=old_token,
+                csrf_token=new_csrf,
                 mfa_verified=True,
             )
         if not enrollment_invalid and replacement is None:
@@ -388,6 +395,7 @@ async def confirm_totp_enrollment(
             )
     if enrollment_invalid:
         raise HTTPException(status_code=400, detail="Invalid enrollment code")
+    assert replacement is not None
     set_session_cookies(
         response, container, session_token=replacement, csrf_token=new_csrf
     )
@@ -419,7 +427,10 @@ async def disable_totp(
         )
     if container.mfa is None:
         raise HTTPException(status_code=503, detail="MFA encryption is not configured")
-    if not await asyncio.to_thread(verify_password, payload.password, context.user.password_hash):
+    password_valid = await asyncio.to_thread(
+        verify_password, payload.password, context.user.password_hash
+    )
+    if not password_valid:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     disable_failed = False
     async with session.begin():
@@ -439,10 +450,10 @@ async def disable_totp(
             token = request.cookies.get(container.settings.session_cookie_name, "")
             await container.identity.revoke_session(session, token=token)
             await container.audit.record(
-            session,
-            action="identity.mfa.disabled",
-            outcome="success",
-            principal_id=context.user.id,
+                session,
+                action="identity.mfa.disabled",
+                outcome="success",
+                principal_id=context.user.id,
                 request_id=getattr(request.state, "request_id", None),
             )
     if disable_failed:
