@@ -213,7 +213,6 @@ Major areas:
 - External policy and secrets integrations where approved.
 - Artifact availability and replication across execution nodes.
 - Deferred distributed storage, caching, and messaging capabilities.
-- External policy and secrets integrations where approved.
 - Additional provider and platform integrations.
 - Expanded component ecosystem and marketplace capabilities.
 - Managed and hybrid deployment evolution.
