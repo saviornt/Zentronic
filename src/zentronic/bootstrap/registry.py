@@ -1,7 +1,7 @@
 """Deterministic lifecycle registry for trusted platform subsystems."""
 
 from collections.abc import Iterable
-from enum import Enum
+from enum import StrEnum
 from typing import Protocol
 
 
@@ -17,7 +17,7 @@ class Subsystem(Protocol):
     async def health_check(self) -> dict[str, object]: ...
 
 
-class SubsystemState(str, Enum):
+class SubsystemState(StrEnum):
     """Lifecycle state for a registered subsystem."""
 
     REGISTERED = "registered"

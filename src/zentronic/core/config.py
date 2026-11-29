@@ -1,7 +1,7 @@
 """Validated platform configuration."""
 
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
@@ -31,13 +31,17 @@ class Settings(BaseSettings):
     api_port: int = Field(default=8000, ge=1, le=65535)
 
     @model_validator(mode="after")
-    def validate_database(self) -> "Settings":
+    def validate_database(self) -> Self:
         """Require PostgreSQL async connectivity and non-placeholder production auth."""
 
         parsed = urlsplit(self.database_url.get_secret_value())
         if parsed.scheme != "postgresql+asyncpg":
             raise ValueError("Database URL must use postgresql+asyncpg")
-        if self.environment == "production" and parsed.password in {None, "", "change-me"}:
+        if self.environment == "production" and parsed.password in {
+            None,
+            "",
+            "change-me",
+        }:
             raise ValueError("Production database password must be configured")
         return self
 
