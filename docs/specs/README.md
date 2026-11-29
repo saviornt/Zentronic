@@ -37,6 +37,12 @@ For readers new to Zentronic:
 
 Implementation work should consult the relevant domain specification alongside the baseline and implementation documents, rather than relying on reading order alone.
 
+## Platform-level and harness-level orchestration
+
+Zentronic's central Workflow System coordinates work across independently managed harnesses and platform components. Each harness owns its internal agent strategy and specialized execution. The [Architecture Baseline](06%20-%20Architecture%20Baseline.md) establishes this as a cross-platform ownership contract; the [Workflow Specification](04%20-%20Workflow%20Specification.md) defines the orchestration boundary; and the [Harness Runtime Specification](09%20-%20Harness%20Runtime%20Specification.md) distinguishes workload supervision from internal agent orchestration.
+
+In short: **Zentronic manages and coordinates harnesses; harnesses coordinate their own agents.** Platform identity, authorization, resource limits, isolation, and audit requirements remain authoritative at every level.
+
 ## Document authority and conflict resolution
 
 The [Platform Architecture Baseline](06%20-%20Architecture%20Baseline.md) defines the documentation hierarchy and is authoritative for shared architectural contracts. Its stated hierarchy is:

@@ -98,6 +98,25 @@ The Workflow subsystem does not own:
 
 The Workflow subsystem may coordinate operations in these areas through authorized interfaces.
 
+### 2.3 Platform-level versus harness-level orchestration
+
+The Workflow subsystem owns **platform-level orchestration**: coordination across independently managed harnesses and other platform capabilities. A workflow may invoke a harness, an independently installed agent, a model, an MCP tool, a connector, or another declared capability as an explicit task. The Workflow subsystem owns the workflow definition and version, trigger, scheduling, task dependencies, cross-step execution state, approvals, retry policy, recovery, and execution history.
+
+When a workflow invokes a harness, the harness is an execution boundary with a declared invocation contract. The Workflow subsystem may provide validated inputs, scoped execution context, granted permissions, deadlines, cancellation signals, and correlation identifiers, and it may record the harness operation's result. It must not take ownership of the harness's internal agent graph, agent sessions, private task decomposition, context or memory state, agent selection, or agent-level retry strategy.
+
+The harness owns **harness-level orchestration**. It decides how to accomplish its assigned operation, including whether and how to use internal agents or subagents, models, tools, skills, and internal workflows. Those decisions remain subject to platform authorization, resource limits, network and data policies, and the harness's declared capabilities.
+
+An agent explicitly installed and invoked as a standalone platform component is different from an agent that exists only inside a harness. The Workflow subsystem may coordinate the former through its component contract; it does not thereby acquire ownership of the latter. A harness may also expose selected internal operations as callable capabilities without exposing its private orchestration implementation.
+
+The Workflow subsystem and harness must preserve distinct execution records and correlation:
+
+- The platform workflow record is authoritative for cross-harness workflow state and platform task attempts.
+- The harness is authoritative for its internal operation and agent execution state.
+- Runtime supervision reports the harness workload's runtime condition; it does not replace either workflow or harness domain state.
+- Parent workflow cancellation, timeout, or retry is propagated through the invocation contract. It does not imply that internal side effects can always be rolled back or that every internal agent attempt is cancelled instantaneously.
+
+Neither orchestration level may bypass the shared Security System or elevate permissions through delegation. Nested platform workflow or harness invocations must use explicit contracts, scoped identities, and correlation identifiers.
+
 ## 3. Core workflow entities
 
 The subsystem must distinguish workflow definitions from executions and individual task instances.

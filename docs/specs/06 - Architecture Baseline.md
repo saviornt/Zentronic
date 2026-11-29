@@ -341,7 +341,40 @@ It does not own:
 - Security policy authority.
 - Long-term artifact storage.
 
-### 4.5 Security System
+### 4.5 Platform-level and harness-level orchestration contract
+
+Zentronic deliberately separates **platform-level orchestration** from **harness-level orchestration**. This is a foundational ownership boundary, not merely an implementation preference.
+
+**Platform-level orchestration** is owned by the Workflow System. It coordinates independently managed harnesses and other platform capabilities through declared interfaces. It owns cross-harness workflow definitions and versions, triggers, schedules, approvals, workflow and platform task state, cross-step dependencies, retry and timeout policy, recovery, and workflow history. It invokes a harness through Harness Management using a versioned, authorized operation contract.
+
+**Harness-level orchestration** is owned by the harness implementation. The harness determines how its assigned operation is carried out. It may bundle, reference, instantiate, configure, delegate to, and coordinate agents or subagents. It owns internal task decomposition, agent selection and delegation, internal context and memory strategy, agent-level model and tool selection within granted permissions, internal evaluation, and agent-level retries and handoffs. The harness may implement these functions itself or use an authorized external orchestration service.
+
+| Concern | Platform-level owner | Harness-level owner |
+|---|---|---|
+| Cross-harness workflow definition and version | Workflow System | Not applicable |
+| Cross-harness triggers, schedules, approvals, and recovery | Workflow System | Not applicable |
+| Invocation and lifecycle governance of harness instances | Harness Management, with Harness Runtime for execution supervision | Harness consumes the authorized invocation |
+| Harness runtime provisioning, isolation, health, and recovery | Harness Runtime | Harness does not control platform runtime enforcement |
+| Internal agent definitions and agent coordination | No ownership of private harness internals; Universal Component System owns separately packaged agent components | Harness, for agents that are internal to it |
+| Internal task decomposition, agent delegation, context, and memory | No ownership of private harness internals | Harness |
+| Platform identity, authorization, secrets, resource limits, and audit policy | Authoritative platform security and resource subsystems | Harness must enforce and remain within granted platform context |
+| Harness operation result and runtime observation | Workflow System records platform task result; Harness Runtime reports runtime condition | Harness owns its domain operation and internal execution records |
+
+The following rules are mandatory:
+
+1. The Workflow System treats a harness invocation as a declared platform task and must not require knowledge of the harness's private agent graph or internal execution framework.
+2. The harness is free to choose its internal agent strategy, including using no agents, one agent, multiple agents, or delegated agent services, within its declared capabilities and granted permissions.
+3. A separately installed Agent component may be invoked directly by a platform workflow when explicitly modeled as a platform task. This does not make agents internal to a harness platform-managed resources.
+4. The Harness Runtime supervises the harness workload and enforces runtime isolation and resource constraints. It does not own agent definitions, agent-level lifecycle, internal task state, or the harness's orchestration policy.
+5. The platform may observe authorized harness status, operation progress, usage, and results through defined contracts. Observation does not transfer ownership of the harness's internal state.
+6. A harness may continue supported local operations without continuous availability of the central Workflow System, subject to its platform dependencies and security policies.
+7. Harness-level orchestration must not expand permissions, bypass platform gateways, access another harness's private data, or override platform resource and security policy.
+8. Parent workflow cancellation, timeout, retry, and recovery behavior must be defined at the invocation boundary. They do not imply guaranteed rollback of side effects or instantaneous termination of every internal agent operation.
+9. Cross-level calls must preserve scoped execution identity, authorization, correlation identifiers, and explicit input/output contracts. Nested orchestration must not create unbounded recursive invocation.
+
+The platform owns the environment, policy, and coordination between harnesses. Each harness owns how it coordinates its agents to fulfill an authorized operation.
+
+### 4.6 Security System
 
 The Security System provides shared identity, authorization, and enforcement capabilities.
 
