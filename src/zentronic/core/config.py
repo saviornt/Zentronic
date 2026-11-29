@@ -40,6 +40,14 @@ class Settings(BaseSettings):
     auth_failure_limit: int = Field(default=8, ge=3, le=20)
     auth_throttle_window_seconds: int = Field(default=900, ge=60, le=86400)
     auth_throttle_lock_seconds: int = Field(default=900, ge=60, le=86400)
+    public_base_url: str = "http://localhost:8000"
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_sender: str | None = None
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_starttls: bool = True
+    smtp_implicit_tls: bool = False
 
     @model_validator(mode="after")
     def validate_database(self) -> Self:
@@ -62,6 +70,19 @@ class Settings(BaseSettings):
                 raise ValueError("Production database password must be configured")
         if not self.session_cookie_name or len(self.session_cookie_name) > 64 or any(char.isspace() for char in self.session_cookie_name):
             raise ValueError("Session cookie name must be a bounded token")
+        if self.smtp_host is not None:
+            if self.smtp_sender is None:
+                raise ValueError("SMTP sender is required when SMTP is configured")
+            if self.smtp_starttls == self.smtp_implicit_tls:
+                raise ValueError("Configure exactly one SMTP TLS mode")
+            if (self.smtp_username is None) != (self.smtp_password is None):
+                raise ValueError("SMTP username and password must be configured together")
+        if self.environment in {"staging", "production"}:
+            base_url = urlsplit(self.public_base_url)
+            if base_url.scheme != "https" or not base_url.netloc:
+                raise ValueError("Public base URL must be HTTPS outside development")
+            if self.smtp_host is None or self.smtp_sender is None:
+                raise ValueError("SMTP delivery is required for account recovery outside development")
         if len(self.auth_throttle_key.get_secret_value().encode("utf-8")) < 32:
             raise ValueError("Authentication throttle key must contain at least 32 bytes")
         if self.session_idle_timeout_seconds > self.session_absolute_timeout_seconds:
