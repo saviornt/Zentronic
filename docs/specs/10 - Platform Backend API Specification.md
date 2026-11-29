@@ -327,7 +327,7 @@ Proposed domain API route patterns include:
 | Model deployments | `/api/v1/model-deployments` |
 | Model endpoints | `/api/v1/model-endpoints` |
 | Artifacts | `/api/v1/artifacts` |
-| Data resources | `/api/v1/data` |
+| Data resources | `/api/v1/data/resources` |
 | MCP servers | `/api/v1/mcp-servers` |
 | Connectors | `/api/v1/connectors` |
 | Organizations | `/api/v1/organizations` |
@@ -490,7 +490,7 @@ A frontend application should not need to understand internal container identifi
 
 Each subsystem owns its domain API.
 
-The following sections define the initial responsibilities and proposed API scope.
+The following sections define the initial responsibilities and proposed API scope. The route catalog in this document is authoritative for external backend REST paths. Domain specifications may describe domain operations and illustrative route shapes, but must not publish conflicting external paths. Internal application interfaces and events are not REST endpoints and are catalogued separately.
 
 ### 8.1 Component Management API
 
@@ -525,43 +525,29 @@ Component discovery MUST NOT automatically install or execute a component.
 
 Installation MUST follow the Universal Component Specification and Security Specification.
 
-### 8.2 Harness Runtime API
+### 8.2 Harness Management and Runtime APIs
 
-Owned by Harness Runtime and the associated harness instance management functionality.
+Harness Management owns harness-instance definitions, configuration, desired operational state, and administrative governance. Harness Runtime owns runtime-instance provisioning, supervision, runtime health, and runtime execution state.
 
-Responsibilities:
-
-- Harness instance provisioning.
-- Runtime lifecycle management.
-- Start, stop, suspend, and restart operations.
-- Runtime inspection.
-- Runtime health.
-- Runtime configuration.
-- Execution inspection.
-- Runtime resource reporting.
-
-Proposed endpoints:
+**Harness Management endpoints**
 
 - `GET /api/v1/harnesses`
 - `POST /api/v1/harnesses`
 - `GET /api/v1/harnesses/{harness_id}`
 - `PATCH /api/v1/harnesses/{harness_id}`
-- `POST /api/v1/harnesses/{harness_id}/start`
-- `POST /api/v1/harnesses/{harness_id}/stop`
-- `POST /api/v1/harnesses/{harness_id}/restart`
-- `POST /api/v1/harnesses/{harness_id}/suspend`
-- `GET /api/v1/harnesses/{harness_id}/health`
+- `DELETE /api/v1/harnesses/{harness_id}`
+
+**Runtime operations**
+
+- `POST /api/v1/harnesses/{harness_id}/runtime/start`
+- `POST /api/v1/harnesses/{harness_id}/runtime/stop`
+- `POST /api/v1/harnesses/{harness_id}/runtime/restart`
+- `POST /api/v1/harnesses/{harness_id}/runtime/suspend`
+- `GET /api/v1/harnesses/{harness_id}/runtime`
+- `GET /api/v1/harnesses/{harness_id}/runtime/health`
 - `GET /api/v1/harnesses/{harness_id}/executions`
 
-The API must preserve the distinction between:
-
-- Harness component.
-- Harness installation.
-- Harness instance.
-- Runtime instance.
-- Runtime execution.
-
-Runtime management MUST NOT expose unrestricted container-engine operations to clients.
+The API must preserve the distinction between harness component, harness installation, harness instance, runtime instance, and runtime execution. Runtime management MUST NOT expose unrestricted container-engine operations to clients. The owning subsystem validates each state transition and authorization request.
 
 ### 8.3 Workflow API
 
@@ -672,6 +658,14 @@ Proposed endpoints:
 - `GET /api/v1/data/quotas`
 
 Large transfers should support streaming or scoped upload/download references.
+
+Data access operations:
+
+- `POST /api/v1/data/access/check`
+- `GET /api/v1/data/access/grants`
+- `GET /api/v1/data/access/grants/{grant_id}`
+
+These routes expose Data Plane access mediation and grant inspection only. Security remains authoritative for policy and permission decisions, and callers cannot grant themselves access by invoking the Data Plane.
 
 Artifact access must be authorized through the Data Access Gateway and applicable security policies.
 
@@ -817,6 +811,63 @@ Proposed endpoints:
 Usage records and calculated invoices must remain separate entities.
 
 Self-hosted deployments must be able to operate without mandatory external billing infrastructure.
+
+### 8.11 Canonical endpoint catalog and route reconciliation
+
+The following catalog resolves the competing route proposals found in the domain specifications. These are the canonical proposed external REST paths for the current API baseline. A route family may be extended with standard item, version, action, or subresource routes only when the owning domain defines the contract.
+
+| Domain capability | Canonical route family | Reconciliation rule |
+|---|---|---|
+| Component discovery | `/api/v1/components` | Component identity and package discovery; does not install or execute |
+| Component installation | `/api/v1/installations` | Installation requests and installation state are distinct from runtime state |
+| Harness management | `/api/v1/harnesses` | Harness definition and instance management; does not expose container-engine internals |
+| Harness runtime | `/api/v1/harnesses/{harness_id}/runtime` | Runtime lifecycle and runtime-instance observations are owned by Harness Runtime |
+| Harness executions | `/api/v1/harnesses/{harness_id}/executions` | Runtime execution records remain distinct from workflow executions |
+| Workflow definitions | `/api/v1/workflows` | Definition, validation, publication, and immutable version management |
+| Workflow versions | `/api/v1/workflows/{workflow_id}/versions` | Exact published workflow versions are addressable |
+| Workflow triggers | `/api/v1/workflows/{workflow_id}/triggers` | Trigger configuration is owned by Workflow |
+| Workflow executions | `/api/v1/workflow-executions` | Execution state is owned by Workflow; task attempts remain nested execution resources |
+| Workflow approvals/signals | `/api/v1/workflow-executions/{execution_id}/approvals`, `/signals` | Approval and signal operations are execution-scoped and audited |
+| Model catalog | `/api/v1/models` | Model metadata is distinct from model artifacts and deployments |
+| Model providers | `/api/v1/model-providers` | Provider configuration and health are owned by Model |
+| Model profiles | `/api/v1/model-profiles` | Capability-based routing profiles are owned by Model |
+| Model deployments | `/api/v1/model-deployments` | Deployment lifecycle is owned by Model |
+| Model endpoints | `/api/v1/model-endpoints` | Endpoint identity and health are distinct from deployments |
+| Model invocations | `/api/v1/model-invocations` | Canonical invocation resource; generation, streaming, embedding, and reranking are operation modes, not competing top-level route families |
+| Data resources | `/api/v1/data/resources` | Logical resources and versions are owned by Data Plane |
+| Artifacts | `/api/v1/artifacts` | Artifact metadata, versions, upload/download operations are owned by Data Plane |
+| Data namespaces | `/api/v1/data/namespaces` | Namespace ownership and access are mediated by Data Plane and Security |
+| Data access mediation | `/api/v1/data/access` | Data Plane mediates access; Security owns authorization policy and grants |
+| Datasets | `/api/v1/data/datasets` | Dataset and snapshot operations are owned by Data Plane |
+| MCP servers | `/api/v1/mcp-servers` | Replaces the earlier ambiguous `/api/v1/mcp` route family |
+| Identity and sessions | `/api/v1/auth`, `/api/v1/users`, `/api/v1/organizations` | Identity and authentication are owned by Security |
+| Roles and policies | `/api/v1/roles`, `/api/v1/policies` | Authorization administration is owned by Security; policy evaluation remains server-side |
+| API credentials | `/api/v1/api-credentials` | Credential lifecycle and revocation are owned by Security |
+| Audit records | `/api/v1/audit/events` | Security owns authoritative audit records; access is separately authorized |
+| Resource inventory and allocation | `/api/v1/resources` | Resource Management owns capacity and allocation; allocation is not actual usage |
+| Operational health and diagnostics | `/api/v1/health`, `/api/v1/observability` | Observability owns operational telemetry; it is not the security audit authority |
+| Usage and metering | `/api/v1/usage` | Metering owns usage records and summaries; billing/invoice semantics remain separate |
+| Marketplace and publisher discovery | `/api/v1/marketplace` | Product distribution and publisher operations; detailed domain contract is planned future scope |
+| Connectors | `/api/v1/connectors` | Connector management; detailed execution contract is planned future scope |
+| Distributed nodes | `/api/v1/nodes` | Node registration and distributed placement are P2/future scope |
+| Long-running operations | `/api/v1/operations` | Generic operation status is distinct from domain-owned workflow, harness, and model execution records |
+| Secrets management | `/api/v1/secrets` | Secret metadata and controlled operations are owned by Security; secret values require stricter handling |
+| Security monitoring and incidents | `/api/v1/security/events`, `/api/v1/security/alerts`, `/api/v1/security/incidents` | Security response records are not operational telemetry |
+| Managed billing | `/api/v1/billing` | Managed-cloud billing is future scope; usage ledger remains independently owned by Metering |
+
+#### Route decisions
+
+1. `/api/v1/model-deployments` is canonical; the generic `/api/v1/deployments` proposal is not used because it obscures model ownership.
+2. `/api/v1/mcp-servers` is canonical; the broad `/api/v1/mcp` proposal is retired from the external route catalog.
+3. `/api/v1/data/resources` and `/api/v1/data/datasets` identify Data Plane resource types; `/api/v1/artifacts` is the canonical artifact collection. The broad `/api/v1/data` path is a namespace root, not a substitute for these resource collections.
+4. `/api/v1/workflow-executions` is canonical for execution resources; workflow definitions remain under `/api/v1/workflows`.
+5. `/api/v1/model-invocations` is canonical for invocation resources. Modality-specific request/stream behavior belongs in its request schema and response protocol.
+6. Frontend/BFF routes may compose these domain operations but do not create new domain ownership or bypass domain authorization.
+7. These paths describe the external API surface. Internal application-service interfaces and asynchronous event contracts are separate and must not be presented as HTTP endpoints.
+8. `/api/v1/marketplace`, `/api/v1/connectors`, `/api/v1/nodes`, and `/api/v1/billing` represent planned or staged domains; their presence in the route catalog does not imply that their full domain specifications or implementations already exist.
+
+Each route must have an OpenAPI operation with request/response schemas, authentication requirements, authorization policy reference, idempotency/concurrency behavior where applicable, error semantics, and sync/async completion semantics. Where details are not yet specified, the owning API section must identify them as open rather than infer them.
+
 
 ## 9. Internal Backend Interfaces
 
