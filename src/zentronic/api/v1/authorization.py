@@ -13,6 +13,7 @@ from zentronic.api.v1.auth import (
     get_database_session,
     require_csrf,
     resolve_session,
+    SessionContext,
 )
 from zentronic.infrastructure.database.models_identity import Membership
 from zentronic.infrastructure.database.models_security import (
@@ -22,7 +23,7 @@ from zentronic.infrastructure.database.models_security import (
     SecurityRolePermission,
     SubjectGrant,
 )
-from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
+from zentronic.subsystems.authorization.policy import Principal
 
 router = APIRouter(prefix="/authorization", tags=["authorization"])
 
@@ -65,16 +66,17 @@ async def require_organization_admin(
     session: AsyncSession,
     *,
     organization_id: UUID,
-):
+) -> SessionContext:
     """Require an active admin membership in the requested organization."""
     context = await resolve_session(request, session)
-    membership = await session.scalar(
-        select(Membership).where(
-            Membership.user_id == context.user.id,
-            Membership.organization_id == organization_id,
-            Membership.role.in_(("admin", "security_admin")),
+    async with session.begin():
+        membership = await session.scalar(
+            select(Membership).where(
+                Membership.user_id == context.user.id,
+                Membership.organization_id == organization_id,
+                Membership.role.in_(("admin", "security_admin")),
+            )
         )
-    )
     if membership is None:
         raise HTTPException(status_code=403, detail="Organization administrator access required")
     return context
@@ -99,6 +101,14 @@ async def create_role(
     ):
         raise HTTPException(status_code=422, detail="Invalid permission key")
     async with session.begin():
+        duplicate = await session.scalar(
+            select(SecurityRole.id).where(
+                SecurityRole.organization_id == organization_id,
+                SecurityRole.name == payload.name,
+            )
+        )
+        if duplicate is not None:
+            raise HTTPException(status_code=409, detail="Role already exists")
         role = SecurityRole(
             organization_id=organization_id,
             name=payload.name,
@@ -271,6 +281,7 @@ async def check_authorization(
     """Evaluate a policy decision using the authenticated human and selected organization."""
     container = get_container(request)
     context = await resolve_session(request, session)
+    require_csrf(request, context)
     async with session.begin():
         principal = Principal(
             user_id=context.user.id,
