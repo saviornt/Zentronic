@@ -190,6 +190,8 @@ Major areas:
 - Operational diagnostics and failure reporting.
 - Backup and restore procedures.
 - Usage metering and resource accounting.
+- External identity integration where approved (including the optional OIDC direction).
+- Vector search and analytical processing capabilities where required by the platform scope.
 - Additional security and operational validation.
 - Harness autonomy and bounded independent operation.
 
@@ -210,8 +212,8 @@ Major areas:
 - Alternative runtime adapters.
 - External policy and secrets integrations where approved.
 - Artifact availability and replication across execution nodes.
-- Advanced storage, caching, vector, and analytical capabilities.
-- External identity integration.
+- Deferred distributed storage, caching, and messaging capabilities.
+- External policy and secrets integrations where approved.
 - Additional provider and platform integrations.
 - Expanded component ecosystem and marketplace capabilities.
 - Managed and hybrid deployment evolution.
