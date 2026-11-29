@@ -14,8 +14,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.bootstrap.container import ApplicationContainer
-from zentronic.infrastructure.database.models_identity import Membership, User
-from zentronic.infrastructure.database.models_identity import AuthSession
+from zentronic.infrastructure.database.models_identity import AuthSession, Membership, User
+from zentronic.infrastructure.database.models_security import MFAFactor
 from zentronic.infrastructure.security.passwords import verify_password
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -163,12 +163,16 @@ async def login(
     container = get_container(request)
     identifier = payload.email.strip().casefold()
     failure_status: int | None = None
+    ip_identifier = f"ip:{request.client.host}" if request.client is not None else "ip:unknown"
     session_token: str | None = None
     csrf_token: str | None = None
     mfa_setup_required = False
 
     async with session.begin():
-        if await container.throttle.is_locked(session, identifier=identifier):
+        if (
+            await container.throttle.is_locked(session, identifier=f"email:{identifier}")
+            or await container.throttle.is_locked(session, identifier=ip_identifier)
+        ):
             failure_status = status.HTTP_429_TOO_MANY_REQUESTS
         else:
             user = await container.identity.verify_credentials(
@@ -176,8 +180,12 @@ async def login(
             )
             if user is None:
                 locked = await container.throttle.record_failure(
-                    session, identifier=identifier
+                    session, identifier=f"email:{identifier}"
                 )
+                ip_locked = await container.throttle.record_failure(
+                    session, identifier=ip_identifier
+                )
+                locked = locked or ip_locked
                 await container.audit.record(
                     session,
                     action="identity.login",
@@ -190,10 +198,13 @@ async def login(
                     else status.HTTP_401_UNAUTHORIZED
                 )
             else:
-                has_mfa = (
-                    container.mfa is not None
-                    and await container.mfa.has_confirmed_totp(session, user_id=user.id)
-                )
+                has_mfa = await session.scalar(
+                    select(MFAFactor.id).where(
+                        MFAFactor.user_id == user.id,
+                        MFAFactor.factor_type == "totp",
+                        MFAFactor.confirmed_at.is_not(None),
+                    ).limit(1)
+                ) is not None
                 mfa_valid = not has_mfa
                 if has_mfa and container.mfa is not None:
                     if payload.totp_code:
@@ -204,10 +215,14 @@ async def login(
                         mfa_valid = await container.mfa.consume_recovery_code(
                             session, user_id=user.id, code=payload.recovery_code
                         )
-                if has_mfa and not mfa_valid:
+                if has_mfa and (container.mfa is None or not mfa_valid):
                     locked = await container.throttle.record_failure(
-                        session, identifier=identifier
+                        session, identifier=f"email:{identifier}"
                     )
+                    ip_locked = await container.throttle.record_failure(
+                        session, identifier=ip_identifier
+                    )
+                    locked = locked or ip_locked
                     await container.audit.record(
                         session,
                         action="identity.mfa_challenge",
@@ -231,7 +246,8 @@ async def login(
                     if mfa_setup_required and container.mfa is None:
                         failure_status = status.HTTP_503_SERVICE_UNAVAILABLE
                     else:
-                        await container.throttle.clear(session, identifier=identifier)
+                        await container.throttle.clear(session, identifier=f"email:{identifier}")
+                        await container.throttle.clear(session, identifier=ip_identifier)
                         csrf_token = secrets.token_urlsafe(32)
                         session_token = await container.identity.create_session(
                             session,
@@ -338,12 +354,14 @@ async def confirm_totp_enrollment(
         raise HTTPException(status_code=503, detail="MFA encryption is not configured")
     old_token = request.cookies.get(container.settings.session_cookie_name, "")
     new_csrf = secrets.token_urlsafe(32)
+    enrollment_invalid = False
     async with session.begin():
         try:
             recovery_codes = await container.mfa.confirm_totp_enrollment(
                 session, user_id=context.user.id, code=payload.code
             )
-        except ValueError as exc:
+        except ValueError:
+            enrollment_invalid = True
             await container.audit.record(
                 session,
                 action="identity.mfa.enrollment",
@@ -351,22 +369,25 @@ async def confirm_totp_enrollment(
                 principal_id=context.user.id,
                 request_id=getattr(request.state, "request_id", None),
             )
-            raise HTTPException(status_code=400, detail="Invalid enrollment code") from exc
-        replacement = await container.identity.rotate_session(
+        if not enrollment_invalid:
+            replacement = await container.identity.rotate_session(
             session,
             token=old_token,
             csrf_token=new_csrf,
-            mfa_verified=True,
-        )
-        if replacement is None:
+                mfa_verified=True,
+            )
+        if not enrollment_invalid and replacement is None:
             raise HTTPException(status_code=401, detail="Authentication required")
-        await container.audit.record(
-            session,
-            action="identity.mfa.enrollment",
-            outcome="success",
-            principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
+        if not enrollment_invalid:
+            await container.audit.record(
+                session,
+                action="identity.mfa.enrollment",
+                outcome="success",
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
+            )
+    if enrollment_invalid:
+        raise HTTPException(status_code=400, detail="Invalid enrollment code")
     set_session_cookies(
         response, container, session_token=replacement, csrf_token=new_csrf
     )
@@ -384,12 +405,13 @@ async def disable_totp(
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
-    is_admin = await session.scalar(
-        select(Membership.id).where(
-            Membership.user_id == context.user.id,
-            Membership.role == "admin",
-        ).limit(1)
-    ) is not None
+    async with session.begin():
+        is_admin = await session.scalar(
+            select(Membership.id).where(
+                Membership.user_id == context.user.id,
+                Membership.role == "admin",
+            ).limit(1)
+        ) is not None
     if is_admin:
         raise HTTPException(
             status_code=403,
@@ -399,20 +421,31 @@ async def disable_totp(
         raise HTTPException(status_code=503, detail="MFA encryption is not configured")
     if not await asyncio.to_thread(verify_password, payload.password, context.user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    disable_failed = False
     async with session.begin():
         disabled = await container.mfa.disable_totp(
             session, user_id=context.user.id, code=payload.code
         )
         if not disabled:
-            raise HTTPException(status_code=400, detail="Invalid authentication code")
-        token = request.cookies.get(container.settings.session_cookie_name, "")
-        await container.identity.revoke_session(session, token=token)
-        await container.audit.record(
+            disable_failed = True
+            await container.audit.record(
+                session,
+                action="identity.mfa.disabled",
+                outcome="failure",
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
+            )
+        else:
+            token = request.cookies.get(container.settings.session_cookie_name, "")
+            await container.identity.revoke_session(session, token=token)
+            await container.audit.record(
             session,
             action="identity.mfa.disabled",
             outcome="success",
             principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
+                request_id=getattr(request.state, "request_id", None),
+            )
+    if disable_failed:
+        raise HTTPException(status_code=400, detail="Invalid authentication code")
     clear_session_cookies(response, container)
     return {"enabled": False}
