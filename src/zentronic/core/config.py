@@ -48,7 +48,7 @@ class Settings(BaseSettings):
         parsed = urlsplit(self.database_url.get_secret_value())
         if parsed.scheme != "postgresql+asyncpg":
             raise ValueError("Database URL must use postgresql+asyncpg")
-        if self.environment == "production":
+        if self.environment in {"staging", "production"}:
             if not self.session_cookie_secure:
                 raise ValueError("Secure session cookies are required in production")
             if (
@@ -60,6 +60,8 @@ class Settings(BaseSettings):
                 raise ValueError("ZENTRONIC_SECRETS_MASTER_KEY is required in production")
             if parsed.password in {None, "", "change-me"}:
                 raise ValueError("Production database password must be configured")
+        if not self.session_cookie_name or len(self.session_cookie_name) > 64 or any(char.isspace() for char in self.session_cookie_name):
+            raise ValueError("Session cookie name must be a bounded token")
         if len(self.auth_throttle_key.get_secret_value().encode("utf-8")) < 32:
             raise ValueError("Authentication throttle key must contain at least 32 bytes")
         if self.session_idle_timeout_seconds > self.session_absolute_timeout_seconds:
