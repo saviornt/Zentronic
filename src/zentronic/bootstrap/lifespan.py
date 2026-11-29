@@ -13,12 +13,14 @@ from zentronic.bootstrap.container import ApplicationContainer
 from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.engine import create_database_engine
+from zentronic.infrastructure.email.smtp import SMTPEmailSender
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.identity.security import AuthenticationThrottleService, MFAService
 from zentronic.subsystems.identity.service import IdentityService
+from zentronic.subsystems.identity.recovery import PasswordResetService
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +57,27 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
                 absolute_timeout=timedelta(
                     seconds=settings.session_absolute_timeout_seconds
                 ),
+            ),
+            recovery=PasswordResetService(
+                IdentityService(
+                    idle_timeout=timedelta(seconds=settings.session_idle_timeout_seconds),
+                    absolute_timeout=timedelta(
+                        seconds=settings.session_absolute_timeout_seconds
+                    ),
+                )
+            ),
+            email_sender=(
+                SMTPEmailSender(
+                    host=settings.smtp_host,
+                    port=settings.smtp_port,
+                    sender=settings.smtp_sender,
+                    username=settings.smtp_username,
+                    password=settings.smtp_password,
+                    starttls=settings.smtp_starttls,
+                    implicit_tls=settings.smtp_implicit_tls,
+                )
+                if settings.smtp_host is not None and settings.smtp_sender is not None
+                else None
             ),
             mfa=MFAService(secrets) if secrets is not None else None,
             throttle=AuthenticationThrottleService(
