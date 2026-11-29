@@ -48,6 +48,25 @@ class LocalEncryptedSecrets:
         self._key_id = key_id
         self._ciphers = ciphers
 
+    @property
+    def active_key_id(self) -> str:
+        """Return the key identifier used for all new ciphertext."""
+        return self._key_id
+
+    @staticmethod
+    def ciphertext_key_id(ciphertext: bytes) -> str | None:
+        """Read the non-secret key identifier from a versioned envelope."""
+        if not ciphertext.startswith(_ENVELOPE) or len(ciphertext) < len(_ENVELOPE) + 1:
+            return None
+        key_length = ciphertext[len(_ENVELOPE)]
+        end = len(_ENVELOPE) + 1 + key_length
+        if key_length == 0 or len(ciphertext) < end:
+            raise ValueError("Encrypted secret envelope is malformed")
+        try:
+            return ciphertext[len(_ENVELOPE) + 1 : end].decode("ascii")
+        except UnicodeError as exc:
+            raise ValueError("Invalid encryption key identifier") from exc
+
     def encrypt(self, secret: bytes, *, context: bytes) -> bytes:
         """Return a versioned nonce-prefixed AES-GCM envelope."""
         nonce = os.urandom(12)
