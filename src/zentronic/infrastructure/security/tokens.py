@@ -1,10 +1,11 @@
-"""Strict JWT helpers for explicitly scoped API and service credentials.
+"""Strict, short-lived JWT helpers for API and service credentials.
 
 Browser sessions remain opaque and server-managed; these helpers do not replace them.
 """
+
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Mapping
 from uuid import uuid4
 
 import jwt
@@ -12,7 +13,7 @@ import jwt
 
 @dataclass(frozen=True, slots=True)
 class TokenPolicy:
-    """Pinned signing and validation policy for one token issuer."""
+    """Pinned signing policy and verification key ring for one token issuer."""
 
     issuer: str
     audience: str
@@ -20,6 +21,23 @@ class TokenPolicy:
     signing_key: str
     verification_key: str
     access_ttl: timedelta = timedelta(minutes=5)
+    key_id: str = "default"
+    verification_keys: Mapping[str, str] | None = None
+    max_access_ttl: timedelta = timedelta(minutes=15)
+
+    def __post_init__(self) -> None:
+        """Reject unsafe or internally inconsistent token policy."""
+        if not self.issuer or not self.audience:
+            raise ValueError("Token issuer and audience are required")
+        if not self.key_id or len(self.key_id) > 64:
+            raise ValueError("A bounded signing key identifier is required")
+        if self.access_ttl <= timedelta(0) or self.access_ttl > self.max_access_ttl:
+            raise ValueError("Access token lifetime is outside the configured maximum")
+        keys = self.verification_keys or {self.key_id: self.verification_key}
+        if self.key_id not in keys:
+            raise ValueError("The active signing key must exist in the verification key ring")
+        if any(not kid or len(kid) > 64 or not key for kid, key in keys.items()):
+            raise ValueError("Verification key ring contains an invalid entry")
 
 
 def issue_access_token(
@@ -30,7 +48,11 @@ def issue_access_token(
     now: datetime | None = None,
 ) -> str:
     """Issue a short-lived access token with explicit identity and scope claims."""
-
+    if not subject or len(subject) > 255:
+        raise ValueError("Token subject must be non-empty and bounded")
+    normalized_scopes = tuple(sorted(set(scopes)))
+    if any(not scope or len(scope) > 160 or any(char.isspace() for char in scope) for scope in normalized_scopes):
+        raise ValueError("Token scopes must be non-empty bounded atoms")
     issued_at = now or datetime.now(UTC)
     if issued_at.tzinfo is None:
         raise ValueError("Token timestamps must be timezone-aware")
@@ -43,31 +65,51 @@ def issue_access_token(
         "exp": issued_at + policy.access_ttl,
         "jti": str(uuid4()),
         "typ": "access",
-        "scope": " ".join(sorted(set(scopes))),
+        "scope": " ".join(normalized_scopes),
     }
-    return jwt.encode(claims, policy.signing_key, algorithm=policy.algorithm)
+    return jwt.encode(
+        claims,
+        policy.signing_key,
+        algorithm=policy.algorithm,
+        headers={"kid": policy.key_id, "typ": "JWT"},
+    )
 
 
-def verify_access_token(
-    policy: TokenPolicy,
-    token: str,
-) -> dict[str, Any]:
-    """Verify a token against a pinned algorithm, issuer, audience, and claim contract."""
-
-    # The algorithm is configuration, never selected from an untrusted token header.
+def verify_access_token(policy: TokenPolicy, token: str) -> dict[str, Any]:
+    """Verify key id, pinned algorithm, issuer, audience, lifetime, and claim contract."""
+    header = jwt.get_unverified_header(token)
+    key_id = header.get("kid")
+    keys = policy.verification_keys or {policy.key_id: policy.verification_key}
+    if not isinstance(key_id, str) or key_id not in keys:
+        raise jwt.InvalidTokenError("Unknown signing key identifier")
+    if header.get("alg") != policy.algorithm:
+        raise jwt.InvalidAlgorithmError("Unexpected signing algorithm")
     claims = jwt.decode(
         token,
-        policy.verification_key,
+        keys[key_id],
         algorithms=[policy.algorithm],
         issuer=policy.issuer,
         audience=policy.audience,
         options={
-            "require": ["iss", "aud", "sub", "iat", "nbf", "exp", "jti", "typ"],
+            "require": ["iss", "aud", "sub", "iat", "nbf", "exp", "jti", "typ", "scope"],
         },
         leeway=0,
     )
-    if claims.get("typ") != "access" or not isinstance(claims.get("sub"), str):
-        raise jwt.InvalidTokenError("Unexpected token type or subject")
-    if not isinstance(claims.get("scope", ""), str):
-        raise jwt.InvalidTokenError("Invalid token scope")
+    if (
+        claims.get("typ") != "access"
+        or not isinstance(claims.get("sub"), str)
+        or not claims["sub"]
+        or not isinstance(claims.get("jti"), str)
+        or not isinstance(claims.get("scope"), str)
+    ):
+        raise jwt.InvalidTokenError("Invalid access-token claims")
+    issued_at = claims.get("iat")
+    expires_at = claims.get("exp")
+    if (
+        not isinstance(issued_at, (int, float))
+        or not isinstance(expires_at, (int, float))
+        or expires_at <= issued_at
+        or expires_at - issued_at > policy.max_access_ttl.total_seconds()
+    ):
+        raise jwt.InvalidTokenError("Access-token lifetime exceeds policy")
     return claims
