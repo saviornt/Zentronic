@@ -21,6 +21,7 @@ from zentronic.subsystems.authorization.service import PersistentAuthorizationSe
 from zentronic.subsystems.identity.security import AuthenticationThrottleService, MFAService
 from zentronic.subsystems.identity.service import IdentityService
 from zentronic.subsystems.identity.recovery import PasswordResetService
+from zentronic.subsystems.secrets.service import SecretService
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,11 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             ),
             authorization=PersistentAuthorizationService(),
             audit=AuditService(),
+            secret_service=(
+                SecretService(secrets, PersistentAuthorizationService(), AuditService())
+                if secrets is not None
+                else None
+            ),
             registry=registry,
         )
         app.state.container = container
