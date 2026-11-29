@@ -340,7 +340,10 @@ async def begin_totp_enrollment(
         )
     label = quote(context.user.email, safe="")
     issuer = quote("Zentronic", safe="")
-    uri = (\n        f"otpauth://totp/{issuer}:{label}?secret={secret}&issuer={issuer}"\n        "&algorithm=SHA1&digits=6&period=30"\n    )
+    uri = (
+        f"otpauth://totp/{issuer}:{label}?secret={secret}&issuer={issuer}"
+        "&algorithm=SHA1&digits=6&period=30"
+    )
     return {"secret": secret, "otpauth_uri": uri}
 
 
