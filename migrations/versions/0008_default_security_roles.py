@@ -1,42 +1,30 @@
 """Seed a least-surprise organization administrator role for existing organizations."""
 
 from alembic import op
+from sqlalchemy import text
 
 revision = "0008_default_security_roles"
 down_revision = "0007_platform_secrets"
 branch_labels = None
 depends_on = None
 
-_PERMISSION_KEYS = (
-    "secret:create",
-    "secret:read",
-    "secret:update",
-    "secret:delete",
-    "artifact:create",
-    "artifact:read",
-    "artifact:update",
-    "artifact:delete",
-    "task:submit",
-    "task:read",
-    "task:cancel",
-    "outbox:read",
-)
+_PERMISSION_KEYS = ["secret:create","secret:read","secret:update","secret:delete","artifact:create","artifact:read","artifact:update","artifact:delete","task:submit","task:read","task:cancel","outbox:read"]
 
 
 def upgrade() -> None:
     """Seed organization-admin permissions and assign the role to existing admins."""
     for permission_key in _PERMISSION_KEYS:
-        op.execute(
+        statement = text(
             """
             INSERT INTO security_permissions (id, permission_key, description)
             VALUES (gen_random_uuid(), :permission_key, :description)
             ON CONFLICT (permission_key) DO NOTHING
-            """,
-            {
-                "permission_key": permission_key,
-                "description": f"Default organization administrator permission: {permission_key}",
-            },
+            """
+        ).bindparams(
+            permission_key=permission_key,
+            description=f"Default organization administrator permission: {permission_key}",
         )
+        op.execute(statement)
     op.execute(
         """
         INSERT INTO security_roles
@@ -53,12 +41,11 @@ def upgrade() -> None:
         SELECT gen_random_uuid(), role.id, permission.id
         FROM security_roles AS role
         JOIN security_permissions AS permission
-          ON permission.permission_key = ANY(:permission_keys)
+          ON permission.permission_key IN ('secret:create', 'secret:read', 'secret:update', 'secret:delete', 'artifact:create', 'artifact:read', 'artifact:update', 'artifact:delete', 'task:submit', 'task:read', 'task:cancel', 'outbox:read')
         WHERE role.name = 'organization-admin'
           AND role.is_system = TRUE
         ON CONFLICT (role_id, permission_id) DO NOTHING
-        """,
-        {"permission_keys": list(_PERMISSION_KEYS)},
+        """
     )
     op.execute(
         """
@@ -85,11 +72,10 @@ def downgrade() -> None:
     op.execute(
         """
         DELETE FROM security_permissions AS permission
-        WHERE permission.permission_key = ANY(:permission_keys)
+        WHERE permission.permission_key IN ('secret:create', 'secret:read', 'secret:update', 'secret:delete', 'artifact:create', 'artifact:read', 'artifact:update', 'artifact:delete', 'task:submit', 'task:read', 'task:cancel', 'outbox:read')
           AND NOT EXISTS (
               SELECT 1 FROM security_role_permissions AS link
               WHERE link.permission_id = permission.id
           )
-        """,
-        {"permission_keys": list(_PERMISSION_KEYS)},
+        """
     )
