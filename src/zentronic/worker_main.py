@@ -1,0 +1,61 @@
+"""Standalone supervised process entrypoint for PostgreSQL-backed task workers."""
+
+import asyncio
+import importlib
+import logging
+import os
+import signal
+import socket
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from zentronic.core.config import get_settings
+from zentronic.infrastructure.database.engine import create_database_engine
+from zentronic.infrastructure.tasks.worker import TaskHandler, TaskWorker
+
+
+def _load_handlers() -> dict[str, TaskHandler]:
+    """Load an operator-trusted handler factory from module:attribute configuration."""
+    target = os.environ.get("ZENTRONIC_TASK_HANDLERS", "")
+    module_name, separator, attribute = target.partition(":")
+    if not separator or not module_name or not attribute:
+        raise RuntimeError("ZENTRONIC_TASK_HANDLERS must be module:factory")
+    factory = getattr(importlib.import_module(module_name), attribute)
+    handlers: Any = factory()
+    if not isinstance(handlers, dict) or not all(
+        isinstance(name, str) and callable(handler)
+        for name, handler in handlers.items()
+    ):
+        raise TypeError("Task handler factory must return a mapping of names to callables")
+    return handlers
+
+
+async def _run() -> None:
+    """Run the worker until SIGINT/SIGTERM and then close its database engine."""
+    logging.basicConfig(level=get_settings().log_level)
+    settings = get_settings()
+    engine = create_database_engine(settings)
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(signum, stop_event.set)
+    worker_id = os.environ.get(
+        "ZENTRONIC_WORKER_ID", f"{socket.gethostname()}-{uuid4().hex[:16]}"
+    )
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    worker = TaskWorker(factory, _load_handlers(), worker_id=worker_id)
+    try:
+        await worker.run_forever(stop_event)
+    finally:
+        await engine.dispose()
+
+
+def main() -> None:
+    """Console entrypoint."""
+    asyncio.run(_run())
+
+
+if __name__ == "__main__":
+    main()
