@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -55,6 +55,22 @@ class Settings(BaseSettings):
     metrics_enabled: bool = True
     otlp_endpoint: str | None = None
     otlp_headers: SecretStr | None = None
+
+    @field_validator(
+        "secrets_master_key", "smtp_password", "otlp_headers", mode="before"
+    )
+    @classmethod
+    def empty_secrets_are_unset(cls, value):
+        """Treat blank optional secret settings as absent rather than empty credentials."""
+        return None if value == "" else value
+
+    @field_validator(
+        "smtp_host", "smtp_sender", "smtp_username", "otlp_endpoint", mode="before"
+    )
+    @classmethod
+    def empty_optional_strings_are_unset(cls, value):
+        """Treat blank optional endpoint and identity settings as absent."""
+        return None if value == "" else value
 
     @model_validator(mode="after")
     def validate_database(self) -> Self:
