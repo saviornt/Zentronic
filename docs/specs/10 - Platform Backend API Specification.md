@@ -549,6 +549,29 @@ Harness Management owns harness-instance definitions, configuration, desired ope
 
 The API must preserve the distinction between harness component, harness installation, harness instance, runtime instance, and runtime execution. Runtime management MUST NOT expose unrestricted container-engine operations to clients. The owning subsystem validates each state transition and authorization request.
 
+#### 8.2.1 Harness invocation boundary
+
+A harness invocation initiated by the platform Workflow System is a platform-level operation against a harness instance, not an instruction to manage the harness's internal agents.
+
+The invocation contract MUST define, as applicable:
+
+- Harness instance and published component version.
+- Declared operation or capability and its input/output schema.
+- Initiating principal and scoped execution identity.
+- Granted permissions and authorized resource references.
+- Workflow execution, platform task, and correlation identifiers.
+- Deadline, timeout, cancellation, and idempotency semantics.
+- Accepted, running, completed, failed, or otherwise supported operation status.
+- Result references and structured error information.
+
+The Workflow API owns the authoritative cross-harness workflow and platform task records. Harness Management owns harness-instance governance. Harness Runtime owns runtime-instance state and health. The harness owns its internal operation and agent execution state.
+
+The platform API MUST NOT require clients or the Workflow System to inspect or mutate private harness agent definitions, agent sessions, internal task graphs, context, memory, or agent-level retry state. A harness may expose selected internal capabilities through its declared operation contract without exposing its internal orchestration implementation.
+
+A separately installed Agent component may be invoked as its own platform task when its component contract permits. That is distinct from an agent that is private to a harness. All invocation paths MUST preserve platform authorization, resource limits, isolation, audit, and scoped identity. Delegation by a harness MUST NOT expand its granted permissions.
+
+Cancellation, timeout, retry, and recovery semantics MUST be defined at the platform invocation boundary and coordinated with the harness contract. They MUST NOT imply guaranteed rollback of external side effects or instantaneous cancellation of every internal agent operation.
+
 ### 8.3 Workflow API
 
 Owned by Workflow.
