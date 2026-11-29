@@ -33,9 +33,9 @@ It defines:
 - Which implementation decisions are established.
 - Which decisions remain open for subsequent technical design.
 
-This document takes precedence over conflicting or ambiguous architectural statements in the five foundational specifications.
+This document takes precedence over conflicting or ambiguous architectural statements in the foundational specifications and establishes cross-platform contracts for the complete 11-document specification set.
 
-It does not replace their detailed requirements. Each specification remains responsible for its own domain, subject to the contracts defined here.
+It does not replace detailed domain requirements. Each specification remains responsible for its own domain, subject to the contracts defined here.
 
 ## 2. Architectural Authority and Precedence
 
@@ -70,6 +70,38 @@ This document distinguishes three decision classes.
 
 These labels prevent an implementation candidate from being mistaken for an existing or finalized platform capability.
 
+The Technical Architecture Decision Register (Document 07) uses a more detailed implementation status vocabulary: Accepted, Accepted with validation, Deferred, Rejected, and Superseded. The vocabularies are related but not interchangeable:
+
+| Architecture Baseline status | TADR status relationship |
+|---|---|
+| Established | Normally Accepted; may be Accepted with validation where the architecture contract is fixed but implementation validation remains |
+| Proposed baseline | Usually Accepted with validation or a proposed TADR awaiting acceptance |
+| Open decision | No accepted TADR resolves the decision yet |
+
+A Deferred TADR is an intentional implementation choice to postpone a capability, not an unresolved decision. An Accepted TADR may still have detailed implementation questions, but those questions must not reopen its accepted architectural direction.
+
+### 2.4 Authority of the 11-document specification set
+
+Authority is determined by responsibility, not by document version number or publication order.
+
+| Document | Authoritative responsibility | Boundary |
+|---|---|---|
+| 00 — Platform Architecture Specification | Product scope, product architecture, capabilities, deployment and commercial direction | Must follow the shared planes and subsystem ownership defined here |
+| 01 — Universal Component Specification | Component identity, manifests, packaging, installation, configuration, dependencies and universal component lifecycle | Does not own specialized harness runtime, workflow, model deployment, or data state |
+| 02 — Data Plane Specification | Resource and artifact metadata, namespaces, storage, retention, data access and provenance | Does not own model/workflow/component lifecycle or security policy decisions |
+| 03 — Model Specification | Model metadata, providers, profiles, deployments, endpoints and inference behavior | Uses the Data Plane for artifacts and Security for access enforcement |
+| 04 — Workflow Specification | Workflow definitions, versions, executions, tasks, triggers, scheduling, recovery and approvals | Does not install components or own harness runtime/model/data state |
+| 05 — Security Specification | Identity, authentication, authorization, permissions, secrets, enforcement and authoritative security audit | Does not own business workflow or operational telemetry state |
+| 06 — Architecture Baseline | Shared architecture, canonical terminology, subsystem ownership, cross-system contracts and precedence | Authoritative for cross-platform architectural contracts |
+| 07 — Technical Architecture Decision Register | Selected technical implementation directions, status, priorities, alternatives and validation | Cannot silently change architectural contracts in this baseline |
+| 08 — Platform Foundation Implementation | Application foundation, bootstrap, shared infrastructure interfaces, persistence and implementation conventions | Does not absorb subsystem business logic |
+| 09 — Harness Runtime | Harness runtime provisioning, isolation, supervision, runtime identity, resource enforcement and recovery | Harness Management owns harness definition/instance governance; Runtime owns runtime-instance execution state |
+| 10 — Platform Backend API | Frontend/BFF, external REST routes, domain API contracts, internal API/event boundaries and API schemas | Must preserve domain ownership and Security enforcement |
+
+The governing rule is: **a document owns its domain, but it cannot independently redefine a shared contract owned by another document.** Document 06 governs cross-platform contracts; Document 07 governs implementation decisions; Document 10 governs backend API contracts. These authorities are complementary.
+
+A lower version number does not reduce this baseline's authority. Version describes document revision; authority describes responsibility and precedence.
+
 ## 3. Product Architecture
 
 ### 3.1 Core architectural model
@@ -87,6 +119,8 @@ Its architecture separates five major concerns:
 5. **Observability Plane:** Collects operational events, metrics, traces, logs, and audit records.
 
 These are logical architectural planes. They do not require five separate deployments or microservices.
+
+The Management and Marketplace Layer described in Document 00 is a product-facing grouping that primarily consumes Control Plane capabilities. The Shared Services Layer is a grouping of reusable services, not a separate authority plane. Marketplace distribution does not own local installation or runtime execution. Security and Observability remain cross-cutting planes even when their services are consumed through shared interfaces. Compute, storage, networking, and container infrastructure underpin all planes.
 
 The initial implementation should use a modular monolith for the central platform services, with separately managed execution processes where isolation or workload characteristics require them.
 
@@ -182,13 +216,18 @@ Each subsystem must have a clearly defined area of responsibility.
 | Subsystem | Authoritative responsibility | Must not own |
 |---|---|---|
 | Universal Component System | Component identity, packaging, metadata, dependencies, installation, configuration, lifecycle | Runtime authorization decisions or data storage internals |
-| Harness Management | Harness definition, configuration, deployment, operational lifecycle | Universal component registry or model artifact ownership |
+| Harness Management | Harness definition, instance configuration, deployment intent, and operational governance | Universal component registry or runtime-instance execution state |
+| Harness Runtime | Runtime-instance provisioning, isolation, supervision, runtime health, execution state, and recovery | Harness definition, component installation, or resource-allocation policy |
+| Resource Management | Resource inventory, capacity, quotas, admission, allocation, and placement policy | Runtime execution state or authoritative usage ledger |
+| Metering | Durable usage event ledger, attribution, aggregation, and usage summaries | Source subsystem business state, resource allocation, or invoice calculation authority |
 | Data Plane | Artifact storage, data catalog, namespaces, data access, retention, caching | Component lifecycle or workflow coordination |
 | Model System | Model metadata, artifact references, deployment, inference routing, runtime management | General artifact storage or universal authorization |
 | Workflow System | Workflow definitions, execution state, task coordination, scheduling, recovery | Component lifecycle or persistent artifact storage |
+| MCP Management | MCP server registration, configuration, discovery, tool catalog, and server lifecycle | Authorization decisions, secret storage, or runtime isolation enforcement |
+| Connector Management | Connector definitions, configuration, discovery, and integration lifecycle | Secret storage, external network policy, or runtime isolation enforcement |
 | Security System | Identity, authentication, authorization, permissions, secrets, enforcement, audit | Business-level workflow logic |
 | Marketplace | Discovery, publishing, distribution, pricing, publisher management | Local runtime execution |
-| Observability | Operational telemetry and audit integration | Authoritative business state |
+| Observability | Operational logs, metrics, traces, health, diagnostics, and authorized audit-event integration | Authoritative business state or authoritative security audit records |
 
 ### 4.1 Universal Component System
 
@@ -263,8 +302,10 @@ It owns:
 - Model endpoint management.
 - Hardware compatibility evaluation.
 - Model-specific health checks.
-- Model usage metering.
+- Emission of model invocation and deployment usage facts for Metering.
 - Model evaluation integration.
+
+The Metering subsystem owns the durable usage event ledger and aggregation. The Model System emits source usage facts but does not own the platform-wide metering ledger.
 
 It does not own the general-purpose artifact store.
 
@@ -934,10 +975,13 @@ Other subsystems may observe state through defined APIs or events but must not i
 |---|---|
 | Component package | Component Registry |
 | Installed component instance | Component Installer / Lifecycle Manager |
-| Harness | Harness Manager |
+| Harness | Harness Management |
 | Model metadata | Model Registry |
 | Model artifact | Data Plane |
 | Model deployment | Model Runtime Manager |
+| Harness runtime instance | Harness Runtime |
+| Resource allocation | Resource Management |
+| Usage event ledger and summaries | Metering |
 | Model endpoint | Model System |
 | Workflow definition | Workflow Registry |
 | Workflow execution | Workflow Execution Manager |
@@ -1400,6 +1444,10 @@ BYOM must remain a first-class capability without a mandatory Zentronic model su
 
 ### 21.5 Metering
 
+The Metering subsystem owns the durable usage event ledger, usage attribution, aggregation, and usage summaries. Source subsystems remain authoritative for the underlying facts they emit: Model records invocation/deployment usage facts, Workflow records execution usage facts, Harness Runtime reports runtime consumption, Data Plane reports storage/transfer usage, and Resource Management records allocations and capacity.
+
+Allocation is not actual consumption. Operational telemetry is not a billing ledger. Metering records must preserve source identity and correlation so that usage can be reconciled without making Metering the owner of the originating business or runtime state.
+
 Usage metering should be designed into the architecture even if billing is not activated initially.
 
 Potential metering dimensions include:
@@ -1418,32 +1466,33 @@ Metering records must be attributable to the relevant organization, harness, mod
 
 ## 22. Proposed Technology Baseline
 
-The following baseline reflects the current architectural direction.
+The following summary is aligned with the selected implementation directions in the Technical Architecture Decision Register (Document 07). Document 07 is authoritative for the implementation selection, priority, status, rationale, alternatives, and validation requirements.
 
-| Area | Proposed technology |
-|---|---|
-| Language | Python 3.14+ |
-| API | FastAPI |
-| Validation | Pydantic v2 |
-| ORM | SQLAlchemy 2 async |
-| Migrations | Alembic |
-| Relational database | PostgreSQL |
-| Cache | Redis using `redis.asyncio` |
-| Artifact storage | S3-compatible object storage |
-| Development storage | Local filesystem backend |
-| Data processing | Parquet, DuckDB, Polars |
-| Vector search | pgvector initially |
-| Container runtime | Docker / OCI |
-| Initial deployment | Docker Compose |
-| Model integration | Ollama, llama.cpp, provider adapters |
-| Messaging | Replaceable interface; NATS JetStream candidate |
-| Observability | OpenTelemetry |
-| Metrics | Prometheus candidate |
-| Dashboards | Grafana candidate |
-| Secrets | Native interface; OpenBao candidate |
-| Authorization | Native RBAC/ABAC interfaces; OPA candidate |
+| Area | Selected direction | Priority/status |
+|---|---|---|
+| Language, API, validation | Python 3.14+, FastAPI, Pydantic v2 | P0 |
+| ORM and migrations | SQLAlchemy 2 async and Alembic | P0 |
+| Relational database | PostgreSQL | P0 |
+| Cache | Redis | P1 |
+| Initial artifact storage | Filesystem through replaceable storage abstraction | P0 |
+| S3-compatible storage | Adapter | P1 |
+| Container runtime | OCI-compatible interface; Docker and Compose initially | P0 |
+| Alternative runtimes | Podman and Kubernetes | P2/deferred |
+| Task and event delivery | PostgreSQL-backed task queue and transactional outbox | P0 |
+| Distributed messaging | NATS JetStream | P2/deferred |
+| Workflow engine | Native durable engine; no mandatory Temporal dependency | P0 |
+| External workflow engine | Temporal evaluation | Deferred/optional |
+| Model integration | Provider adapter architecture | P0 |
+| Local model runtimes | Ollama and llama.cpp as candidate integrations; select per deployment requirements | Candidate integrations, not mandated dependencies |
+| Analytics and vector search | Parquet, DuckDB, Polars, pgvector | P1 |
+| Identity and authorization | Native local identity and deterministic RBAC/ABAC | P0 |
+| External identity/policy | OIDC optional; OPA adapter deferred | P1/P2 |
+| Secrets | Native encrypted interface and local backend | P0 |
+| External secrets backend | OpenBao adapter | P2/deferred |
+| Observability | OpenTelemetry | P1 |
+| Metrics and dashboards | Prometheus/Grafana candidates | Optional integrations |
 
-These choices are not all finalized.
+Technology evaluation must still consider licensing, maintenance, resource consumption, operational complexity, integration quality, and long-term replaceability.
 
 Each technology must be evaluated for:
 
@@ -1573,28 +1622,28 @@ The following decisions are established for the Zentronic architecture.
 
 ## 25. Open Architecture Decisions
 
-The following decisions require technical evaluation before they should become binding implementation choices.
+The following table distinguishes directions already selected in Document 07 from the remaining detail that still requires resolution. A selected baseline is not reopened merely because its detailed implementation is incomplete.
 
-| ID | Decision area | Required resolution |
-|---|---|---|
-| ZAB-O01 | Durable messaging | Select initial event and task queue implementation |
-| ZAB-O02 | Workflow backend | Determine native coordinator design and whether an external durable backend is warranted |
-| ZAB-O03 | Authorization engine | Determine native policy implementation and whether OPA is needed |
-| ZAB-O04 | Secrets backend | Select native implementation and optional external vault integration |
-| ZAB-O05 | Object storage | Select initial production-compatible backend |
-| ZAB-O06 | Identity integration | Define local authentication implementation and optional OIDC support |
-| ZAB-O07 | Runtime abstraction | Define the OCI runtime adapter contract |
-| ZAB-O08 | Distributed scheduling | Define node registration, placement, and resource scheduling |
-| ZAB-O09 | Tenant model | Finalize organization, user, and resource ownership semantics |
-| ZAB-O10 | Data retention | Define default retention, deletion, and backup policies |
-| ZAB-O11 | Artifact trust | Finalize signing, publisher trust, scanning, and quarantine requirements |
-| ZAB-O12 | Metering | Finalize usage events, aggregation, and billing attribution |
-| ZAB-O13 | API versioning | Finalize compatibility and deprecation policy |
-| ZAB-O14 | Event schemas | Define event envelope, schema evolution, and delivery guarantees |
-| ZAB-O15 | Model profile routing | Define profile capability schemas and routing constraints |
-| ZAB-O16 | Harness autonomy | Define exactly which operations remain available during control-plane outages |
+| ID | Decision area | Current status and authoritative direction | Remaining resolution |
+|---|---|---|---|
+| ZAB-O01 | Durable messaging | PostgreSQL-backed task queue and transactional outbox selected; NATS JetStream deferred (TADR-007–009) | Queue schema, polling/dispatch behavior, operational limits and replay tests |
+| ZAB-O02 | Workflow backend | Native durable workflow engine and PostgreSQL state selected; no mandatory Temporal dependency (TADR-010–012) | Engine design, recovery tests and optional adapter criteria |
+| ZAB-O03 | Authorization engine | Native deterministic RBAC/ABAC selected; OPA optional/deferred (TADR-013–014) | Policy representation, performance, test coverage and extension boundary |
+| ZAB-O04 | Secrets backend | Native encrypted secrets interface/backend selected; OpenBao deferred (TADR-017–018) | Key hierarchy, recovery, rotation and adapter contract |
+| ZAB-O05 | Object storage | Filesystem-first storage abstraction selected; S3-compatible adapter is P1 (TADR-019–020) | Production S3-compatible provider selection and validation |
+| ZAB-O06 | Identity integration | Native local identity selected; OIDC optional P1 (TADR-015–016) | Authentication details, provider compatibility and rollout |
+| ZAB-O07 | Runtime abstraction | OCI-compatible interface and Docker/Compose initial implementation selected (TADR-024–026) | Adapter methods, capability discovery and failure mapping |
+| ZAB-O08 | Distributed scheduling | Distributed node manager and placement scheduler deferred to P2 (TADR-033) | Node registration, placement policy and capacity reconciliation |
+| ZAB-O09 | Tenant model | Organization-scoped logical isolation selected (TADR-032) | Validate resource ownership, cross-organization sharing and isolation tests |
+| ZAB-O10 | Data retention | No single platform-wide retention policy selected | Define defaults by data class, deletion and backup interaction |
+| ZAB-O11 | Artifact trust | Security requirements defined; implementation profile requires validation | Signing, publisher trust roots, scanning, quarantine and revocation |
+| ZAB-O12 | Metering | Native usage event ledger selected at P1 (TADR-035) | Event dimensions, aggregation, attribution and reconciliation |
+| ZAB-O13 | API versioning | Versioned REST and schema contracts selected (TADR-030) | Compatibility guarantees, deprecation periods and change policy |
+| ZAB-O14 | Event schemas | Transactional outbox selected for initial delivery (TADR-008) | Canonical event envelope, schema evolution, ordering and replay rules |
+| ZAB-O15 | Model profile routing | Capability-based model profiles selected (TADR-028) | Capability schema, policy constraints, routing and fallback validation |
+| ZAB-O16 | Harness autonomy | Independent runtime with bounded, previously authorized local operation selected (TADR-037) | Outage matrix, authorization expiry behavior and resilience tests |
 
-An open decision must not be silently treated as an established implementation requirement.
+An implementation detail remains open only to the extent shown in the final column. It must not be described as an unresolved choice where Document 07 already establishes the architectural direction.
 
 ## 26. Cross-Specification Acceptance Criteria
 
@@ -1724,4 +1773,4 @@ All protected operations are authenticated and authorized. Data access is mediat
 
 The initial implementation is a modular monolith with isolated execution processes and replaceable infrastructure adapters. It begins with a self-hosted single-node deployment and evolves toward distributed and managed-cloud deployments without changing its foundational contracts.
 
-This document is the authoritative cross-specification architecture baseline for Zentronic, Version 0.1.0.
+This document is the authoritative cross-specification architecture baseline for Zentronic. Its version identifies its revision; its authority follows from the scope and precedence defined in Section 2, not from comparing version numbers with other specifications.
