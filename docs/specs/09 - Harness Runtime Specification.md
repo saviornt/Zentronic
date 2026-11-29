@@ -39,9 +39,9 @@ The runtime must not assume that all harnesses use the same language, framework,
 
 ## 2. Architectural position
 
-The Harness Runtime belongs to the Runtime Plane of Zentronic.
+Harness Management and Harness Runtime are distinct but coordinated responsibilities. Harness Management owns the harness definition, configuration, deployment intent, and operational governance of a harness instance. Harness Runtime owns runtime-instance provisioning, isolation, supervision, runtime health, runtime execution state, and recovery. The Universal Component System owns package installation and component lifecycle.
 
-It is responsible for executing installed harness instances under platform-governed conditions.
+The Harness Runtime belongs to the Execution Plane of Zentronic and is responsible for executing installed harness instances under platform-governed conditions.
 
 It interacts with several platform subsystems:
 
@@ -1173,6 +1173,8 @@ Node registration, distributed placement, cross-node migration, and cluster-wide
 
 ## 23. Runtime API and internal operations
 
+The public API distinction between harness management and runtime-instance operations is defined in the Platform Backend API Specification (Document 10). This specification owns runtime behavior and state semantics; it does not independently establish a competing public REST namespace.
+
 The runtime should expose internal service interfaces for:
 
 - Provisioning.
@@ -1190,7 +1192,7 @@ The runtime should expose internal service interfaces for:
 
 These operations must be authenticated and authorized.
 
-External REST endpoints and their schemas are defined by the Platform API Specification.
+External REST endpoints and their schemas are defined by the Platform Backend API Specification (Document 10).
 
 Runtime operations must not expose unrestricted container engine controls to ordinary API consumers.
 
@@ -1389,11 +1391,11 @@ A successful initial runtime implementation must demonstrate:
 
 ## 27. Open implementation decisions
 
-The following require confirmation during architectural reconciliation:
+The following implementation details remain open. They do not reopen the OCI-compatible runtime boundary or the initial Docker/Compose direction selected by TADR-024 through TADR-026.
 
-1. Whether every harness must execute inside a container or whether trusted local process execution will be supported.
-2. Exact runtime adapter interface and capability discovery mechanism.
-3. Initial Docker SDK or API integration approach.
+1. Which harness categories, if any, may use a trusted local-process adapter, and the security profile required for that mode.
+2. Exact runtime adapter interface and capability discovery mechanism within the OCI-compatible abstraction.
+3. Initial Docker SDK or API integration approach and version compatibility.
 4. Whether each harness instance receives a dedicated container or may use shared runtime processes.
 5. Initial networking architecture and service discovery.
 6. Initial persistent storage mount and Data Access Gateway integration.
@@ -1408,7 +1410,7 @@ The following require confirmation during architectural reconciliation:
 15. Runtime reconciliation behavior during prolonged control-plane outages.
 16. Initial runtime execution concurrency model.
 
-All decisions must be recorded in the Technical Architecture Decision Register.
+Material changes to the selected runtime abstraction or initial runtime platform must be recorded in the Technical Architecture Decision Register. Adapter method details and other implementation refinements may be recorded as linked implementation ADRs.
 
 ## 28. Definition of completion
 
