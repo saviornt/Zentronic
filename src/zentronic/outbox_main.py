@@ -16,7 +16,10 @@ from zentronic.infrastructure.events.outbox import EventTransport, OutboxDispatc
 
 def _load_transport() -> EventTransport:
     """Load an operator-trusted transport factory from module:attribute configuration."""
-    target = os.environ.get("ZENTRONIC_EVENT_TRANSPORT_FACTORY", "")
+    target = os.environ.get(
+        "ZENTRONIC_EVENT_TRANSPORT_FACTORY",
+        "zentronic.infrastructure.email.outbox:build_transport",
+    )
     module_name, separator, attribute = target.partition(":")
     if not separator or not module_name or not attribute:
         raise RuntimeError("ZENTRONIC_EVENT_TRANSPORT_FACTORY must be module:factory")
