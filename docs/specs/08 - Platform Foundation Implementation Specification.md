@@ -1209,25 +1209,25 @@ The following are mandatory implementation constraints once this specification i
 
 ## 22. Open implementation decisions
 
-The following decisions remain subject to confirmation:
+The following implementation details remain subject to confirmation. They do not reopen accepted architectural directions in Document 07.
 
-1. Final Python minimum version and dependency compatibility.
+1. Python dependency compatibility and the supported deployment/runtime matrix (the baseline language direction is Python 3.14+ under TADR-002).
 2. Final repository layout and package naming.
 3. Whether dependency injection uses a custom container or a lightweight established library.
 4. Whether all subsystem registrations are static or support controlled dynamic registration.
 5. Exact PostgreSQL version and supported installation modes.
-6. Initial task queue schema and worker polling strategy.
-7. Whether Redis is included in the initial Compose environment.
+6. Initial PostgreSQL-backed task queue schema and worker polling strategy (TADR-007).
+7. Redis deployment and inclusion timing for its P1 transient-cache role (TADR-021); it is not required for the P0 foundation.
 8. Exact event outbox schema and dispatcher behavior.
-9. Secret encryption and key recovery architecture.
-10. Initial filesystem storage layout and permissions.
-11. Initial identity authentication mechanism.
+9. Detailed encryption key hierarchy, recovery, and rotation procedures for the native encrypted secrets backend (TADR-017).
+10. Initial filesystem storage layout and permissions (the filesystem-first abstraction is selected by TADR-019).
+11. Detailed local authentication and session implementation under the native identity direction (TADR-015).
 12. API error and pagination standards.
 13. Initial telemetry export behavior.
 14. Worker process and deployment topology.
 15. Exact development and production Compose layouts.
 
-These decisions must be recorded in the Technical Architecture Decision Register.
+Any material change to an accepted direction must be recorded as a TADR revision. Narrow implementation details may be recorded as implementation ADRs linked from the relevant TADR.
 
 ## 23. Definition of foundation completion
 
@@ -1263,13 +1263,13 @@ The following documents define the detailed subsystem behavior:
 - Workflow Specification.
 - Security Specification.
 - Harness Runtime Specification.
-- Platform API Specification.
-- MCP Specification.
-- Connector Specification.
-- Observability and Operations Specification.
-- Resource Management Specification.
-- Metering Specification.
+- Platform Backend API Specification (Document 10).
+- MCP Specification (planned future specification).
+- Connector Specification (planned future specification).
+- Observability and Operations Specification (planned future specification; operational telemetry ownership is established in Document 06).
+- Resource Management Specification (planned future specification; current ownership boundaries are established in Document 06).
+- Metering Specification (planned future specification; initial usage-ledger direction is recorded in Document 07).
 
 Subsystem implementations must follow the foundation's conventions without moving subsystem-specific business logic into shared infrastructure.
 
-The Harness Runtime Specification and Platform API Specification must be completed before their respective implementations are considered ready for detailed development planning.
+The Harness Runtime Specification (Document 09) and Platform Backend API Specification (Document 10) define the current runtime and API contracts. The planned specifications above should be created when their implementation scope is scheduled; their absence does not invalidate responsibilities already assigned in the current specification set.
