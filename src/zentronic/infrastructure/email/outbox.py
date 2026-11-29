@@ -29,7 +29,14 @@ class SMTPOutboxTransport:
         recipient = payload.get("recipient")
         encrypted_token = payload.get("encrypted_token")
         endpoint = payload.get("endpoint")
-        if not all(isinstance(value, str) and value for value in (recipient, encrypted_token, endpoint)):
+        if (
+            not isinstance(recipient, str)
+            or not recipient
+            or not isinstance(encrypted_token, str)
+            or not encrypted_token
+            or not isinstance(endpoint, str)
+            or not endpoint
+        ):
             raise ValueError("Password reset event payload is malformed")
         try:
             ciphertext = base64.b64decode(
