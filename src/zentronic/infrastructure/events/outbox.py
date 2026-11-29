@@ -43,12 +43,13 @@ class Outbox:
         if not event_type or len(event_type) > 160:
             raise ValueError("Invalid event type")
         event = OutboxEvent(
-            id=event_id or UUID(int=0) if event_id is not None else None,
             organization_id=organization_id,
             event_type=event_type,
             payload=payload,
             correlation_id=correlation_id,
         )
+        if event_id is not None:
+            event.id = event_id
         session.add(event)
         await session.flush()
         return event
