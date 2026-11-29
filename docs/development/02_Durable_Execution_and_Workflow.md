@@ -72,6 +72,8 @@ Zentronic must provide native workflow capabilities. n8n, Temporal, or another e
 
 The queue is not the authoritative workflow state. Task delivery is not task completion. Workflow execution is not component lifecycle. Workflow orchestration does not make every harness dependent on the central orchestrator.
 
+**Platform-level orchestration** is owned by the Workflow subsystem and coordinates platform-defined workflows across components, harnesses, models, data resources, and external integrations. **Harness-level orchestration** is the internal coordination performed by a harness within its own execution boundary, such as coordinating its agents, tools, and model interactions. The Workflow subsystem may invoke a harness through Harness Management, but it does not own the harness's internal orchestration state or logic. Harness-level activity remains governed by the harness identity, granted permissions, runtime isolation, resource limits, and audit requirements.
+
 ## 5. Workstreams
 
 ### 5.1 Workflow domain model and registry
