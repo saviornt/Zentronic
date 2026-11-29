@@ -23,6 +23,7 @@ from zentronic.subsystems.identity.service import IdentityService
 from zentronic.subsystems.identity.recovery import PasswordResetService
 from zentronic.subsystems.secrets.service import SecretService
 from zentronic.subsystems.storage.service import ArtifactService
+from zentronic.observability.tracing import configure_tracing
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +35,11 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
     engine = create_database_engine(settings)
     registry = SubsystemRegistry()
     container: ApplicationContainer | None = None
+    telemetry_shutdown = None
     try:
         async with engine.connect() as connection:
             await connection.execute(text("SELECT 1"))
+        telemetry_shutdown = configure_tracing(settings)
         encoded_key = (
             settings.secrets_master_key.get_secret_value()
             if settings.secrets_master_key is not None
@@ -108,8 +111,14 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
         logger.info("Zentronic startup complete")
         yield
     finally:
-        if container is not None:
-            container.ready = False
-            await registry.stop()
-        await engine.dispose()
-        logger.info("Zentronic shutdown complete")
+        try:
+            if container is not None:
+                container.ready = False
+                await registry.stop()
+        finally:
+            try:
+                if telemetry_shutdown is not None:
+                    telemetry_shutdown()
+            finally:
+                await engine.dispose()
+                logger.info("Zentronic shutdown complete")
