@@ -1173,7 +1173,7 @@ A model's capabilities do not grant it permissions.
 
 The Model subsystem should expose a versioned API.
 
-The following routes are proposed examples.
+The following are domain operation examples. Document 10 is authoritative for canonical external REST routes. In particular, the backend API catalog uses `/api/v1/model-invocations` for invocation resources; generation, streaming, embeddings, and reranking are operation modes, not competing top-level route families.
 
 ### 19.1 Model registration and discovery
 
@@ -1223,13 +1223,10 @@ The following routes are proposed examples.
 ### 19.6 Inference
 
 ```text
-/api/v1/inference/generate
-/api/v1/inference/stream
-/api/v1/inference/embeddings
-/api/v1/inference/rerank
+/api/v1/model-invocations
 ```
 
-Additional modality-specific routes may be introduced as the corresponding interfaces mature.
+The invocation request schema identifies the operation mode (for example, generation, streaming, embeddings, or reranking). Additional public route families require an explicit update to the canonical catalog in Document 10.
 
 ### 19.7 API requirements
 
@@ -1262,7 +1259,7 @@ The initial implementation SHOULD use a modular architecture with independent pr
 | External inference interface | OpenAI-compatible adapter |
 | Artifact storage | Zentronic Data Plane |
 | Resource discovery | Platform Resource Manager |
-| Transient coordination | Redis |
+| Transient coordination | Redis (P1 cache/coordination capability; not required for the P0 foundation) |
 | Observability | OpenTelemetry |
 
 These are proposed initial integration choices, not permanent architectural restrictions.
