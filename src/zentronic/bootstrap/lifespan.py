@@ -14,6 +14,10 @@ from zentronic.core.config import Settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
+from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.identity.security import AuthenticationThrottleService, MFAService
+from zentronic.subsystems.identity.service import IdentityService
 
 logger = logging.getLogger(__name__)
 
@@ -34,12 +38,32 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
         secrets = LocalEncryptedSecrets(key) if key else None
         if settings.environment == "production" and secrets is None:
             raise ValueError("ZENTRONIC_SECRETS_MASTER_KEY is required in production")
+        session_factory = async_sessionmaker(
+            engine, expire_on_commit=False, autoflush=False
+        )
         container = ApplicationContainer(
             settings=settings,
             database_engine=engine,
-            session_factory=async_sessionmaker(engine, expire_on_commit=False, autoflush=False),
+            session_factory=session_factory,
             storage=FilesystemStorage(settings.storage_root),
             secrets=secrets,
+            identity=IdentityService(
+                idle_timeout=__import__("datetime").timedelta(
+                    seconds=settings.session_idle_timeout_seconds
+                ),
+                absolute_timeout=__import__("datetime").timedelta(
+                    seconds=settings.session_absolute_timeout_seconds
+                ),
+            ),
+            mfa=MFAService(secrets) if secrets is not None else None,
+            throttle=AuthenticationThrottleService(
+                digest_key=settings.auth_throttle_key.get_secret_value().encode("utf-8"),
+                failure_limit=settings.auth_failure_limit,
+                window_seconds=settings.auth_throttle_window_seconds,
+                lock_seconds=settings.auth_throttle_lock_seconds,
+            ),
+            authorization=PersistentAuthorizationService(),
+            audit=AuditService(),
             registry=registry,
         )
         app.state.container = container
