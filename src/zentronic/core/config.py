@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     secrets_master_key: SecretStr | None = None
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8000, ge=1, le=65535)
+    session_cookie_name: str = "zentronic_session"
+    session_cookie_secure: bool = False
+    session_cookie_samesite: Literal["lax", "strict"] = "lax"
+    session_idle_timeout_seconds: int = Field(default=1800, ge=300, le=86400)
+    session_absolute_timeout_seconds: int = Field(default=28800, ge=900, le=604800)
+    auth_throttle_key: SecretStr | None = None
+    auth_failure_limit: int = Field(default=8, ge=3, le=20)
+    auth_throttle_window_seconds: int = Field(default=900, ge=60, le=86400)
+    auth_throttle_lock_seconds: int = Field(default=900, ge=60, le=86400)
 
     @model_validator(mode="after")
     def validate_database(self) -> Self:
@@ -37,7 +46,7 @@ class Settings(BaseSettings):
         parsed = urlsplit(self.database_url.get_secret_value())
         if parsed.scheme != "postgresql+asyncpg":
             raise ValueError("Database URL must use postgresql+asyncpg")
-        if self.environment == "production" and parsed.password in {
+        if self.environment == "production" and not self.session_cookie_secure:\n            raise ValueError("Secure session cookies are required in production")\n        if self.environment == "production" and self.auth_throttle_key is None:\n            raise ValueError("ZENTRONIC_AUTH_THROTTLE_KEY is required in production")\n        if self.environment == "production" and parsed.password in {
             None,
             "",
             "change-me",
