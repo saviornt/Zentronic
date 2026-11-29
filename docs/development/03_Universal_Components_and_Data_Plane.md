@@ -32,11 +32,12 @@ The Universal Component System and Data Plane are separate owning subsystems. Th
 
 ### 3.1 Universal Component System
 
-- Stable publisher-scoped component identity.
+- Stable publisher-scoped component identity and separate package/instance identifiers.
 - Common manifest envelope and category-specific schema extensions.
 - Versioned Pydantic manifest models and published JSON Schema.
 - Package metadata, dependencies, artifacts, compatibility, and licensing references.
-- Component registry distinguishing marketplace availability, registered, installed, and running states.
+- Component registry distinguishing marketplace availability, registered, installed, and running states; support for public and private registries.
+- Publisher registration/verification, package submission, version publication, release metadata, documentation, and pricing metadata as catalog information (not payment processing).
 - Dependency resolution, conflict/cycle detection, compatibility validation, and inspectable installation plans.
 - Capability declarations separated from permissions.
 - Permission requests, consent, grant/revoke, and re-consent on privilege expansion.
@@ -54,7 +55,7 @@ The Universal Component System and Data Plane are separate owning subsystems. Th
 - Data Access Gateway for authentication, authorization, namespace isolation, quotas, auditing, and consistent access.
 - Proxied streaming and narrowly scoped signed references; controlled mounts only when required.
 - Staged upload/promotion, quarantine, scanning/validation hooks, revocation, reconciliation, retention, deletion, and garbage collection.
-- Dataset registration/snapshots, provenance, lineage, and lifecycle events.
+- Dataset registration/snapshots, provenance, lineage, persistent component/harness data references, quotas, and lifecycle events.
 - Backup/recovery contracts and quota/usage accounting interfaces.
 
 ### 3.3 Out of scope or deferred
@@ -103,6 +104,7 @@ The Universal Component System and Data Plane are separate owning subsystems. Th
 ### 5.3 Trust, permissions, and installation lifecycle
 
 - Validate manifests and package contents before installation.
+- Support publisher verification, package submission, artifact scanning, signature verification, version publication, and release management according to the current publishing contract.
 - Verify artifact integrity and publisher provenance/signatures where supported.
 - Integrate with Security's permission manager and installation consent process.
 - Present required, optional, elevated, network, data, secret, and administrative permissions.
@@ -128,6 +130,7 @@ The Universal Component System and Data Plane are separate owning subsystems. Th
 - Store resource metadata, owner, namespace, version, digest, provenance, retention, lifecycle, and backend references in PostgreSQL.
 - Define resource versus artifact semantics.
 - Support Platform, Organization, User, Project, Harness, Component Instance, Public, and Private Registry namespace categories as defined by Document 02.
+- Distinguish resource metadata, artifact metadata, version metadata, storage-location metadata, access-control metadata, and provenance metadata.
 - Keep ownership distinct from access grants.
 - Establish immutable artifact version references and integrity verification.
 
@@ -150,7 +153,7 @@ The Universal Component System and Data Plane are separate owning subsystems. Th
 - Evaluate operation-level authorization and namespace policy.
 - Enforce quotas, ownership, isolation, and audit.
 - Support list, metadata read, artifact read/upload, resource create, version create, share, delete/restore/promote operations according to grants.
-- Provide proxied streams or short-lived scoped upload/download references.
+- Provide proxied streams or short-lived signed upload/download references scoped by resource, version, operation, and expiration.
 - Treat direct runtime mounts as exceptional, scoped, auditable, and read-only by default.
 - Prevent direct access to arbitrary bucket paths, storage credentials, or another harness's private data.
 
@@ -219,7 +222,8 @@ Component registry and Data Plane work may progress in parallel, but package ins
 
 - [ ] Component identifiers remain stable across versions.
 - [ ] Manifests validate against versioned schemas and category-specific extensions.
-- [ ] Registry distinguishes available, registered, installed, and running/observed states.
+- [ ] Registry distinguishes available, registered, installed, and running/observed states and supports public/private registry sources.
+- [ ] Publisher registration/verification, package submission, scanning/signature checks, version publication, and release management are supported.
 - [ ] Dependency resolution detects conflicts, cycles, missing dependencies, and incompatibility.
 - [ ] Installation plans are inspectable before execution.
 - [ ] Capability declarations do not grant permissions.
@@ -232,12 +236,14 @@ Component registry and Data Plane work may progress in parallel, but package ins
 
 ### Data Plane
 
-- [ ] Resources and artifacts have stable identities and metadata.
+- [ ] Resources and artifacts have stable identities and separately modeled metadata.
+- [ ] A resource can contain multiple artifacts and immutable versions.
 - [ ] Artifacts are stored through the replaceable filesystem-backed storage contract.
 - [ ] Large binary payloads are not stored in PostgreSQL.
 - [ ] Artifact digests are verified and published versions are immutable.
 - [ ] Resource ownership and namespace isolation are enforced.
 - [ ] Data Access Gateway mediates platform-managed access.
+- [ ] Scoped signed upload/download references cannot grant access beyond the specified resource, version, operation, and expiry.
 - [ ] Private harness/component data remains isolated.
 - [ ] Shared data is available only to explicitly authorized identities.
 - [ ] Staged ingestion, quarantine, validation, and explicit promotion work.
