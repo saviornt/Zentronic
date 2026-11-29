@@ -8,7 +8,6 @@ from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
-from zentronic.infrastructure.email.smtp import SMTPEmailSender
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.identity.security import (
@@ -32,7 +31,6 @@ class ApplicationContainer:
     secrets: LocalEncryptedSecrets | None
     identity: IdentityService
     recovery: PasswordResetService
-    email_sender: SMTPEmailSender | None
     secret_service: SecretService | None
     artifact_service: ArtifactService
     mfa: MFAService | None
