@@ -9,6 +9,12 @@ from sqlalchemy import func, select
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.database.models_identity import Membership, Organization, User
+from zentronic.infrastructure.database.models_security import (
+    MembershipRole,
+    SecurityPermission,
+    SecurityRole,
+    SecurityRolePermission,
+)
 from zentronic.infrastructure.security.passwords import hash_password
 
 
@@ -34,13 +40,55 @@ async def main() -> None:
             user = User(email=email, password_hash=hash_password(password))
             session.add_all([organization, user])
             await session.flush()
-            session.add(
-                Membership(
-                    organization_id=organization.id,
-                    user_id=user.id,
-                    role="admin",
-                )
+            membership = Membership(
+                organization_id=organization.id,
+                user_id=user.id,
+                role="admin",
             )
+            session.add(membership)
+            await session.flush()
+            role = SecurityRole(
+                organization_id=organization.id,
+                name="organization-admin",
+                description="Default organization administrator role",
+                is_system=True,
+            )
+            session.add(role)
+            await session.flush()
+            permission_keys = (
+                "secret:create",
+                "secret:read",
+                "secret:update",
+                "secret:delete",
+                "artifact:create",
+                "artifact:read",
+                "artifact:update",
+                "artifact:delete",
+                "task:submit",
+                "task:read",
+                "task:cancel",
+                "outbox:read",
+            )
+            for permission_key in permission_keys:
+                permission = await session.scalar(
+                    select(SecurityPermission).where(
+                        SecurityPermission.permission_key == permission_key
+                    )
+                )
+                if permission is None:
+                    permission = SecurityPermission(
+                        permission_key=permission_key,
+                        description=f"Default administrator permission: {permission_key}",
+                    )
+                    session.add(permission)
+                    await session.flush()
+                session.add(
+                    SecurityRolePermission(
+                        role_id=role.id,
+                        permission_id=permission.id,
+                    )
+                )
+            session.add(MembershipRole(membership_id=membership.id, role_id=role.id))
     finally:
         await engine.dispose()
 
