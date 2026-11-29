@@ -52,6 +52,8 @@ class Settings(BaseSettings):
             "change-me",
         }:
             raise ValueError("Production database password must be configured")
+        if self.session_idle_timeout_seconds > self.session_absolute_timeout_seconds:
+            raise ValueError("Session idle timeout cannot exceed absolute lifetime")
         return self
 
 
