@@ -64,6 +64,8 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
                 seconds=settings.session_absolute_timeout_seconds
             ),
         )
+        authorization = PersistentAuthorizationService()
+        audit = AuditService()
         container = ApplicationContainer(
             settings=settings,
             database_engine=engine,
@@ -92,13 +94,9 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
                 window_seconds=settings.auth_throttle_window_seconds,
                 lock_seconds=settings.auth_throttle_lock_seconds,
             ),
-            authorization=PersistentAuthorizationService(),
-            audit=AuditService(),
-            secret_service=(
-                SecretService(secrets, PersistentAuthorizationService(), AuditService())
-                if secrets is not None
-                else None
-            ),
+            authorization=authorization,
+            audit=audit,
+            secret_service=SecretService(secrets, authorization, audit) if secrets else None,
             registry=registry,
         )
         app.state.container = container
