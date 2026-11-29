@@ -22,6 +22,7 @@ from zentronic.subsystems.identity.security import AuthenticationThrottleService
 from zentronic.subsystems.identity.service import IdentityService
 from zentronic.subsystems.identity.recovery import PasswordResetService
 from zentronic.subsystems.secrets.service import SecretService
+from zentronic.subsystems.storage.service import ArtifactService
 
 logger = logging.getLogger(__name__)
 
@@ -66,11 +67,12 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
         )
         authorization = PersistentAuthorizationService()
         audit = AuditService()
+        storage = FilesystemStorage(settings.storage_root)
         container = ApplicationContainer(
             settings=settings,
             database_engine=engine,
             session_factory=session_factory,
-            storage=FilesystemStorage(settings.storage_root),
+            storage=storage,
             secrets=secrets,
             identity=identity,
             recovery=PasswordResetService(identity),
@@ -97,6 +99,7 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             authorization=authorization,
             audit=audit,
             secret_service=SecretService(secrets, authorization, audit) if secrets else None,
+            artifact_service=ArtifactService(storage, authorization, audit),
             registry=registry,
         )
         app.state.container = container
