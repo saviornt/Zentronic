@@ -148,6 +148,7 @@ Apply secure defaults appropriate to the deployment profile:
 - Integrate Data Plane access through authorized gateway contracts.
 - Integrate MCP/Connector only through their approved interfaces as those specifications and implementations become available.
 - Define and test independent harness operation boundaries and bounded autonomous activity.
+- Preserve harness-level orchestration: a harness may coordinate its own agents, tools, and model interactions inside its runtime without requiring every internal action to become a platform workflow. The platform Workflow subsystem remains responsible for platform-level orchestration and may invoke the harness through Harness Management.
 - Ensure autonomous operations remain subject to identity, permission, resource, audit, and revocation controls.
 - Keep runtime operations as internal Harness Runtime service contracts; public REST route ownership and schemas are governed by Document 10. Do not expose unrestricted container-engine controls or create a competing runtime API namespace.
 
