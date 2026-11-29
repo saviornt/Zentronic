@@ -19,9 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def application_lifespan(
-    app: FastAPI, settings: Settings
-) -> AsyncIterator[None]:
+async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
     """Initialize mandatory services and release acquired resources on failure."""
 
     engine = create_database_engine(settings)
@@ -31,9 +29,7 @@ async def application_lifespan(
         async with engine.connect() as connection:
             await connection.execute(text("SELECT 1"))
         key = (
-            settings.secrets_master_key.get_secret_value()
-            if settings.secrets_master_key
-            else None
+            settings.secrets_master_key.get_secret_value() if settings.secrets_master_key else None
         )
         secrets = LocalEncryptedSecrets(key) if key else None
         if settings.environment == "production" and secrets is None:
@@ -41,9 +37,7 @@ async def application_lifespan(
         container = ApplicationContainer(
             settings=settings,
             database_engine=engine,
-            session_factory=async_sessionmaker(
-                engine, expire_on_commit=False, autoflush=False
-            ),
+            session_factory=async_sessionmaker(engine, expire_on_commit=False, autoflush=False),
             storage=FilesystemStorage(settings.storage_root),
             secrets=secrets,
             registry=registry,

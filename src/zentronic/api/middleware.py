@@ -12,9 +12,7 @@ REQUEST_ID_HEADER = "X-Request-ID"
 class CorrelationIdMiddleware(BaseHTTPMiddleware):
     """Assign a server-generated request ID; do not trust arbitrary client IDs."""
 
-    async def dispatch(
-        self, request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         request_id = str(uuid4())
         request.state.request_id = request_id
         response = await call_next(request)

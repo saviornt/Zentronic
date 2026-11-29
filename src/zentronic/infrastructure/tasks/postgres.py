@@ -72,7 +72,7 @@ class PostgresTaskQueue:
         return task
 
     async def recover_expired(self, session: AsyncSession) -> int:
-        """Requeue expired work or mark attempts-exhausted tasks failed."""
+        """Requeue expired leases or mark attempts-exhausted tasks failed."""
 
         now = datetime.now(UTC)
         result = await session.execute(
@@ -118,9 +118,7 @@ class PostgresTaskQueue:
         )
         return result.rowcount == 1
 
-    async def complete(
-        self, session: AsyncSession, *, task_id: UUID, worker_id: str
-    ) -> bool:
+    async def complete(self, session: AsyncSession, *, task_id: UUID, worker_id: str) -> bool:
         """Complete only a task currently leased by the calling worker."""
 
         result = await session.execute(
@@ -167,8 +165,6 @@ class PostgresTaskQueue:
             task.status = "failed"
         else:
             task.status = "pending"
-            task.available_at = datetime.now(UTC) + timedelta(
-                seconds=retry_delay_seconds
-            )
+            task.available_at = datetime.now(UTC) + timedelta(seconds=retry_delay_seconds)
         await session.flush()
         return True

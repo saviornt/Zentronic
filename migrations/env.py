@@ -49,9 +49,7 @@ async def run_migrations_online() -> None:
 
     section = config.get_section(config.config_ini_section) or {}
     section["sqlalchemy.url"] = get_settings().database_url.get_secret_value()
-    engine = async_engine_from_config(
-        section, prefix="sqlalchemy.", poolclass=pool.NullPool
-    )
+    engine = async_engine_from_config(section, prefix="sqlalchemy.", poolclass=pool.NullPool)
     try:
         async with engine.connect() as connection:
             await connection.run_sync(do_run_migrations)

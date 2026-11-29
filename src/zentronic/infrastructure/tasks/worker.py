@@ -107,7 +107,5 @@ class TaskWorker:
                     error_code=error_code[:120],
                 )
             else:
-                await self._queue.complete(
-                    session, task_id=task_id, worker_id=self._worker_id
-                )
+                await self._queue.complete(session, task_id=task_id, worker_id=self._worker_id)
         return True

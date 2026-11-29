@@ -11,15 +11,10 @@ depends_on = None
 def upgrade() -> None:
     """Add lease expiry for crash-safe outbox dispatcher recovery."""
 
-    op.execute(
-        "ALTER TABLE platform_outbox_events "
-        "ADD COLUMN lease_expires_at TIMESTAMPTZ NULL"
-    )
+    op.execute("ALTER TABLE platform_outbox_events ADD COLUMN lease_expires_at TIMESTAMPTZ NULL")
 
 
 def downgrade() -> None:
     """Remove the dispatcher lease column."""
 
-    op.execute(
-        "ALTER TABLE platform_outbox_events DROP COLUMN lease_expires_at"
-    )
+    op.execute("ALTER TABLE platform_outbox_events DROP COLUMN lease_expires_at")

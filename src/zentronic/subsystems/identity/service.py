@@ -14,9 +14,7 @@ from zentronic.infrastructure.security.passwords import hash_password, verify_pa
 class IdentityService:
     """Provide local account authentication without external identity services."""
 
-    async def create_user(
-        self, session: AsyncSession, *, email: str, password: str
-    ) -> User:
+    async def create_user(self, session: AsyncSession, *, email: str, password: str) -> User:
         """Create a normalized local account; unique constraint prevents duplicates."""
 
         normalized = email.strip().casefold()
@@ -66,9 +64,7 @@ class IdentityService:
         )
         return result.rowcount == 1
 
-    async def resolve_session(
-        self, session: AsyncSession, *, token: str
-    ) -> User | None:
+    async def resolve_session(self, session: AsyncSession, *, token: str) -> User | None:
         """Resolve a live session and active user using a constant-size digest."""
 
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
