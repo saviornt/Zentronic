@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 import logging
 
 from fastapi import FastAPI
@@ -48,7 +49,7 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             storage=FilesystemStorage(settings.storage_root),
             secrets=secrets,
             identity=IdentityService(
-                idle_timeout=__import__("datetime").timedelta(
+                idle_timeout=timedelta(
                     seconds=settings.session_idle_timeout_seconds
                 ),
                 absolute_timeout=__import__("datetime").timedelta(
