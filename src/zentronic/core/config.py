@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     session_cookie_samesite: Literal["lax", "strict"] = "lax"
     session_idle_timeout_seconds: int = Field(default=1800, ge=300, le=86400)
     session_absolute_timeout_seconds: int = Field(default=28800, ge=900, le=604800)
-    auth_throttle_key: SecretStr | None = None
+    auth_throttle_key: SecretStr = SecretStr(\"development-only-throttle-key-change-before-production\")
     auth_failure_limit: int = Field(default=8, ge=3, le=20)
     auth_throttle_window_seconds: int = Field(default=900, ge=60, le=86400)
     auth_throttle_lock_seconds: int = Field(default=900, ge=60, le=86400)
