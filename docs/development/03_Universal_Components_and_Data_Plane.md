@@ -131,7 +131,7 @@ The Universal Component System and Data Plane are separate owning subsystems. Th
 - Support Platform, Organization, User, Project, Harness, Component Instance, Public, and Private Registry namespace categories as defined by Document 02.
 - Distinguish resource metadata, artifact metadata, version metadata, storage-location metadata, access-control metadata, and provenance metadata.
 - Keep ownership distinct from access grants.
-- Establish immutable artifact version references and integrity verification.
+- Establish immutable artifact version references and integrity verification; use content-addressed storage/deduplication where supported without exposing cross-tenant resource existence or metadata.
 
 ### 5.6 Storage and ingestion
 
@@ -211,8 +211,8 @@ Component registry and Data Plane work may progress in parallel, but package ins
 ## 8. Testing and validation
 
 - **Unit:** manifest schemas, compatibility, dependency graphs, lifecycle transitions, permission changes, namespace rules, digest/version logic, retention policies.
-- **Integration:** PostgreSQL catalog, filesystem adapter, upload/download streaming, installation workflow, outbox events, authorization.
-- **Security:** untrusted component quarantine, permission consent, revoked access, namespace isolation, scoped signed URLs, no direct backend credential exposure.
+- **Integration:** PostgreSQL catalog, filesystem and optional S3 adapters, Redis cache behavior, upload/download streaming, installation workflow, outbox events, authorization.
+- **Security:** untrusted component quarantine, permission consent, revoked access, namespace isolation, scoped signed URLs, content-addressed deduplication isolation, no direct backend credential exposure.
 - **Failure:** interrupted upload, failed promotion, orphan staging object, metadata/object mismatch, partial installation, failed rollback, backend unavailable.
 - **Architecture:** no cross-subsystem state ownership; no component direct storage access; no implicit executable lifecycle for non-executable components.
 - **Acceptance:** prove the P0 criteria in Document 01 and 02, especially registry/installation, immutable artifacts, authorized gateway access, and recovery.
