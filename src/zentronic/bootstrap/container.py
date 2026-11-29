@@ -8,6 +8,7 @@ from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
+from zentronic.infrastructure.email.smtp import SMTPEmailSender
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.identity.security import (
@@ -15,6 +16,7 @@ from zentronic.subsystems.identity.security import (
     MFAService,
 )
 from zentronic.subsystems.identity.service import IdentityService
+from zentronic.subsystems.identity.recovery import PasswordResetService
 
 
 @dataclass(slots=True)
@@ -27,6 +29,8 @@ class ApplicationContainer:
     storage: FilesystemStorage
     secrets: LocalEncryptedSecrets | None
     identity: IdentityService
+    recovery: PasswordResetService
+    email_sender: SMTPEmailSender | None
     mfa: MFAService | None
     throttle: AuthenticationThrottleService
     authorization: PersistentAuthorizationService
