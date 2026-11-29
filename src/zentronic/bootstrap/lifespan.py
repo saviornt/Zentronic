@@ -33,10 +33,12 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
     try:
         async with engine.connect() as connection:
             await connection.execute(text("SELECT 1"))
-        key = (
-            settings.secrets_master_key.get_secret_value() if settings.secrets_master_key else None
+        encoded_key = (
+            settings.secrets_master_key.get_secret_value()
+            if settings.secrets_master_key is not None
+            else None
         )
-        secrets = LocalEncryptedSecrets(key) if key else None
+        secrets = LocalEncryptedSecrets(encoded_key) if encoded_key else None
         if settings.environment == "production" and secrets is None:
             raise ValueError("ZENTRONIC_SECRETS_MASTER_KEY is required in production")
         session_factory = async_sessionmaker(
@@ -49,10 +51,8 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             storage=FilesystemStorage(settings.storage_root),
             secrets=secrets,
             identity=IdentityService(
-                idle_timeout=timedelta(
-                    seconds=settings.session_idle_timeout_seconds
-                ),
-                absolute_timeout=__import__("datetime").timedelta(
+                idle_timeout=timedelta(seconds=settings.session_idle_timeout_seconds),
+                absolute_timeout=timedelta(
                     seconds=settings.session_absolute_timeout_seconds
                 ),
             ),
