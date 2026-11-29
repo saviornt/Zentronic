@@ -32,6 +32,8 @@ Security is continuous across all phases. Phase 1 establishes local identity, au
 ### 3.1 Harness Runtime
 
 - Harness component/installation/instance/runtime/execution/deployment entity distinctions.
+- Explicit separation: Component Management owns package installation; Harness Management owns harness definition, configuration, deployment intent, and instance governance; Harness Runtime owns runtime-instance provisioning, supervision, runtime state, health, and recovery.
+- Support long-running service, on-demand, workflow-invoked, scheduled, event-triggered, and interactive harness execution patterns.
 - Runtime profiles and configuration versioning.
 - Runtime adapter interface and initial Docker adapter.
 - Image inspection/verification, container creation/start/stop/remove/inspect, resource configuration, health, logs, and runtime events.
@@ -42,7 +44,7 @@ Security is continuous across all phases. Phase 1 establishes local identity, au
 - CPU, memory, GPU/VRAM, storage, process, and network resource limits where enforceable.
 - Persistent harness storage and Data Plane access.
 - Runtime endpoints and authorized communication.
-- Health monitoring, restart policies, supervision, reconciliation, crash recovery, upgrades, and rollback.
+- Process/container/application/dependency/readiness/resource health categories; bounded restart policies, supervision, reconciliation, crash recovery, upgrades, and rollback.
 - Runtime logs, metrics, traces, audit, and metering integration.
 - Workflow invocation and Model Gateway integration.
 
@@ -82,6 +84,7 @@ Security is continuous across all phases. Phase 1 establishes local identity, au
 
 - Implement runtime domain entities and persistent records for harness/runtime/execution relationships.
 - Keep component identity, harness instance identity, runtime instance identity, and execution identity distinct.
+- Preserve Harness Management ownership of the harness instance's desired configuration and deployment intent; runtime observations and runtime-instance lifecycle remain owned by Harness Runtime.
 - Persist desired state and observations without treating runtime adapter state as the sole source of truth.
 - Define adapter capability discovery, timeouts, idempotency, cancellation, normalized errors, and observations.
 - Keep Docker-specific objects inside the Docker adapter.
@@ -141,7 +144,7 @@ Apply secure defaults appropriate to the deployment profile:
 
 ### 5.7 Platform integration and harness autonomy
 
-- Integrate workflow invocation without making every harness operation dependent on central orchestration.
+- Integrate workflow invocation without making every harness operation dependent on central orchestration. The Workflow subsystem owns orchestration state; Harness Runtime owns execution of the invoked harness.
 - Integrate Model Gateway access through model APIs, not direct provider credentials.
 - Integrate Data Plane access through authorized gateway contracts.
 - Integrate MCP/Connector only through their approved interfaces as those specifications and implementations become available.
@@ -219,7 +222,7 @@ Apply secure defaults appropriate to the deployment profile:
 ## 8. Testing and validation
 
 - **Unit:** runtime state transitions, profile validation, adapter capability/error mapping, policy enforcement, resource limits, restart/reconciliation decisions.
-- **Integration:** Docker create/start/stop/remove, health, logs, persistent mounts, Data Access Gateway, Secrets, Model Gateway, Workflow invocation.
+- **Integration:** Docker create/start/stop/remove, health, logs, persistent mounts, Data Access Gateway, Secrets, Model Gateway, Workflow invocation, and each supported harness execution pattern.
 - **Security:** non-root, no privileged defaults, filesystem/network isolation, secret confidentiality, identity separation, cross-harness data denial, runtime permission enforcement, policy/audit integrity, administrative separation, break-glass audit, incident containment.
 - **Failure:** daemon interruption, host/application restart, container crash, failed provisioning, incomplete shutdown, expired lease, missing/corrupt image, resource exhaustion, failed restore.
 - **Observability:** trace correlation, redaction, metrics completeness, usage attribution.
@@ -240,7 +243,8 @@ Apply secure defaults appropriate to the deployment profile:
 - [ ] CPU/memory/storage and supported resource limits are enforced.
 - [ ] Persistent harness data survives container replacement.
 - [ ] Data Plane access is mediated and authorized.
-- [ ] Runtime health, logs, metrics, and audit are available.
+- [ ] Runtime health distinguishes process, container, application, dependency, readiness, and resource conditions; logs, metrics, and audit are available.
+- [ ] Bounded restart policies prevent uncontrolled restart loops.
 - [ ] Application/worker/host restart recovery and reconciliation work.
 - [ ] Unknown runtime resources are not destructively removed without verified ownership.
 - [ ] Unauthorized runtime operations are rejected.
