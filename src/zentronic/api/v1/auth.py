@@ -10,12 +10,12 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.bootstrap.container import ApplicationContainer
 from zentronic.infrastructure.database.models_identity import AuthSession, Membership, User
-from zentronic.infrastructure.database.models_security import MFAFactor
+from zentronic.infrastructure.database.models_security import MFAFactor, PasswordResetToken
 from zentronic.infrastructure.security.passwords import verify_password
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -34,6 +34,19 @@ class MFAConfirmRequest(BaseModel):
     """TOTP code used to confirm a pending enrollment."""
 
     code: str = Field(min_length=6, max_length=6)
+
+
+class PasswordResetRequest(BaseModel):
+    """Request an account recovery message without disclosing account existence."""
+
+    email: str = Field(min_length=3, max_length=320)
+
+
+class PasswordResetCompleteRequest(BaseModel):
+    """Consume a one-time password reset token."""
+
+    token: str = Field(min_length=32, max_length=128)
+    new_password: str = Field(min_length=12, max_length=1024)
 
 
 class MFADisableRequest(BaseModel):
@@ -528,3 +541,98 @@ async def rotate_current_session(
         response, container, session_token=replacement, csrf_token=csrf_token
     )
     return {"rotated": True}
+
+
+@router.post("/password-reset/request", status_code=status.HTTP_202_ACCEPTED)
+async def request_password_reset(
+    payload: PasswordResetRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+) -> dict[str, str]:
+    """Send a one-time recovery token without revealing whether an account exists."""
+    container = get_container(request)
+    email = payload.email.strip().casefold()
+    ip = f"password-reset-ip:{request.client.host}" if request.client else "password-reset-ip:unknown"
+    delivery: tuple[str, str] | None = None
+    async with session.begin():
+        locked = (
+            await container.throttle.is_locked(session, identifier=f"password-reset:{email}")
+            or await container.throttle.is_locked(session, identifier=ip)
+        )
+        if not locked and container.email_sender is not None:
+            await container.throttle.record_failure(
+                session, identifier=f"password-reset:{email}"
+            )
+            await container.throttle.record_failure(session, identifier=ip)
+            delivery = await container.recovery.issue(session, email=email)
+        await container.audit.record(
+            session,
+            action="identity.password_reset.requested",
+            outcome="success",
+            request_id=getattr(request.state, "request_id", None),
+        )
+    if delivery is not None and container.email_sender is not None:
+        recipient, raw_token = delivery
+        endpoint = f"{container.settings.public_base_url.rstrip('/')}/api/v1/auth/password-reset/complete"
+        body = (
+            "A password reset was requested for your Zentronic account.\n\n"
+            f"One-time token: {raw_token}\n\n"
+            "Submit this token and your new password to the following API endpoint:\n"
+            f"POST {endpoint}\n"
+            "The token expires in 30 minutes and can be used only once. "
+            "If you did not request this change, ignore this message."
+        )
+        try:
+            await container.email_sender.send(
+                recipient=recipient,
+                subject="Zentronic account password reset",
+                body=body,
+            )
+        except Exception as exc:
+            import hashlib
+
+            digest = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+            async with session.begin():
+                await session.execute(
+                    update(PasswordResetToken)
+                    .where(
+                        PasswordResetToken.token_digest == digest,
+                        PasswordResetToken.used_at.is_(None),
+                    )
+                    .values(used_at=datetime.now(UTC))
+                )
+                await container.audit.record(
+                    session,
+                    action="identity.password_reset.delivery",
+                    outcome="failure",
+                    request_id=getattr(request.state, "request_id", None),
+                    detail=type(exc).__name__,
+                )
+    return {"message": "If the account exists, recovery instructions will be sent."}
+
+
+@router.post("/password-reset/complete")
+async def complete_password_reset(
+    payload: PasswordResetCompleteRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+) -> dict[str, bool]:
+    """Consume the reset token, update the password, and revoke all active sessions."""
+    container = get_container(request)
+    user_id = None
+    async with session.begin():
+        user = await container.recovery.consume(
+            session, token=payload.token, new_password=payload.new_password
+        )
+        if user is not None:
+            user_id = user.id
+        await container.audit.record(
+            session,
+            action="identity.password_reset.completed",
+            outcome="success" if user is not None else "failure",
+            principal_id=user_id,
+            request_id=getattr(request.state, "request_id", None),
+        )
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired recovery token")
+    return {"password_reset": True}
