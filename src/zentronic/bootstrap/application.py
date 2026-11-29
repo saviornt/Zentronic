@@ -13,6 +13,7 @@ from zentronic.api.errors import (
     validation_exception_handler,
 )
 from zentronic.api.middleware import CorrelationIdMiddleware
+from zentronic.api.metrics import metrics_endpoint
 from zentronic.api.router import api_router
 from zentronic.bootstrap.lifespan import application_lifespan
 from zentronic.core.config import Settings, get_settings
@@ -51,4 +52,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.include_router(api_router)
+    if configured.metrics_enabled:
+        app.add_route("/metrics", metrics_endpoint, methods=["GET"], include_in_schema=False)
     return app
