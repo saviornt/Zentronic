@@ -3,7 +3,6 @@
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,7 +33,10 @@ class IdentityService:
         """Verify credentials and issue a high-entropy, digest-only session token."""
 
         user = await session.scalar(
-            select(User).where(User.email == email.strip().casefold(), User.is_active.is_(True))
+            select(User).where(
+                User.email == email.strip().casefold(),
+                User.is_active.is_(True),
+            )
         )
         if user is None or not verify_password(password, user.password_hash):
             return None
@@ -56,7 +58,10 @@ class IdentityService:
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         result = await session.execute(
             update(AuthSession)
-            .where(AuthSession.token_digest == digest, AuthSession.revoked_at.is_(None))
+            .where(
+                AuthSession.token_digest == digest,
+                AuthSession.revoked_at.is_(None),
+            )
             .values(revoked_at=datetime.now(UTC))
         )
         return result.rowcount == 1

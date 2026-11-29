@@ -3,10 +3,10 @@
 from fastapi import FastAPI
 
 from zentronic import __version__
-from zentronic.bootstrap.lifespan import application_lifespan
-from zentronic.core.config import Settings, get_settings
 from zentronic.api.middleware import CorrelationIdMiddleware
 from zentronic.api.router import api_router
+from zentronic.bootstrap.lifespan import application_lifespan
+from zentronic.core.config import Settings, get_settings
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

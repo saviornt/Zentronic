@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import TaskAttempt
@@ -67,11 +66,10 @@ class TaskWorker:
             task_id = task.id
             task_type = task.task_type
             payload = dict(task.payload)
-            attempt_number = task.attempts
             attempt = TaskAttempt(
                 task_id=task_id,
                 worker_id=self._worker_id,
-                attempt_number=attempt_number,
+                attempt_number=task.attempts,
                 status="running",
             )
             session.add(attempt)
