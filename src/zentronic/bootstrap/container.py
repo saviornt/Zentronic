@@ -18,6 +18,7 @@ from zentronic.subsystems.identity.security import (
 from zentronic.subsystems.identity.service import IdentityService
 from zentronic.subsystems.identity.recovery import PasswordResetService
 from zentronic.subsystems.secrets.service import SecretService
+from zentronic.subsystems.storage.service import ArtifactService
 
 
 @dataclass(slots=True)
@@ -33,6 +34,7 @@ class ApplicationContainer:
     recovery: PasswordResetService
     email_sender: SMTPEmailSender | None
     secret_service: SecretService | None
+    artifact_service: ArtifactService
     mfa: MFAService | None
     throttle: AuthenticationThrottleService
     authorization: PersistentAuthorizationService
