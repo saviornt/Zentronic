@@ -1,7 +1,6 @@
 """Persisted, organization-scoped RBAC and explicit resource-grant enforcement."""
 
 from datetime import UTC, datetime
-from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
