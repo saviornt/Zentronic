@@ -8,6 +8,13 @@ from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
+from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.identity.security import (
+    AuthenticationThrottleService,
+    MFAService,
+)
+from zentronic.subsystems.identity.service import IdentityService
 
 
 @dataclass(slots=True)
@@ -19,5 +26,10 @@ class ApplicationContainer:
     session_factory: async_sessionmaker[AsyncSession]
     storage: FilesystemStorage
     secrets: LocalEncryptedSecrets | None
+    identity: IdentityService
+    mfa: MFAService | None
+    throttle: AuthenticationThrottleService
+    authorization: PersistentAuthorizationService
+    audit: AuditService
     registry: SubsystemRegistry
     ready: bool = False
