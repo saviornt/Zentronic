@@ -15,10 +15,10 @@ HTTP_REQUEST_DURATION = Histogram(
 TASK_EXECUTIONS = Counter(
     "zentronic_task_executions_total",
     "Durable task execution outcomes.",
-    ("task_type", "outcome"),
+    ("outcome",),
 )
 OUTBOX_DELIVERIES = Counter(
     "zentronic_outbox_deliveries_total",
     "Transactional outbox delivery outcomes.",
-    ("event_type", "outcome"),
+    ("outcome",),
 )
