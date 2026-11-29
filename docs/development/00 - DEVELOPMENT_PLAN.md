@@ -98,32 +98,33 @@ Major areas:
 - Initial API application and versioning foundation.
 - Foundational identity, local authentication, authorization, and audit integration.
 - Organization and tenant context.
-- Initial storage, secrets, and runtime adapter contracts.
-- Health, readiness, and application diagnostics.
+- Initial storage, secrets, and OCI-compatible runtime adapter contracts.
+- PostgreSQL-backed durable task persistence, worker lifecycle, leasing, and recovery foundations.
+- Transactional outbox and initial event dispatcher.
+- Health, readiness, structured logging, and application diagnostics.
 
-**Expected outcome:** A clean development environment can run the application, validate configuration, connect to the database, apply migrations, initialize registered subsystems, authenticate a local user, authorize protected operations, persist foundational records, and shut down cleanly.
+**Expected outcome:** A clean development environment can run the application, validate configuration, connect to the database, apply migrations, initialize registered subsystems, authenticate a local user, authorize protected operations, persist foundational records, store/retrieve artifacts and protected secrets through interfaces, submit and execute durable tasks, publish/dispatch outbox events, report health, and shut down cleanly.
 
 **Key dependencies:** P0 decisions and the Platform Foundation Implementation Specification.
 
 ### Phase 2 — Durable Execution and Workflow Foundation
 
-**Objective:** Enable reliable asynchronous work and native workflow coordination.
+**Objective:** Build Zentronic's native workflow orchestration subsystem on the durable task, worker, and event infrastructure established in Phase 1.
 
 Major areas:
 
-- PostgreSQL-backed task persistence and worker lifecycle.
-- Task leasing, retry, idempotency, and recovery.
-- Transactional outbox and event dispatch.
-- Event contracts and delivery behavior.
-- Workflow definitions, registry, and validation.
-- Workflow execution state and persistence.
-- Workflow task coordination, scheduling, and execution policies.
-- Cancellation, timeout, failure, and recovery behavior.
-- Execution history and initial workflow observability.
+- Workflow definitions, schema/graph validation, registry, and immutable versions.
+- Workflow execution and task execution state, persisted independently of workers.
+- Execution coordinator, scheduler, task handlers, and workflow control flow.
+- Sequential, parallel, conditional, loop, and subworkflow execution.
+- Manual, API, schedule, event, and secured webhook triggers.
+- Signals, human approvals, suspension, and cancellation.
+- Bounded retries, timeouts, idempotency, failure policies, and compensation.
+- Workflow recovery, execution history, and observability.
 
-**Expected outcome:** Tasks and workflow executions can be submitted, persisted, processed, observed, and recovered according to the durability and delivery guarantees in the Workflow Specification and Technical Architecture Decision Register.
+**Expected outcome:** Native workflow definitions can be validated, versioned, invoked, executed, inspected, and recovered using the durable infrastructure from Phase 1, without requiring an external orchestration engine.
 
-**Key dependencies:** Phase 1 persistence, identity, authorization, and application lifecycle foundations.
+**Key dependencies:** Phase 1 persistence, identity, authorization, task queue, worker lifecycle, outbox, and event foundations.
 
 ### Phase 3 — Universal Components and Data Plane
 
@@ -147,7 +148,7 @@ Major areas:
 
 **Expected outcome:** Components can be validated, registered, installed, configured, and managed through explicit lifecycle contracts. Authorized platform services can store, discover, and retrieve artifacts through the Data Plane without bypassing resource ownership or access controls.
 
-**Key dependencies:** Phase 1 security and infrastructure contracts; Phase 2 execution and event capabilities where required by lifecycle operations.
+**Key dependencies:** Phase 1 security, persistence, storage, task, and outbox contracts; Phase 2 workflow integration where component operations are invoked or coordinated by workflows.
 
 **Boundary:** Not every component category is executable. Component lifecycle and category-specific runtime state must remain distinct.
 
@@ -191,6 +192,7 @@ Major areas:
 - Backup and restore procedures.
 - Usage metering and resource accounting.
 - External identity integration where approved (including the optional OIDC direction).
+- Optional S3-compatible storage and Redis transient caching through existing interfaces.
 - Vector search and analytical processing capabilities where required by the platform scope.
 - Additional security and operational validation.
 - Harness autonomy and bounded independent operation.
@@ -266,12 +268,12 @@ The intended document sequence is:
 | Document | Intended purpose |
 |---|---|
 | `00 - DEVELOPMENT_PLAN.md` | Overall development strategy, phases, dependencies, and governance |
-| `01 - PHASE_1_PLATFORM_FOUNDATION.md` | Detailed Phase 1 scope, work breakdown, dependencies, acceptance criteria, and PR sequence |
-| `02 - PHASE_2_DURABLE_EXECUTION.md` | Detailed Phase 2 implementation plan |
-| `03 - PHASE_3_COMPONENTS_AND_DATA_PLANE.md` | Detailed Phase 3 implementation plan |
-| `04 - PHASE_4_MODEL_INFRASTRUCTURE.md` | Detailed Phase 4 implementation plan |
-| `05 - PHASE_5_HARNESS_RUNTIME_AND_OPERATIONS.md` | Detailed Phase 5 implementation plan |
-| `06 - PHASE_6_DISTRIBUTED_EXPANSION.md` | Detailed Phase 6 implementation plan |
+| `01_Platform_Foundation.md` | Detailed Phase 1 scope, work breakdown, dependencies, acceptance criteria, and PR sequence |
+| `02_Durable_Execution_and_Workflow.md` | Detailed Phase 2 native workflow implementation plan |
+| `03_Universal_Components_and_Data_Plane.md` | Detailed Phase 3 implementation plan |
+| `04_Model_Infrastructure.md` | Detailed Phase 4 implementation plan |
+| `05_Harness_Runtime_and_Operational_Maturity.md` | Detailed Phase 5 implementation plan |
+| `06_Distributed_Architecture_and_Ecosystem_Expansion.md` | Detailed Phase 6 implementation plan |
 
 These filenames describe the intended planning structure. A phase-specific document should be created when that phase is ready for detailed planning; the presence of a planned filename in this table does not mean the document already exists.
 
