@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import TaskAttempt
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
+from zentronic.observability.metrics import TASK_EXECUTIONS
 
 TaskHandler = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -117,6 +118,8 @@ class TaskWorker:
                     "LEASE_LOST" if not updated else error_code or None
                 )
                 attempt_record.finished_at = datetime.now(UTC)
+            outcome = "lease_lost" if not updated else "failure" if error_code else "success"
+            TASK_EXECUTIONS.labels(outcome).inc()
         return True
 
 
