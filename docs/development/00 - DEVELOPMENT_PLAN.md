@@ -60,7 +60,7 @@ The primary planning inputs are:
 
 When planning or implementing a capability, developers must consult its owning specification alongside the Architecture Baseline and relevant technical decisions. This roadmap does not replace those documents or redefine their requirements.
 
-The phase order below follows the dependency-oriented implementation sequence in Document 07 and the foundation milestones in Document 08. The broader capability roadmap in Document 00 remains useful for understanding the product's intended evolution; this document organizes those capabilities into an implementation sequence that accounts for the reconciled architecture and foundational dependencies.
+The phase order below follows the dependency-oriented implementation sequence in Document 07 and the foundation milestones in Document 08. One sequencing distinction is intentional: Document 08 includes durable task persistence, worker lifecycle, and transactional outbox as part of the initial platform foundation; Phase 2 in this roadmap builds the native Workflow subsystem on those primitives rather than postponing the primitives themselves. The broader capability roadmap in the Platform Architecture Specification remains useful for understanding the product's intended evolution; this document organizes those capabilities into an implementation sequence that accounts for the reconciled architecture and foundational dependencies.
 
 ## 4. Development principles
 
@@ -232,6 +232,8 @@ Some responsibilities span multiple phases and must be managed continuously rath
 The Platform Backend API Specification governs frontend-to-backend communication, domain APIs, internal subsystem interfaces, events, and external integrations.
 
 API work should progress alongside the owning subsystem. Domain business rules and authoritative state remain within their owning subsystems. The Frontend API/BFF must not become a competing domain implementation.
+
+Document 10's six API implementation phases are an API-specific workstream sequence, not the same numbering as this master roadmap. API Foundation and Internal API Boundaries align with Phase 1; Frontend API aggregation requires the separate frontend/UI architecture to be approved; Core Domain APIs are delivered as their owning subsystems become available; External Integration APIs are scheduled when approved integrations are ready; and API Operational Maturity progresses with the platform's operational work, especially Phase 5 and Phase 6.
 
 ### 6.2 Frontend and user-facing applications
 
