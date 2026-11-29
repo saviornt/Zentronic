@@ -1,0 +1,115 @@
+"""Single-iteration durable task worker; scheduling belongs to process supervisor."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from zentronic.infrastructure.database.models import TaskAttempt
+from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
+
+TaskHandler = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+class TaskWorker:
+    """Claim, execute outside transactions, and persist task outcomes."""
+
+    def __init__(
+        self,
+        factory: async_sessionmaker[AsyncSession],
+        handlers: dict[str, TaskHandler],
+        *,
+        worker_id: str,
+        lease_seconds: int = 60,
+    ) -> None:
+        if not worker_id or len(worker_id) > 128:
+            raise ValueError("Invalid worker identity")
+        if not 15 <= lease_seconds <= 3600:
+            raise ValueError("lease_seconds must be between 15 and 3600")
+        self._factory = factory
+        self._handlers = handlers
+        self._worker_id = worker_id
+        self._lease_seconds = lease_seconds
+        self._queue = PostgresTaskQueue()
+
+    async def _heartbeat(self, task_id: UUID, stopped: asyncio.Event) -> None:
+        """Renew an owned lease until execution completes or ownership is lost."""
+
+        interval = max(5, self._lease_seconds // 3)
+        while True:
+            try:
+                await asyncio.wait_for(stopped.wait(), timeout=interval)
+                return
+            except TimeoutError:
+                async with self._factory() as session, session.begin():
+                    renewed = await self._queue.renew(
+                        session,
+                        task_id=task_id,
+                        worker_id=self._worker_id,
+                        lease_seconds=self._lease_seconds,
+                    )
+                if not renewed:
+                    return
+
+    async def run_once(self) -> bool:
+        """Execute one available task; return False when the queue is empty."""
+
+        async with self._factory() as session, session.begin():
+            task = await self._queue.claim(
+                session, worker_id=self._worker_id, lease_seconds=self._lease_seconds
+            )
+            if task is None:
+                return False
+            task_id = task.id
+            task_type = task.task_type
+            payload = dict(task.payload)
+            attempt_number = task.attempts
+            attempt = TaskAttempt(
+                task_id=task_id,
+                worker_id=self._worker_id,
+                attempt_number=attempt_number,
+                status="running",
+            )
+            session.add(attempt)
+            await session.flush()
+            attempt_id = attempt.id
+
+        stopped = asyncio.Event()
+        heartbeat = asyncio.create_task(self._heartbeat(task_id, stopped))
+        try:
+            handler = self._handlers.get(task_type)
+            if handler is None:
+                error_code = "HANDLER_NOT_REGISTERED"
+            else:
+                try:
+                    await handler(payload)
+                except Exception as exc:
+                    error_code = type(exc).__name__
+                else:
+                    error_code = ""
+        finally:
+            stopped.set()
+            await heartbeat
+
+        async with self._factory() as session, session.begin():
+            attempt_record = await session.get(TaskAttempt, attempt_id)
+            if attempt_record is not None:
+                attempt_record.status = "failed" if error_code else "completed"
+                attempt_record.error = error_code or None
+                attempt_record.finished_at = datetime.now(UTC)
+            if error_code:
+                await self._queue.fail(
+                    session,
+                    task_id=task_id,
+                    worker_id=self._worker_id,
+                    error_code=error_code[:120],
+                )
+            else:
+                await self._queue.complete(
+                    session, task_id=task_id, worker_id=self._worker_id
+                )
+        return True

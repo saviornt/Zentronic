@@ -1,0 +1,174 @@
+"""PostgreSQL task queue primitives using row-level locking."""
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import case, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from zentronic.infrastructure.database.models import TaskRecord
+
+
+class PostgresTaskQueue:
+    """Persist and lease tasks without treating a transient queue as authority."""
+
+    async def submit(
+        self,
+        session: AsyncSession,
+        *,
+        organization_id: UUID,
+        task_type: str,
+        payload: dict[str, object],
+        idempotency_key: str | None = None,
+        max_attempts: int = 5,
+    ) -> TaskRecord:
+        """Insert a durable task; caller owns transaction commit."""
+
+        if not task_type or len(task_type) > 160:
+            raise ValueError("Invalid task type")
+        if not 1 <= max_attempts <= 20:
+            raise ValueError("max_attempts must be between 1 and 20")
+        task = TaskRecord(
+            organization_id=organization_id,
+            task_type=task_type,
+            payload=payload,
+            idempotency_key=idempotency_key,
+            max_attempts=max_attempts,
+        )
+        session.add(task)
+        await session.flush()
+        return task
+
+    async def claim(
+        self,
+        session: AsyncSession,
+        *,
+        worker_id: str,
+        lease_seconds: int = 60,
+    ) -> TaskRecord | None:
+        """Atomically claim one due task using SKIP LOCKED semantics."""
+
+        if not worker_id or len(worker_id) > 128 or not 5 <= lease_seconds <= 3600:
+            raise ValueError("Invalid worker or lease configuration")
+        now = datetime.now(UTC)
+        task = await session.scalar(
+            select(TaskRecord)
+            .where(
+                TaskRecord.status == "pending",
+                TaskRecord.available_at <= now,
+                TaskRecord.attempts < TaskRecord.max_attempts,
+            )
+            .order_by(TaskRecord.available_at, TaskRecord.created_at)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        )
+        if task is None:
+            return None
+        task.status = "leased"
+        task.worker_id = worker_id
+        task.lease_expires_at = now + timedelta(seconds=lease_seconds)
+        task.attempts += 1
+        await session.flush()
+        return task
+
+    async def recover_expired(self, session: AsyncSession) -> int:
+        """Requeue expired work or mark attempts-exhausted tasks failed."""
+
+        now = datetime.now(UTC)
+        result = await session.execute(
+            update(TaskRecord)
+            .where(
+                TaskRecord.status == "leased",
+                TaskRecord.lease_expires_at < now,
+            )
+            .values(
+                status=case(
+                    (TaskRecord.attempts >= TaskRecord.max_attempts, "failed"),
+                    else_="pending",
+                ),
+                worker_id=None,
+                lease_expires_at=None,
+                available_at=now,
+            )
+        )
+        return int(result.rowcount or 0)
+
+    async def renew(
+        self,
+        session: AsyncSession,
+        *,
+        task_id: UUID,
+        worker_id: str,
+        lease_seconds: int = 60,
+    ) -> bool:
+        """Extend only a currently owned, non-expired lease."""
+
+        if not 5 <= lease_seconds <= 3600:
+            raise ValueError("lease_seconds must be between 5 and 3600")
+        now = datetime.now(UTC)
+        result = await session.execute(
+            update(TaskRecord)
+            .where(
+                TaskRecord.id == task_id,
+                TaskRecord.status == "leased",
+                TaskRecord.worker_id == worker_id,
+                TaskRecord.lease_expires_at > now,
+            )
+            .values(lease_expires_at=now + timedelta(seconds=lease_seconds))
+        )
+        return result.rowcount == 1
+
+    async def complete(
+        self, session: AsyncSession, *, task_id: UUID, worker_id: str
+    ) -> bool:
+        """Complete only a task currently leased by the calling worker."""
+
+        result = await session.execute(
+            update(TaskRecord)
+            .where(
+                TaskRecord.id == task_id,
+                TaskRecord.status == "leased",
+                TaskRecord.worker_id == worker_id,
+            )
+            .values(status="completed", worker_id=None, lease_expires_at=None)
+        )
+        return result.rowcount == 1
+
+    async def fail(
+        self,
+        session: AsyncSession,
+        *,
+        task_id: UUID,
+        worker_id: str,
+        error_code: str,
+        retry_delay_seconds: int = 30,
+    ) -> bool:
+        """Record bounded failure metadata and schedule a retry or terminal failure."""
+
+        if not error_code or len(error_code) > 120:
+            raise ValueError("error_code must be a short non-sensitive code")
+        if not 1 <= retry_delay_seconds <= 86400:
+            raise ValueError("retry delay is outside supported bounds")
+        task = await session.scalar(
+            select(TaskRecord)
+            .where(
+                TaskRecord.id == task_id,
+                TaskRecord.status == "leased",
+                TaskRecord.worker_id == worker_id,
+            )
+            .with_for_update()
+        )
+        if task is None:
+            return False
+        task.last_error = error_code
+        task.worker_id = None
+        task.lease_expires_at = None
+        if task.attempts >= task.max_attempts:
+            task.status = "failed"
+        else:
+            task.status = "pending"
+            task.available_at = datetime.now(UTC) + timedelta(
+                seconds=retry_delay_seconds
+            )
+        await session.flush()
+        return True

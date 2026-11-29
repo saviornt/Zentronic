@@ -1,0 +1,38 @@
+"""Security audit writer."""
+
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from zentronic.infrastructure.database.models_identity import AuditEvent
+
+
+class AuditService:
+    """Persist minimal security-relevant audit events in the caller transaction."""
+
+    async def record(
+        self,
+        session: AsyncSession,
+        *,
+        action: str,
+        outcome: str,
+        organization_id: UUID | None = None,
+        principal_id: UUID | None = None,
+        request_id: str | None = None,
+        detail: str | None = None,
+    ) -> AuditEvent:
+        """Add audit record to the same transaction as the protected operation."""
+
+        if not action or len(action) > 160 or outcome not in {"success", "failure", "denied"}:
+            raise ValueError("Invalid audit action or outcome")
+        event = AuditEvent(
+            action=action,
+            outcome=outcome,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            request_id=request_id,
+            detail=detail[:1000] if detail else None,
+        )
+        session.add(event)
+        await session.flush()
+        return event
