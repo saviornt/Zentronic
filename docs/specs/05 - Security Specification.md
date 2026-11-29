@@ -1122,6 +1122,8 @@ CycloneDX or SPDX are candidate formats.
 
 ### 16.1 Audit objectives
 
+The Security subsystem's Audit Service is the authoritative owner of security audit records, their integrity controls, retention policy, and authorized export. The Observability Plane may consume approved audit events for correlation, alerting, and operational investigation, but must not become the authoritative security audit store.
+
 The Audit Service must provide a reliable record of security-sensitive activity.
 
 Audit logging must support:
@@ -1200,7 +1202,7 @@ Sensitive values should be redacted or represented through references and hashes
 
 ### 16.6 Audit availability
 
-Self-hosted deployments must retain local audit functionality without depending on an external monitoring service.
+Self-hosted deployments must retain local audit functionality without depending on an external monitoring service. Operational logs, metrics, and traces are owned by Observability; security audit records remain independently retained and governed by Security.
 
 ## 17. Security Monitoring and Incident Response
 
@@ -1398,15 +1400,17 @@ This threat model is a starting point and must be expanded through implementatio
 
 ## 21. Security Interfaces and APIs
 
-The following routes are proposed API contracts, not existing endpoints.
+External REST paths for identity, authorization administration, credentials, and audit access are catalogued authoritatively in the Platform Backend API Specification (Document 10). This specification owns security semantics and enforcement requirements; Document 10 owns the route and schema contract.
+
+The following route examples describe security operations, not competing external route contracts. The canonical external routes are defined in Document 10; the Security subsystem owns the policy semantics and enforcement.
 
 ### 21.1 Identity
 
 ```text
-/api/v1/identities
-/api/v1/identities/{identity_id}
-/api/v1/identities/{identity_id}/suspend
-/api/v1/identities/{identity_id}/revoke
+/api/v1/users
+/api/v1/users/{user_id}
+/api/v1/organizations/{organization_id}
+/api/v1/api-credentials
 ```
 
 ### 21.2 Authentication
@@ -1422,11 +1426,9 @@ The following routes are proposed API contracts, not existing endpoints.
 ### 21.3 Authorization
 
 ```text
-/api/v1/authorization/check
-/api/v1/authorization/policies
-/api/v1/authorization/policies/{policy_id}
-/api/v1/authorization/roles
-/api/v1/authorization/permissions
+/api/v1/roles
+/api/v1/policies
+
 ```
 
 ### 21.4 Secrets
@@ -1447,6 +1449,8 @@ Secret retrieval endpoints must use stricter authorization and response-handling
 /api/v1/security/alerts
 /api/v1/security/incidents
 /api/v1/security/incidents/{incident_id}
+
+These security monitoring and incident-response routes are separate from operational observability routes. Their detailed external schemas remain subject to the API catalog and security API design.
 ```
 
 ### 21.6 Audit
@@ -1479,7 +1483,7 @@ The security subsystem should expose stable internal interfaces so implementatio
 | Audit | Native append-oriented audit service |
 | Monitoring | OpenTelemetry with optional Prometheus/Grafana |
 
-These are implementation candidates, not mandatory dependencies.
+These are implementation candidates, not mandatory dependencies. The accepted initial implementation direction and optional integrations are recorded in the Technical Architecture Decision Register (Document 07): native deterministic RBAC/ABAC authorization, native local identity, and a native encrypted secrets interface/backend are the initial directions; OPA, OIDC, and OpenBao remain optional or deferred according to their TADR status.
 
 The platform must avoid tightly coupling its security model to one third-party product.
 
