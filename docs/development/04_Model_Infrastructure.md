@@ -32,7 +32,7 @@ The subsystem must support Bring Your Own Model (BYOM) and self-hosted operation
 
 ### 3.1 In scope
 
-- Model, model artifact reference, model deployment, model endpoint, model provider, and model profile entities.
+- Model, model artifact reference, model deployment, model endpoint, model provider, and model profile entities; support multiple simultaneous deployments where provider/runtime capacity permits.
 - Model classification, modalities, capability declarations, and capability verification status.
 - Model metadata sources and BYOM registration.
 - Artifact references to immutable Data Plane versions and digests.
@@ -45,6 +45,7 @@ The subsystem must support Bring Your Own Model (BYOM) and self-hosted operation
 - Hardware discovery and resource requirements, including CPU, memory, GPU, VRAM, storage, and node capacity where available.
 - Deployment desired/observed state, lifecycle, resource release, endpoint registration, health, and recovery.
 - Secure provider credentials via Secrets subsystem.
+- Model evaluation and validation records, evaluator integration, and capability verification evidence.
 - Usage and operational metadata with privacy-aware logging.
 
 ### 3.2 Out of scope
@@ -138,9 +139,17 @@ The subsystem must support Bring Your Own Model (BYOM) and self-hosted operation
 - Respect privacy requirements and avoid recording sensitive content by default.
 - Expose capability verification/evaluation records without treating declared capability as verified truth.
 
-### 5.8 API and integration
+### 5.8 Model evaluation and validation
 
-- Implement model registration/discovery, provider management, profile management, deployment management, endpoint management, and inference APIs.
+- Define evaluation purposes and records separately from model identity and deployment state.
+- Integrate authorized evaluation datasets and immutable snapshots through the Data Plane.
+- Record evaluator identity/version, model/artifact/deployment references, evaluation configuration, results, and provenance.
+- Support capability verification as evidence with status and provenance; a declared capability must not be treated as verified solely because it appears in metadata.
+- Keep evaluation execution within authorized evaluator/workflow/runtime contracts; the Model subsystem owns model evaluation integration and records, not the evaluator component's internal lifecycle.
+
+### 5.9 API and integration
+
+- Implement model registration/discovery, provider management, profile management, deployment management, endpoint management, evaluation records, and inference APIs.
 - Provide internal service interfaces for Workflow and Harness Runtime.
 - Maintain API versioning, OpenAPI, idempotency, async operation, error, and observability conventions from Document 10.
 
@@ -173,8 +182,9 @@ Provider adapters and registry can progress in parallel after the model entities
 10. Runtime manager and capability contracts.
 11. Hardware discovery and resource requirement validation.
 12. Deployment lifecycle, provisioning, and endpoint management.
-13. Secrets, authorization, usage metrics, and audit integration.
-14. Workflow/harness API integration and end-to-end acceptance.
+13. Model evaluation records, evaluator integration, and capability verification evidence.
+14. Secrets, authorization, usage metrics, and audit integration.
+15. Workflow/harness API integration and end-to-end acceptance.
 
 ## 8. Testing and validation
 
@@ -193,7 +203,8 @@ Provider adapters and registry can progress in parallel after the model entities
 - [ ] BYOM registration works without a Zentronic model subscription.
 - [ ] Initial provider adapters can register and validate supported endpoint types.
 - [ ] Provider credentials are stored and retrieved through Security.
-- [ ] Model capabilities and modalities can be declared and verification status recorded.
+- [ ] Model capabilities and modalities can be declared and verification evidence/status recorded.
+- [ ] Model evaluation records can reference immutable model artifacts, evaluation datasets/snapshots, evaluator versions, and results.
 - [ ] Profiles can be configured and resolved by authorized consumers.
 - [ ] Routing respects capabilities, authorization, provider health, locality, privacy, and configured constraints.
 - [ ] Fallback does not silently reduce required capability or violate policy.
