@@ -91,23 +91,32 @@ class TaskWorker:
                     error_code = ""
         finally:
             stopped.set()
-            await heartbeat
+            try:
+                await heartbeat
+            except Exception:
+                error_code = "HEARTBEAT_FAILED"
 
         async with self._factory() as session, session.begin():
-            attempt_record = await session.get(TaskAttempt, attempt_id)
-            if attempt_record is not None:
-                attempt_record.status = "failed" if error_code else "completed"
-                attempt_record.error = error_code or None
-                attempt_record.finished_at = datetime.now(UTC)
             if error_code:
-                await self._queue.fail(
+                updated = await self._queue.fail(
                     session,
                     task_id=task_id,
                     worker_id=self._worker_id,
                     error_code=error_code[:120],
                 )
             else:
-                await self._queue.complete(session, task_id=task_id, worker_id=self._worker_id)
+                updated = await self._queue.complete(
+                    session, task_id=task_id, worker_id=self._worker_id
+                )
+            attempt_record = await session.get(TaskAttempt, attempt_id)
+            if attempt_record is not None:
+                attempt_record.status = (
+                    "abandoned" if not updated else "failed" if error_code else "completed"
+                )
+                attempt_record.error = (
+                    "LEASE_LOST" if not updated else error_code or None
+                )
+                attempt_record.finished_at = datetime.now(UTC)
         return True
 
 
