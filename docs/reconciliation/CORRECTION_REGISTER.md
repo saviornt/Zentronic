@@ -1,6 +1,6 @@
 # Zentronic Specification Correction Register
 
-**Status:** Reconciled — ready for pull-request review  
+**Status:** Pull request #2 open — awaiting review  
 **Baseline:** `main`  
 **Working branch:** `docs/specification-reconciliation-final`
 
@@ -52,7 +52,7 @@ This register tracks confirmed issues and the planned corrections. Finding IDs a
 | Iteration 2 — implementation | Reconciled technology baselines and milestone acceptance criteria | Updated Documents 00, 02, and 06 to distinguish P0/P1/P2 selections and candidates; corrected Data Plane backup/usage acceptance staging; synchronized runtime, metering, resource, MCP, and connector ownership | Run final complete audit and compare branch against main |
 | Iteration 3 — final full-set audit | All 11 specifications re-fetched and checked | No actionable cross-document inconsistencies detected in the checked scope; all 37 TADR headings and summary rows match; priorities match detailed decisions; API route families reconcile; no stale API document title, superseded route examples, duplicate headings, or unbalanced Markdown fences found | Sync working branch with latest `main`, then revalidate |
 | Iteration 4 — branch baseline synchronization | Compared working branch with current `main` and inspected intervening commits | `main` contained three later commits adding the project README and specification index only; no specification content conflicted | Created `docs/specification-reconciliation-final` from current `main`, transferred the 11 reconciled specs and two review artifacts, and preserved the newer README files |
-| Iteration 4 — final validation | Re-fetched all 11 specifications and both reconciliation artifacts from the final branch | No actionable issues detected by the final structural, TADR, route-family, document-title, and Markdown checks; final branch is 13 commits ahead and 0 behind `main` before this register update | Ready to open pull request; intentionally open implementation details and planned future specifications remain documented |
+| Iteration 4 — final validation | Re-fetched all 11 specifications and both reconciliation artifacts from the final branch | No actionable issues detected by the final structural, TADR, route-family, document-title, and Markdown checks; final branch was 13 commits ahead and 0 behind `main` before PR creation | Opened [Pull Request #2](https://github.com/saviornt/Zentronic/pull/2); intentionally open implementation details and planned future specifications remain documented |
 
 ## Change log
 
@@ -65,4 +65,4 @@ This register tracks confirmed issues and the planned corrections. Finding IDs a
 - Added ZR-015 after deeper ownership review and updated Document 06 accordingly.
 - Added ZR-016 for MCP and Connector ownership and updated Document 06 accordingly.
 
-All proposed changes remain on `docs/specification-reconciliation-final`; `main` has not been modified. The final audit found no remaining actionable inconsistencies within the reviewed 11-document scope. Open implementation details and planned future specifications are intentionally retained and are not treated as errors.
+All proposed changes remain on `docs/specification-reconciliation-final` and are submitted in [Pull Request #2](https://github.com/saviornt/Zentronic/pull/2). `main` has not been modified and the pull request has not been merged. The final audit found no remaining actionable inconsistencies within the reviewed 11-document scope. Open implementation details and planned future specifications are intentionally retained and are not treated as errors.
