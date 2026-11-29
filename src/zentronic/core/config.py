@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     database_max_overflow: int = Field(default=10, ge=0, le=100)
     storage_root: str = "./var/artifacts"
     secrets_master_key: SecretStr | None = None
+    secrets_master_key_id: str = "v1"
+    secrets_decryption_keys: dict[str, SecretStr] = Field(default_factory=dict)
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8000, ge=1, le=65535)
     session_cookie_name: str = "zentronic_session"
@@ -68,6 +70,8 @@ class Settings(BaseSettings):
                 raise ValueError("ZENTRONIC_SECRETS_MASTER_KEY is required in production")
             if parsed.password in {None, "", "change-me"}:
                 raise ValueError("Production database password must be configured")
+        if not self.secrets_master_key_id or len(self.secrets_master_key_id) > 32:
+            raise ValueError("Secrets master key ID must be a bounded identifier")
         if not self.session_cookie_name or len(self.session_cookie_name) > 64 or any(char.isspace() for char in self.session_cookie_name):
             raise ValueError("Session cookie name must be a bounded token")
         if self.smtp_host is not None:
