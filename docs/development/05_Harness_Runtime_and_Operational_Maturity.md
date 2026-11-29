@@ -133,8 +133,8 @@ Apply secure defaults appropriate to the deployment profile:
 
 ### 5.6 Health, supervision, recovery, and replacement
 
-- Implement liveness/readiness/health categories and health-check contract.
-- Support configurable restart policies and degraded state.
+- Implement process, container, application, dependency, readiness, and resource health categories and health-check contract.
+- Support explicit restart policies (`never`, `on_failure`, `always`, `unless_stopped`) with bounded attempts/backoff and degraded state.
 - Supervisor compares persisted desired/observed state with actual adapter state.
 - Reconcile missing, orphaned, unexpected, or incompletely provisioned runtime instances using verified ownership metadata.
 - Recover after application, worker, daemon, and host restarts.
@@ -150,6 +150,7 @@ Apply secure defaults appropriate to the deployment profile:
 - Integrate MCP/Connector only through their approved interfaces as those specifications and implementations become available.
 - Define and test independent harness operation boundaries and bounded autonomous activity.
 - Ensure autonomous operations remain subject to identity, permission, resource, audit, and revocation controls.
+- Keep runtime operations as internal Harness Runtime service contracts; public REST route ownership and schemas are governed by Document 10. Do not expose unrestricted container-engine controls or create a competing runtime API namespace.
 
 ### 5.8 Operational telemetry and metering
 
