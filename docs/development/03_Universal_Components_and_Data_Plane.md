@@ -4,7 +4,7 @@
 **Version:** 0.1.0  
 **Status:** Initial phase development plan  
 **Parent Plan:** [00 - DEVELOPMENT_PLAN.md](00%20-%20DEVELOPMENT_PLAN.md)  
-**Prerequisites:** [01_Platform_Foundation.md](01_Platform_Foundation.md); [02_Durable_Execution_and_Workflow.md](02_Durable_Execution_and_Workflow.md) where lifecycle operations require durable tasks/events  
+**Prerequisites:** [01_Platform_Foundation.md](01_Platform_Foundation.md); [02_Durable_Execution_and_Workflow.md](02_Durable_Execution_and_Workflow.md) for workflow-driven component operations where applicable  
 **Governing Specifications:** [01 - Universal Component Specification](../specs/01%20-%20Universal%20Component%20Specification.md); [02 - Data Plane Specification](../specs/02%20-%20Data%20Plane%20Specification.md); [06 - Architecture Baseline](../specs/06%20-%20Architecture%20Baseline.md); [05 - Security Specification](../specs/05%20-%20Security%20Specification.md); [07 - Technical Architecture Decision Register](../specs/07%20-%20Technical%20Architecture%20Decision%20Register.md); [10 - Platform Backend API Specification](../specs/10%20-%20Platform%20Backend%20API%20Specification.md)  
 **Phase Scope:** Deliver universal component metadata, registry, validation, dependency and installation management, together with the Data Plane's resource catalog, artifact storage, namespaces, versioning, and authorized access gateway.
 
@@ -184,7 +184,7 @@ The Universal Component System and Data Plane are separate owning subsystems. Th
 | Dataset/provenance | Catalog and immutable versions | Model/workflow reproducibility |
 | Runtime handoff | Component lifecycle and runtime contract | Phase 5 harness provisioning |
 
-Component registry and Data Plane work may progress in parallel, but package installation that consumes artifacts must use the Data Plane contracts and not implement its own artifact authority.
+Component registry and Data Plane work may progress in parallel, but package installation that consumes artifacts must use the Data Plane contracts and not implement its own artifact authority. Durable task and outbox primitives are supplied by Phase 1; Phase 2 is an integration dependency only for operations coordinated through native workflows.
 
 ## 7. Proposed pull-request sequence
 
