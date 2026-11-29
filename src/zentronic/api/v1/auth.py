@@ -486,3 +486,37 @@ async def disable_totp(
         raise HTTPException(status_code=400, detail="Invalid authentication code")
     clear_session_cookies(response, container)
     return {"enabled": False}
+
+
+@router.post("/session/rotate")
+async def rotate_current_session(
+    request: Request,
+    response: Response,
+    session: AsyncSession = Depends(get_database_session),
+) -> dict[str, bool]:
+    """Rotate the current opaque token and CSRF secret without changing assurance."""
+    container = get_container(request)
+    context = await resolve_session(request, session)
+    require_csrf(request, context)
+    old_token = request.cookies.get(container.settings.session_cookie_name, "")
+    csrf_token = secrets.token_urlsafe(32)
+    async with session.begin():
+        replacement = await container.identity.rotate_session(
+            session,
+            token=old_token,
+            csrf_token=csrf_token,
+            mfa_verified=context.record.mfa_verified,
+        )
+        if replacement is None:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        await container.audit.record(
+            session,
+            action="identity.session.rotated",
+            outcome="success",
+            principal_id=context.user.id,
+            request_id=getattr(request.state, "request_id", None),
+        )
+    set_session_cookies(
+        response, container, session_token=replacement, csrf_token=csrf_token
+    )
+    return {"rotated": True}
