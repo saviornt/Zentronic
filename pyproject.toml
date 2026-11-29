@@ -21,6 +21,10 @@ dependencies = [
   "uvicorn[standard]>=0.38,<1",
 ]
 
+[project.scripts]
+zentronic-worker = "zentronic.worker_main:main"
+zentronic-outbox = "zentronic.outbox_main:main"
+
 [project.optional-dependencies]
 dev = [
   "bandit>=1.9,<2",
