@@ -209,19 +209,22 @@ class SecretService:
         )
 
     async def rotate_encryption_batch(
-        self, session: AsyncSession, *, limit: int = 100
-    ) -> int:
+        self,
+        session: AsyncSession,
+        *,
+        after_id: UUID | None = None,
+        limit: int = 100,
+    ) -> tuple[int, UUID | None]:
         """Re-encrypt a bounded batch with the active key; old keys must remain loaded."""
         if not 1 <= limit <= 1000:
             raise ValueError("Rotation batch size must be between 1 and 1000")
+        query = select(SecretRecord).where(SecretRecord.deleted_at.is_(None))
+        if after_id is not None:
+            query = query.where(SecretRecord.id > after_id)
         records = list(
             (
                 await session.scalars(
-                    select(SecretRecord)
-                    .where(
-                        SecretRecord.deleted_at.is_(None),
-                    )
-                    .order_by(SecretRecord.created_at)
+                    query.order_by(SecretRecord.id)
                     .with_for_update(skip_locked=True)
                     .limit(limit)
                 )
@@ -246,4 +249,4 @@ class SecretService:
                 outcome="success",
                 detail=f"rotated_records={rotated}",
             )
-        return rotated
+        return rotated, (records[-1].id if records else None)
