@@ -17,7 +17,7 @@ class LocalEncryptedSecrets:
 
     def __init__(self, encoded_key: str) -> None:
         try:
-            key = base64.urlsafe_b64decode(encoded_key.encode("ascii"))
+            key = base64.b64decode(encoded_key.encode("ascii"), altchars=b"-_", validate=True)
         except (ValueError, UnicodeError, binascii.Error) as exc:
             raise ValueError("Master key must be URL-safe base64") from exc
         if len(key) != 32:
