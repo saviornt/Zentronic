@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_starttls: bool = True
     smtp_implicit_tls: bool = False
+    cors_allowed_origins: list[str] = Field(default_factory=list)
+    trusted_hosts: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_database(self) -> Self:
@@ -72,6 +74,19 @@ class Settings(BaseSettings):
                 raise ValueError("Production database password must be configured")
         if not self.secrets_master_key_id or len(self.secrets_master_key_id) > 32:
             raise ValueError("Secrets master key ID must be a bounded identifier")
+        for origin in self.cors_allowed_origins:
+            parsed_origin = urlsplit(origin)
+            if (
+                parsed_origin.scheme not in {"http", "https"}
+                or not parsed_origin.netloc
+                or parsed_origin.path
+                or parsed_origin.query
+                or parsed_origin.fragment
+                or origin == "*"
+            ):
+                raise ValueError("CORS origins must be explicit HTTP(S) origins without paths")
+        if any(not host or any(char.isspace() for char in host) for host in self.trusted_hosts):
+            raise ValueError("Trusted hosts must be non-empty host patterns")
         if not self.session_cookie_name or len(self.session_cookie_name) > 64 or any(char.isspace() for char in self.session_cookie_name):
             raise ValueError("Session cookie name must be a bounded token")
         if self.smtp_host is not None:
