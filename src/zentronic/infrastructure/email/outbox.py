@@ -1,0 +1,83 @@
+"""SMTP transport for encrypted account-recovery outbox events."""
+
+import base64
+import binascii
+from uuid import UUID
+
+from zentronic.core.config import get_settings
+from zentronic.infrastructure.email.smtp import SMTPEmailSender
+from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+
+PASSWORD_RESET_EVENT = "identity.password_reset.email"
+
+
+class SMTPOutboxTransport:
+    """Decrypt one-time tokens only in the delivery process, never in the outbox row."""
+
+    def __init__(
+        self, sender: SMTPEmailSender, encryption: LocalEncryptedSecrets
+    ) -> None:
+        self._sender = sender
+        self._encryption = encryption
+
+    async def publish(
+        self, *, event_id: UUID, event_type: str, payload: dict[str, object]
+    ) -> None:
+        """Deliver supported event types; unsupported types fail closed."""
+        if event_type != PASSWORD_RESET_EVENT:
+            raise ValueError("No SMTP handler is registered for this event type")
+        recipient = payload.get("recipient")
+        encrypted_token = payload.get("encrypted_token")
+        endpoint = payload.get("endpoint")
+        if not all(isinstance(value, str) and value for value in (recipient, encrypted_token, endpoint)):
+            raise ValueError("Password reset event payload is malformed")
+        try:
+            ciphertext = base64.b64decode(
+                encrypted_token.encode("ascii"), altchars=b"-_", validate=True
+            )
+        except (ValueError, UnicodeError, binascii.Error) as exc:
+            raise ValueError("Password reset event ciphertext is malformed") from exc
+        token = self._encryption.decrypt(
+            ciphertext,
+            context=f"zentronic:outbox:{event_id}".encode("ascii"),
+        ).decode("ascii")
+        body = (
+            "A password reset was requested for your Zentronic account.\n\n"
+            f"One-time token: {token}\n\n"
+            "Submit this token and your new password to the following API endpoint:\n"
+            f"POST {endpoint}\n"
+            "The token expires in 30 minutes and can be used only once. "
+            "If you did not request this change, ignore this message."
+        )
+        await self._sender.send(
+            recipient=recipient,
+            subject="Zentronic account password reset",
+            body=body,
+        )
+
+
+def build_transport() -> SMTPOutboxTransport:
+    """Build the configured SMTP transport for the standalone outbox process."""
+    settings = get_settings()
+    if settings.smtp_host is None or settings.smtp_sender is None:
+        raise RuntimeError("SMTP delivery is not configured")
+    if settings.secrets_master_key is None:
+        raise RuntimeError("Secrets master key is required for encrypted outbox delivery")
+    sender = SMTPEmailSender(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        sender=settings.smtp_sender,
+        username=settings.smtp_username,
+        password=settings.smtp_password,
+        starttls=settings.smtp_starttls,
+        implicit_tls=settings.smtp_implicit_tls,
+    )
+    encryption = LocalEncryptedSecrets(
+        settings.secrets_master_key.get_secret_value(),
+        key_id=settings.secrets_master_key_id,
+        decryption_keys={
+            key_id: key.get_secret_value()
+            for key_id, key in settings.secrets_decryption_keys.items()
+        },
+    )
+    return SMTPOutboxTransport(sender, encryption)
