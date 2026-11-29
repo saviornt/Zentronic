@@ -24,7 +24,7 @@ It identifies:
 - Validation requirements.
 - Decisions that require prototyping before final commitment.
 
-This document supplements the Platform Architecture Baseline. It does not redefine its architectural contracts.
+This document supplements the Platform Architecture Baseline (Document 06). It does not redefine its architectural contracts. The detailed TADR headings are the canonical identifiers; the Decision Summary and every phase/prototype reference must use those same IDs.
 
 ## 2. Decision Status and Classification
 
@@ -64,30 +64,32 @@ The following is the proposed initial technical baseline.
 | TADR-009 | Distributed messaging | NATS JetStream adapter, deferred | P2 |
 | TADR-010 | Workflow execution | Native durable workflow engine | P0 |
 | TADR-011 | Workflow state persistence | PostgreSQL | P0 |
-| TADR-012 | Authorization | Native deterministic RBAC/ABAC engine | P0 |
-| TADR-013 | External policy engine | OPA integration, deferred | P2 |
-| TADR-014 | Identity | Native local identity service | P0 |
-| TADR-015 | External identity | Optional OIDC | P1 |
-| TADR-016 | Secrets | Native encrypted secrets interface | P0 |
-| TADR-017 | External secrets backend | OpenBao adapter, deferred | P2 |
-| TADR-018 | Artifact storage | Replaceable storage abstraction; filesystem first | P0 |
-| TADR-019 | Object storage | S3-compatible backend adapter | P1 |
-| TADR-020 | Cache | Redis | P1 |
-| TADR-021 | Vector search | pgvector initially | P1 |
-| TADR-022 | Analytical processing | Parquet, DuckDB, Polars | P1 |
-| TADR-023 | Component runtime | OCI runtime abstraction | P0 |
-| TADR-024 | Initial container platform | Docker and Compose | P0 |
-| TADR-025 | Runtime alternatives | Podman and Kubernetes adapters, deferred | P2 |
-| TADR-026 | Model integration | Provider adapter architecture | P0 |
-| TADR-027 | Model routing | Capability-based model profiles | P0 |
-| TADR-028 | Observability | OpenTelemetry | P1 |
-| TADR-029 | Usage metering | Native usage event ledger | P1 |
+| TADR-012 | Workflow backend dependency | Temporal remains an optional future evaluation; native workflow contracts remain engine-independent | — |
+| TADR-013 | Authorization | Native deterministic RBAC/ABAC engine | P0 |
+| TADR-014 | External policy engine | OPA integration, deferred | P2 |
+| TADR-015 | Identity | Native local identity service | P0 |
+| TADR-016 | External identity | Optional OIDC | P1 |
+| TADR-017 | Secrets | Native encrypted secrets interface and local backend | P0 |
+| TADR-018 | External secrets backend | OpenBao adapter, deferred | P2 |
+| TADR-019 | Artifact storage | Replaceable storage abstraction; filesystem first | P0 |
+| TADR-020 | Object storage | S3-compatible backend adapter | P1 |
+| TADR-021 | Cache | Redis for transient state and cache | P1 |
+| TADR-022 | Vector search | pgvector initially | P1 |
+| TADR-023 | Analytical processing | Parquet, DuckDB, Polars | P1 |
+| TADR-024 | Component runtime | OCI-compatible runtime interface | P0 |
+| TADR-025 | Initial container platform | Docker and Docker Compose | P0 |
+| TADR-026 | Runtime alternatives | Podman and Kubernetes adapters, deferred | P2 |
+| TADR-027 | Model integration | Provider adapter architecture | P0 |
+| TADR-028 | Model routing | Capability-based model profiles | P0 |
+| TADR-029 | Model artifact/runtime boundary | Model artifacts and runtime deployments remain separate | P0 |
 | TADR-030 | API compatibility | Versioned REST API and schema contracts | P0 |
 | TADR-031 | Configuration | Typed layered configuration | P0 |
 | TADR-032 | Tenant model | Organization-scoped logical isolation | P0 |
-| TADR-033 | Distributed execution | Node manager and placement scheduler | P2 |
-| TADR-034 | Backup and recovery | Coordinated database and artifact backup | P1 |
-| TADR-035 | Harness autonomy | Independent runtime with scoped local operation | P1 |
+| TADR-033 | Distributed execution | Node manager and placement scheduler, deferred | P2 |
+| TADR-034 | Observability | OpenTelemetry | P1 |
+| TADR-035 | Usage metering | Native usage event ledger | P1 |
+| TADR-036 | Backup and recovery | Coordinated database and artifact backup | P1 |
+| TADR-037 | Harness autonomy | Independent runtime with bounded, scoped local operation | P1 |
 
 ---
 
@@ -1170,8 +1172,10 @@ Required decisions:
 - TADR-001 through TADR-006.
 - TADR-013.
 - TADR-015.
+- TADR-017.
 - TADR-019.
 - TADR-024.
+- TADR-025.
 - TADR-030.
 - TADR-031.
 - TADR-032.
@@ -1214,9 +1218,9 @@ Deliverables:
 
 Required decisions:
 
-- TADR-018.
 - TADR-019.
 - TADR-020.
+- TADR-021.
 - TADR-024.
 - TADR-025.
 
@@ -1254,8 +1258,8 @@ Deliverables:
 Required decisions:
 
 - TADR-016.
-- TADR-017.
-- TADR-021.
+- TADR-022.
+- TADR-023.
 - TADR-034.
 - TADR-035.
 - TADR-036.
@@ -1264,10 +1268,9 @@ Required decisions:
 Deliverables:
 
 - External identity integration.
-- Secrets management.
-- Cache infrastructure.
-- Observability.
-- Usage ledger.
+- External identity integration.
+- Vector search and analytical processing.
+- Observability and usage metering.
 - Backup and recovery.
 - Harness autonomy testing.
 

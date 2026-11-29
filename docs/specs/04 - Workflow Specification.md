@@ -1176,9 +1176,11 @@ The platform must not silently replace the definition of an active execution.
 
 ## 20. API specification
 
+The external REST route catalog is owned by the Platform Backend API Specification (Document 10). The routes below describe Workflow domain operations and must be reconciled to that catalog rather than treated as competing public paths.
+
 The Workflow subsystem should expose a versioned API.
 
-The following routes are proposed examples.
+The following are domain operation examples. The canonical external REST route catalog, including workflow versions, triggers, approvals, signals, and execution resources, is maintained in the Platform Backend API Specification (Document 10).
 
 ### 20.1 Workflow management
 
