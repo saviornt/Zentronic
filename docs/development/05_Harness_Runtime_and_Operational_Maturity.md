@@ -59,7 +59,6 @@ Security is continuous across all phases. Phase 1 establishes local identity, au
 - Parquet/DuckDB/Polars analytical processing capability where required (TADR-023).
 - Harness autonomy testing (TADR-037).
 - Production security profiles, runtime hardening, incident/audit readiness, and operational runbooks.
-- S3-compatible storage and Redis transient cache (TADR-020/TADR-021) may be scheduled here as P1 Data Plane infrastructure, preserving the same storage and cache boundaries.
 
 ### 3.3 Out of scope
 
@@ -274,7 +273,7 @@ Apply secure defaults appropriate to the deployment profile:
 | Runtime state drift | Desired/observed reconciliation and verified ownership |
 | Resource oversubscription | Resource Management owns allocation; runtime enforces limits |
 | Autonomy becomes unbounded | Explicit bounded permissions, quotas, revocation, and audit |
-| Optional services become mandatory | Keep OIDC, Redis, S3, vector, analytics, and external telemetry replaceable/optional |
+| Optional services become mandatory | Keep OIDC, vector/analytical services, and external telemetry replaceable/optional; Phase 3 S3/Redis adapters remain optional and behind their existing contracts |
 | Backup inconsistency | Coordinate metadata and artifact recovery; verify restored references |
 
 ## 11. Completion and handoff
