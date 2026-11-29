@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import secrets
+from datetime import UTC, datetime
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from urllib.parse import quote
@@ -589,8 +590,6 @@ async def request_password_reset(
                 body=body,
             )
         except Exception as exc:
-            import hashlib
-
             digest = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
             async with session.begin():
                 await session.execute(
