@@ -260,6 +260,10 @@ Specifications, development plans, implementation notes, and operational documen
 
 Technical prototypes must be completed where the Technical Architecture Decision Register requires validation. Prototype outcomes and any resulting decision changes must be recorded before dependent implementation treats the choice as final.
 
+### 6.6 Platform and harness orchestration boundary
+
+Platform-level orchestration belongs to the native Workflow subsystem: it owns platform workflow definitions and versions, cross-subsystem execution state, task coordination, triggers, scheduling, approvals, and recovery. Harness-level orchestration belongs within the harness's own execution boundary: a harness may coordinate its internal agents, tools, model calls, and local procedures according to its own implementation and granted capabilities. The platform may invoke and govern a harness through Harness Management and Harness Runtime, but must not take ownership of the harness's internal orchestration state or require every harness operation to be represented as a platform workflow. Both layers remain subject to Security authorization, runtime isolation, resource limits, and audit requirements.
+
 ## 7. Phase planning and development documentation
 
 This document is the general roadmap. Detailed planning will be maintained as separate documents in this directory.
