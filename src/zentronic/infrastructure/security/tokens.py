@@ -51,8 +51,6 @@ def issue_access_token(
 def verify_access_token(
     policy: TokenPolicy,
     token: str,
-    *,
-    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Verify a token against a pinned algorithm, issuer, audience, and claim contract."""
 
