@@ -21,6 +21,21 @@ The architecture is intended to support:
 - **Shared services and data** that authorized components can use through explicit platform interfaces.
 - **Single-node operation initially**, with architectural provisions for distributed execution as the platform evolves.
 
+## What makes Zentronic different
+
+Zentronic is intended to be the **platform that manages an ecosystem of AI harnesses**, rather than another individual harness, coding-agent workspace, or single-purpose AI application.
+
+A harness is a specialized operational system: it configures and coordinates the agents, models, tools, workflows, data, and integrations needed for its particular job. Zentronic sits above those systems. It provides the shared management, distribution, execution, security, and governance capabilities that let users install and operate multiple independent harnesses together.
+
+This creates two complementary levels of orchestration:
+
+- **Harness-level orchestration:** A harness owns its internal agent strategy. It may define or bundle agents, instantiate and delegate work to them, manage their context and memory, select authorized models and tools, evaluate results, and handle agent-level retries and coordination.
+- **Platform-level orchestration:** Zentronic coordinates work across independently managed harnesses and platform components. Its native Workflow System owns cross-harness workflow definitions, triggers, scheduling, approvals, durable execution state, and recovery. It invokes a harness through an explicit contract rather than taking over the harness's internal agent graph.
+
+Zentronic also provides the platform capabilities around that boundary: a universal component system, harness management and runtime supervision, shared model and data services, identity and authorization, resource governance, observability, and extensible APIs. Harnesses remain independently operable within their granted permissions and declared platform dependencies.
+
+The intended differentiation is therefore **ecosystem-level management and cross-harness coordination with a clear delegation boundary**. Individual products may offer some overlapping capabilities; Zentronic does not depend on claiming that any one capability is unique. Its scope is to provide a common platform in which different harnesses and specialized systems can coexist and work together.
+
 ## Architectural overview
 
 The architecture separates platform responsibilities into cooperating logical areas:
