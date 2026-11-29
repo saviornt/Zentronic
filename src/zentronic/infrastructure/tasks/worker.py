@@ -109,3 +109,23 @@ class TaskWorker:
             else:
                 await self._queue.complete(session, task_id=task_id, worker_id=self._worker_id)
         return True
+
+
+    async def run_forever(
+        self,
+        stop_event: asyncio.Event,
+        *,
+        poll_interval_seconds: float = 1.0,
+    ) -> None:
+        """Run until signalled; finish the current task before stopping claims."""
+        if not 0.1 <= poll_interval_seconds <= 60:
+            raise ValueError("Poll interval must be between 0.1 and 60 seconds")
+        while not stop_event.is_set():
+            processed = await self.run_once()
+            if not processed:
+                try:
+                    await asyncio.wait_for(
+                        stop_event.wait(), timeout=poll_interval_seconds
+                    )
+                except TimeoutError:
+                    continue
