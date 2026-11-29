@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,7 +53,7 @@ class IdentityService:
         self,
         session: AsyncSession,
         *,
-        user_id,
+        user_id: UUID,
         csrf_token: str,
         mfa_verified: bool,
     ) -> str:
