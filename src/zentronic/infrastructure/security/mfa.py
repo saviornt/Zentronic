@@ -38,7 +38,9 @@ def verify_totp(
 ) -> int | None:
     """Return the matching time-step; callers must persist it to prevent replay."""
 
-    if not code.isdigit() or len(code) != 6 or window < 0:
+    if period < 1 or window not in {0, 1}:
+        raise ValueError("TOTP verification window must be zero or one valid time-step")
+    if not code.isdigit() or len(code) != 6:
         return None
     current = (int(time.time()) if timestamp is None else timestamp) // period
     for step in range(current - window, current + window + 1):
