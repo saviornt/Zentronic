@@ -19,7 +19,6 @@ from zentronic.infrastructure.security.mfa import (
     generate_recovery_codes,
     new_totp_secret,
     recovery_code_digest,
-    verify_recovery_code,
     verify_totp,
 )
 
