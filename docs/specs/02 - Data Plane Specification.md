@@ -1020,9 +1020,11 @@ A resource may reveal the existence of an upstream dependency only to principals
 
 ## 18. API specification
 
+The external REST route catalog is owned by the Platform Backend API Specification (Document 10). The routes below describe Data Plane domain operations and must be reconciled to that catalog rather than treated as competing public paths.
+
 The Data Plane should expose a versioned API.
 
-The following routes are proposed examples, not finalized endpoints.
+The following are domain-level route proposals. The canonical external REST route catalog, including final namespace selection and route consolidation, is maintained in the Platform Backend API Specification (Document 10). These examples must not be interpreted as competing public contracts.
 
 ### 18.1 Resource operations
 
@@ -1037,11 +1039,11 @@ The following routes are proposed examples, not finalized endpoints.
 ### 18.2 Artifact operations
 
 ```text
-/api/v1/data/artifacts
-/api/v1/data/artifacts/{artifact_id}
-/api/v1/data/artifacts/{artifact_id}/content
-/api/v1/data/artifacts/{artifact_id}/upload
-/api/v1/data/artifacts/{artifact_id}/download
+/api/v1/artifacts
+/api/v1/artifacts/{artifact_id}
+/api/v1/artifacts/{artifact_id}/versions
+/api/v1/artifacts/{artifact_id}/uploads
+/api/v1/artifacts/{artifact_id}/download
 ```
 
 ### 18.3 Namespace operations
@@ -1233,9 +1235,9 @@ The initial implementation SHOULD favor a modular monolith with replaceable stor
 | Metadata database | PostgreSQL |
 | Database access | SQLAlchemy 2 async |
 | Schema migrations | Alembic |
-| Object storage | S3-compatible adapter |
-| Local development storage | Filesystem adapter |
-| Transient caching | Redis |
+| Initial artifact storage | Filesystem adapter through the storage abstraction (P0) |
+| Object storage | S3-compatible adapter (P1) |
+| Transient caching | Redis (P1) |
 | Analytical datasets | Parquet |
 | Analytical processing | DuckDB / Polars |
 | Event delivery | Platform event infrastructure |
@@ -1323,11 +1325,13 @@ These contracts must be usable by the Universal Component, Model, Workflow, and 
 
 ## 25. Acceptance criteria
 
-The initial Data Plane implementation will be considered functionally acceptable when:
+The Data Plane acceptance criteria are staged to align with the technical priorities in the Technical Architecture Decision Register (Document 07). Staging changes the delivery milestone, not the intended capability or requirement.
+
+### Initial foundation (P0)
 
 - [ ] A resource can be created with a stable identity.
 - [ ] Artifacts can be uploaded and retrieved through the storage abstraction.
-- [ ] Both filesystem and S3-compatible backends can be used through the same contract.
+- [ ] The filesystem backend can be used through the storage contract.
 - [ ] Artifact content integrity is verified.
 - [ ] Resources can have multiple immutable versions.
 - [ ] Deployments can reference exact artifact versions.
@@ -1336,18 +1340,25 @@ The initial Data Plane implementation will be considered functionally acceptable
 - [ ] Shared resources can be accessed by multiple authorized harnesses.
 - [ ] Private harness data remains isolated.
 - [ ] Persistent data survives container replacement.
-- [ ] Artifacts can be cached on distributed execution nodes.
-- [ ] Cache integrity is verified before use.
-- [ ] Cache eviction does not delete authoritative artifacts.
 - [ ] Dataset snapshots can be created and retrieved.
 - [ ] Artifact ingestion supports quarantine and validation.
 - [ ] Failed uploads can be recovered or cleaned up.
 - [ ] Garbage collection respects active references and retention.
 - [ ] Provenance metadata can be recorded and queried.
-- [ ] Resource usage can be attributed to the relevant owner.
-- [ ] Backup and restore procedures can recover a consistent state.
 - [ ] Relevant lifecycle and access events are published.
 - [ ] No component requires direct access to unrestricted storage credentials.
+
+### Production readiness and optional infrastructure (P1)
+
+- [ ] An S3-compatible backend can be used through the same storage contract.
+- [ ] Cache integrity is verified before use.
+- [ ] Cache eviction does not delete authoritative artifacts.
+- [ ] Resource usage can be attributed to the relevant owner.
+- [ ] Backup and restore procedures can recover a consistent state.
+
+### Distributed deployment (P2)
+
+- [ ] Artifacts can be cached on distributed execution nodes.
 
 ## 26. Dependencies and related specifications
 
