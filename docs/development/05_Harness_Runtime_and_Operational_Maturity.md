@@ -174,6 +174,15 @@ Apply secure defaults appropriate to the deployment profile:
 - Define issuer/audience validation, claims mapping, session behavior, account linking, revocation, and fallback behavior.
 - External identity outage must not silently grant access or disable local recovery.
 
+### 5.11 Operational security governance
+
+- Complete the security operational requirements that span the platform: policy versioning and rollback, secure audit retention/integrity/availability, and emergency recovery procedures.
+- Implement security monitoring and alerting for policy violations and suspicious activity, with incident records and authorized containment/isolation actions.
+- Enforce administrative separation for sensitive operations, policy modification, and break-glass access; break-glass use must be time-bounded and audited.
+- Define and validate development, self-hosted, and production security profiles. Keep external identity and hosted security services optional.
+- Verify revocation behavior across sessions, credentials, permissions, runtime access, and external integrations.
+- Maintain threat-model and incident-response documentation as implementation changes introduce new trust boundaries.
+
 ## 6. Dependencies and sequencing
 
 | Workstream | Depends on | Enables |
@@ -211,7 +220,7 @@ Apply secure defaults appropriate to the deployment profile:
 
 - **Unit:** runtime state transitions, profile validation, adapter capability/error mapping, policy enforcement, resource limits, restart/reconciliation decisions.
 - **Integration:** Docker create/start/stop/remove, health, logs, persistent mounts, Data Access Gateway, Secrets, Model Gateway, Workflow invocation.
-- **Security:** non-root, no privileged defaults, filesystem/network isolation, secret confidentiality, identity separation, cross-harness data denial, runtime permission enforcement.
+- **Security:** non-root, no privileged defaults, filesystem/network isolation, secret confidentiality, identity separation, cross-harness data denial, runtime permission enforcement, policy/audit integrity, administrative separation, break-glass audit, incident containment.
 - **Failure:** daemon interruption, host/application restart, container crash, failed provisioning, incomplete shutdown, expired lease, missing/corrupt image, resource exhaustion, failed restore.
 - **Observability:** trace correlation, redaction, metrics completeness, usage attribution.
 - **Backup:** restore database and artifact payloads together and verify references/digests.
@@ -242,7 +251,11 @@ Apply secure defaults appropriate to the deployment profile:
 - [ ] OpenTelemetry traces/metrics and structured logs are available with sensitive values redacted.
 - [ ] Usage events can be attributed to relevant organizations/resources/operations.
 - [ ] Coordinated database/artifact backup and restore is demonstrated.
-- [ ] Optional OIDC integration does not remove native local identity.
+- [ ] Optional OIDC integration does not remove native local identity or local administrator recovery.
+- [ ] Security policy versioning/rollback, audit integrity/availability, and emergency recovery procedures are validated.
+- [ ] Security monitoring, incident records, and authorized containment/isolation actions are available.
+- [ ] Sensitive administrative operations and break-glass access are separately controlled and audited.
+- [ ] Development, self-hosted, and production security profiles are documented and validated.
 - [ ] P1 S3/Redis/vector/analytical capabilities, if included, preserve authoritative storage/state boundaries.
 - [ ] Harness autonomy is validated within explicit identity, permission, resource, and audit constraints.
 - [ ] Operational and recovery runbooks are documented.
