@@ -1,6 +1,7 @@
 """Authorization-aware artifact metadata and streaming storage service."""
 
 import re
+from collections.abc import AsyncIterable
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -35,7 +36,7 @@ class ArtifactService:
         principal: Principal,
         *,
         name: str,
-        chunks,
+        chunks: AsyncIterable[bytes],
         media_type: str,
     ) -> tuple[ArtifactRecord, ArtifactVersion]:
         """Stream a new artifact and persist immutable metadata for version one."""
@@ -83,7 +84,7 @@ class ArtifactService:
         principal: Principal,
         *,
         artifact_id: UUID,
-        chunks,
+        chunks: AsyncIterable[bytes],
         media_type: str,
     ) -> ArtifactVersion:
         """Append an immutable version without overwriting previously stored bytes."""
