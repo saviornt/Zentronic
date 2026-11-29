@@ -178,6 +178,7 @@ Apply secure defaults appropriate to the deployment profile:
 ### 5.11 Operational security governance
 
 - Complete the security operational requirements that span the platform: policy versioning and rollback, secure audit retention/integrity/availability, and emergency recovery procedures.
+- Validate additional human authentication protections required by the Security Specification, including MFA/passkey support and recovery controls where approved for the deployment profile; preserve local authentication and local administrator recovery.
 - Implement security monitoring and alerting for policy violations and suspicious activity, with incident records and authorized containment/isolation actions.
 - Enforce administrative separation for sensitive operations, policy modification, and break-glass access; break-glass use must be time-bounded and audited.
 - Define and validate development, self-hosted, and production security profiles. Keep external identity and hosted security services optional.
