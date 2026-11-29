@@ -46,26 +46,20 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
         session_factory = async_sessionmaker(
             engine, expire_on_commit=False, autoflush=False
         )
+        identity = IdentityService(
+            idle_timeout=timedelta(seconds=settings.session_idle_timeout_seconds),
+            absolute_timeout=timedelta(
+                seconds=settings.session_absolute_timeout_seconds
+            ),
+        )
         container = ApplicationContainer(
             settings=settings,
             database_engine=engine,
             session_factory=session_factory,
             storage=FilesystemStorage(settings.storage_root),
             secrets=secrets,
-            identity=IdentityService(
-                idle_timeout=timedelta(seconds=settings.session_idle_timeout_seconds),
-                absolute_timeout=timedelta(
-                    seconds=settings.session_absolute_timeout_seconds
-                ),
-            ),
-            recovery=PasswordResetService(
-                IdentityService(
-                    idle_timeout=timedelta(seconds=settings.session_idle_timeout_seconds),
-                    absolute_timeout=timedelta(
-                        seconds=settings.session_absolute_timeout_seconds
-                    ),
-                )
-            ),
+            identity=identity,
+            recovery=PasswordResetService(identity),
             email_sender=(
                 SMTPEmailSender(
                     host=settings.smtp_host,
