@@ -308,7 +308,7 @@ async def logout(
 ) -> Response:
     """Revoke the current session after CSRF validation."""
     container = get_container(request)
-    context = await resolve_session(request, session)
+    context = await resolve_session(request, session, allow_mfa_setup=True)
     require_csrf(request, context)
     token = request.cookies.get(container.settings.session_cookie_name, "")
     async with session.begin():
@@ -346,17 +346,25 @@ async def begin_totp_enrollment(
     require_csrf(request, context)
     if container.mfa is None:
         raise HTTPException(status_code=503, detail="MFA encryption is not configured")
+    enrollment_conflict = False
+    secret = ""
     async with session.begin():
-        secret = await container.mfa.begin_totp_enrollment(
-            session, user_id=context.user.id
-        )
-        await container.audit.record(
-            session,
-            action="identity.mfa.enrollment_started",
-            outcome="success",
-            principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
+        try:
+            secret = await container.mfa.begin_totp_enrollment(
+                session, user_id=context.user.id
+            )
+        except ValueError:
+            enrollment_conflict = True
+        if not enrollment_conflict:
+            await container.audit.record(
+                session,
+                action="identity.mfa.enrollment_started",
+                outcome="success",
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
+            )
+    if enrollment_conflict:
+        raise HTTPException(status_code=409, detail="A TOTP factor is already enabled")
     label = quote(context.user.email, safe="")
     issuer = quote("Zentronic", safe="")
     uri = (
