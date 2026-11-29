@@ -36,6 +36,18 @@ Zentronic also provides the platform capabilities around that boundary: a univer
 
 The intended differentiation is therefore **ecosystem-level management and cross-harness coordination with a clear delegation boundary**. Individual products may offer some overlapping capabilities; Zentronic does not depend on claiming that any one capability is unique. Its scope is to provide a common platform in which different harnesses and specialized systems can coexist and work together.
 
+### Where Zentronic sits in the ecosystem
+
+The following projects illustrate adjacent layers of the ecosystem. This is a positioning comparison based on their published descriptions, not a claim of feature-by-feature superiority or an assertion that their capabilities cannot overlap.
+
+| Project | Published focus | How it relates to Zentronic's intended scope |
+|---|---|---|
+| [T3 Code](https://t3code.org/) | A local-first control plane and workspace for operating multiple coding agents, their threads, worktrees, and reviews. | A focused coding-agent operations experience. Zentronic's intended scope extends to managing multiple kinds of independently packaged harnesses and coordinating workflows across them. |
+| [Orca Agent Engine](https://www.runorca.ai/agent-engine) | An open runtime for defining, running, and governing managed agents across supported harnesses, models, and sandboxes. | A substantial adjacent runtime and governance system. Zentronic's intended platform scope additionally covers the broader component ecosystem, harness management, shared platform services, and cross-harness workflow coordination. |
+| [Herdr](https://github.com/herdrdev/herdr) | A persistent runtime and workspace for coding-agent sessions, including background terminals and multi-machine operation. | A specialized coding-agent execution and session-management environment. Zentronic is intended to provide a broader platform in which such specialized systems could be integrated where their interfaces and packaging permit. |
+
+These projects are not interchangeable, and their capabilities evolve. Zentronic's differentiation should be evaluated against its **intended platform boundary and ecosystem scope**, not by suggesting that adjacent products lack orchestration, runtime, governance, or management features. Compatibility with any particular project is not implied until its interfaces and integration requirements have been validated.
+
 ## Architectural overview
 
 The architecture separates platform responsibilities into cooperating logical areas:
