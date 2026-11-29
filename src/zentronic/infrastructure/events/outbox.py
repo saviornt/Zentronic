@@ -81,6 +81,34 @@ class Outbox:
         )
         return int(result.rowcount or 0)
 
+    async def purge_processed(
+        self,
+        session: AsyncSession,
+        *,
+        processed_before: datetime,
+        limit: int = 5000,
+    ) -> int:
+        """Purge old inbox deduplication markers only after the retention boundary."""
+        if processed_before.tzinfo is None or not 1 <= limit <= 50000:
+            raise ValueError("A timezone-aware cutoff and bounded limit are required")
+        ids = list(
+            (
+                await session.scalars(
+                    select(ProcessedEvent.id)
+                    .where(ProcessedEvent.processed_at < processed_before)
+                    .order_by(ProcessedEvent.processed_at)
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
+                )
+            ).all()
+        )
+        if not ids:
+            return 0
+        result = await session.execute(
+            delete(ProcessedEvent).where(ProcessedEvent.id.in_(ids))
+        )
+        return int(result.rowcount or 0)
+
 
 class EventInbox:
     """Provide transactionally coupled, per-consumer event deduplication."""
@@ -187,6 +215,7 @@ class OutboxDispatcher:
                         OutboxEvent.id == event_id,
                         OutboxEvent.status == "processing",
                         OutboxEvent.lease_token == lease_token,
+                        OutboxEvent.lease_expires_at > datetime.now(UTC),
                     )
                     .with_for_update()
                 )
