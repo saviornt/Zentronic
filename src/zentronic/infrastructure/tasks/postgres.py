@@ -51,7 +51,6 @@ class PostgresTaskQueue:
         if not worker_id or len(worker_id) > 128 or not 5 <= lease_seconds <= 3600:
             raise ValueError("Invalid worker or lease configuration")
         now = datetime.now(UTC)
-        now = datetime.now(UTC)
         task = await session.scalar(
             select(TaskRecord)
             .where(
@@ -172,6 +171,7 @@ class PostgresTaskQueue:
             raise ValueError("error_code must be a short non-sensitive code")
         if not 1 <= retry_delay_seconds <= 86400:
             raise ValueError("retry delay is outside supported bounds")
+        now = datetime.now(UTC)
         task = await session.scalar(
             select(TaskRecord)
             .where(
