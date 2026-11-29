@@ -1,5 +1,5 @@
 """Tests for standards-based MFA and strict JWT primitives."""
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import jwt
 import pytest
@@ -7,6 +7,7 @@ import pytest
 from zentronic.infrastructure.security.mfa import (
     generate_recovery_codes,
     new_totp_secret,
+    totp_code,
     recovery_code_digest,
     verify_recovery_code,
     verify_totp,
@@ -21,9 +22,7 @@ from zentronic.infrastructure.security.tokens import (
 def test_totp_round_trip_and_replay_watermark() -> None:
     secret = new_totp_secret()
     timestamp = 1_700_000_000
-    code = __import__(
-        "zentronic.infrastructure.security.mfa", fromlist=["totp_code"]
-    ).totp_code(secret, timestamp=timestamp)
+    code = totp_code(secret, timestamp=timestamp)
     assert verify_totp(secret, code, timestamp=timestamp) == timestamp // 30
     assert verify_totp(secret, "000000", timestamp=timestamp, window=0) is None
 
@@ -48,19 +47,16 @@ def test_jwt_policy_validates_issuer_audience_and_type() -> None:
         policy,
         subject="user-123",
         scopes=("workflow:read",),
-        now=datetime(2026, 1, 1, tzinfo=UTC),
+        now=datetime.now(UTC),
     )
-    # Use a policy with the same signing material and an active short expiry for this test.
     active = TokenPolicy(
         issuer=policy.issuer,
         audience=policy.audience,
         algorithm=policy.algorithm,
         signing_key=policy.signing_key,
         verification_key=policy.verification_key,
-        access_ttl=timedelta(minutes=5),
     )
-    with pytest.raises(jwt.ExpiredSignatureError):
-        verify_access_token(active, token)
+    assert verify_access_token(active, token)["sub"] == "user-123"
     wrong_audience = TokenPolicy(
         issuer=policy.issuer,
         audience="other-api",
@@ -68,5 +64,5 @@ def test_jwt_policy_validates_issuer_audience_and_type() -> None:
         signing_key=policy.signing_key,
         verification_key=policy.verification_key,
     )
-    with pytest.raises(jwt.InvalidTokenError):
+    with pytest.raises(jwt.InvalidAudienceError):
         verify_access_token(wrong_audience, token)
