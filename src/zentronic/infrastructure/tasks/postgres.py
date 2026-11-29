@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.database.models import TaskRecord
+from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 
 
 class PostgresTaskQueue:
@@ -51,6 +51,7 @@ class PostgresTaskQueue:
         if not worker_id or len(worker_id) > 128 or not 5 <= lease_seconds <= 3600:
             raise ValueError("Invalid worker or lease configuration")
         now = datetime.now(UTC)
+        now = datetime.now(UTC)
         task = await session.scalar(
             select(TaskRecord)
             .where(
@@ -72,15 +73,25 @@ class PostgresTaskQueue:
         return task
 
     async def recover_expired(self, session: AsyncSession) -> int:
-        """Requeue expired leases or mark attempts-exhausted tasks failed."""
-
+        """Requeue expired leases and mark their unfinished attempts abandoned."""
         now = datetime.now(UTC)
-        result = await session.execute(
+        expired_ids = list(
+            (
+                await session.scalars(
+                    select(TaskRecord.id)
+                    .where(
+                        TaskRecord.status == "leased",
+                        TaskRecord.lease_expires_at < now,
+                    )
+                    .with_for_update(skip_locked=True)
+                )
+            ).all()
+        )
+        if not expired_ids:
+            return 0
+        await session.execute(
             update(TaskRecord)
-            .where(
-                TaskRecord.status == "leased",
-                TaskRecord.lease_expires_at < now,
-            )
+            .where(TaskRecord.id.in_(expired_ids))
             .values(
                 status=case(
                     (TaskRecord.attempts >= TaskRecord.max_attempts, "failed"),
@@ -91,7 +102,19 @@ class PostgresTaskQueue:
                 available_at=now,
             )
         )
-        return int(result.rowcount or 0)
+        await session.execute(
+            update(TaskAttempt)
+            .where(
+                TaskAttempt.task_id.in_(expired_ids),
+                TaskAttempt.status == "running",
+            )
+            .values(
+                status="abandoned",
+                error="LEASE_EXPIRED",
+                finished_at=now,
+            )
+        )
+        return len(expired_ids)
 
     async def renew(
         self,
@@ -119,14 +142,16 @@ class PostgresTaskQueue:
         return result.rowcount == 1
 
     async def complete(self, session: AsyncSession, *, task_id: UUID, worker_id: str) -> bool:
-        """Complete only a task currently leased by the calling worker."""
+        """Complete only a task with a live lease owned by the calling worker."""
 
+        now = datetime.now(UTC)
         result = await session.execute(
             update(TaskRecord)
             .where(
                 TaskRecord.id == task_id,
                 TaskRecord.status == "leased",
                 TaskRecord.worker_id == worker_id,
+                TaskRecord.lease_expires_at > now,
             )
             .values(status="completed", worker_id=None, lease_expires_at=None)
         )
@@ -153,6 +178,7 @@ class PostgresTaskQueue:
                 TaskRecord.id == task_id,
                 TaskRecord.status == "leased",
                 TaskRecord.worker_id == worker_id,
+                TaskRecord.lease_expires_at > now,
             )
             .with_for_update()
         )
@@ -165,6 +191,6 @@ class PostgresTaskQueue:
             task.status = "failed"
         else:
             task.status = "pending"
-            task.available_at = datetime.now(UTC) + timedelta(seconds=retry_delay_seconds)
+            task.available_at = now + timedelta(seconds=retry_delay_seconds)
         await session.flush()
         return True
