@@ -220,7 +220,7 @@ The Harness Runtime does not own:
 
 Those responsibilities belong to their respective subsystems or to the harness implementation.
 
-### 5.1 Boundary between runtime supervision and harness orchestration
+### 5.1 Boundary between runtime supervision and harness-level orchestration
 
 The Harness Runtime executes and supervises the harness as a workload. It is not the harness's internal agent orchestrator.
 
