@@ -60,7 +60,7 @@ The primary planning inputs are:
 
 When planning or implementing a capability, developers must consult its owning specification alongside the Architecture Baseline and relevant technical decisions. This roadmap does not replace those documents or redefine their requirements.
 
-The phase order below follows the dependency-oriented implementation sequence in Document 07 and the foundation milestones in Document 08. The broader capability roadmap in Document 00 remains useful for understanding the product's intended evolution; this document organizes those capabilities into an implementation sequence that accounts for the reconciled architecture and foundational dependencies.
+The phase order below follows the dependency-oriented implementation sequence in Document 07 and the foundation milestones in Document 08. One sequencing distinction is intentional: Document 08 includes durable task persistence, worker lifecycle, and transactional outbox as part of the initial platform foundation; Phase 2 in this roadmap builds the native Workflow subsystem on those primitives rather than postponing the primitives themselves. The broader capability roadmap in the Platform Architecture Specification remains useful for understanding the product's intended evolution; this document organizes those capabilities into an implementation sequence that accounts for the reconciled architecture and foundational dependencies.
 
 ## 4. Development principles
 
@@ -98,32 +98,33 @@ Major areas:
 - Initial API application and versioning foundation.
 - Foundational identity, local authentication, authorization, and audit integration.
 - Organization and tenant context.
-- Initial storage, secrets, and runtime adapter contracts.
-- Health, readiness, and application diagnostics.
+- Initial storage, secrets, and OCI-compatible runtime adapter contracts.
+- PostgreSQL-backed durable task persistence, worker lifecycle, leasing, and recovery foundations.
+- Transactional outbox and initial event dispatcher.
+- Health, readiness, structured logging, and application diagnostics.
 
-**Expected outcome:** A clean development environment can run the application, validate configuration, connect to the database, apply migrations, initialize registered subsystems, authenticate a local user, authorize protected operations, persist foundational records, and shut down cleanly.
+**Expected outcome:** A clean development environment can run the application, validate configuration, connect to the database, apply migrations, initialize registered subsystems, authenticate a local user, authorize protected operations, persist foundational records, store/retrieve artifacts and protected secrets through interfaces, submit and execute durable tasks, publish/dispatch outbox events, report health, and shut down cleanly.
 
 **Key dependencies:** P0 decisions and the Platform Foundation Implementation Specification.
 
 ### Phase 2 — Durable Execution and Workflow Foundation
 
-**Objective:** Enable reliable asynchronous work and native workflow coordination.
+**Objective:** Build Zentronic's native workflow orchestration subsystem on the durable task, worker, and event infrastructure established in Phase 1.
 
 Major areas:
 
-- PostgreSQL-backed task persistence and worker lifecycle.
-- Task leasing, retry, idempotency, and recovery.
-- Transactional outbox and event dispatch.
-- Event contracts and delivery behavior.
-- Workflow definitions, registry, and validation.
-- Workflow execution state and persistence.
-- Workflow task coordination, scheduling, and execution policies.
-- Cancellation, timeout, failure, and recovery behavior.
-- Execution history and initial workflow observability.
+- Workflow definitions, schema/graph validation, registry, and immutable versions.
+- Workflow execution and task execution state, persisted independently of workers.
+- Execution coordinator, scheduler, task handlers, and workflow control flow.
+- Sequential, parallel, conditional, loop, and subworkflow execution.
+- Manual, API, schedule, event, and secured webhook triggers.
+- Signals, human approvals, suspension, and cancellation.
+- Bounded retries, timeouts, idempotency, failure policies, and compensation.
+- Workflow recovery, execution history, and observability.
 
-**Expected outcome:** Tasks and workflow executions can be submitted, persisted, processed, observed, and recovered according to the durability and delivery guarantees in the Workflow Specification and Technical Architecture Decision Register.
+**Expected outcome:** Native workflow definitions can be validated, versioned, invoked, executed, inspected, and recovered using the durable infrastructure from Phase 1, without requiring an external orchestration engine.
 
-**Key dependencies:** Phase 1 persistence, identity, authorization, and application lifecycle foundations.
+**Key dependencies:** Phase 1 persistence, identity, authorization, task queue, worker lifecycle, outbox, and event foundations.
 
 ### Phase 3 — Universal Components and Data Plane
 
@@ -139,7 +140,7 @@ Major areas:
 - Installation, configuration, update, rollback, and removal lifecycle.
 - Data Plane resource and artifact identities.
 - Artifact metadata and storage abstraction.
-- Initial filesystem storage adapter.
+- Initial filesystem storage adapter, followed by optional P1 S3-compatible storage and Redis transient cache adapters.
 - Namespaces, ownership, and access policies.
 - Data Access Gateway.
 - Artifact integrity, versioning, provenance, and lifecycle management.
@@ -147,7 +148,7 @@ Major areas:
 
 **Expected outcome:** Components can be validated, registered, installed, configured, and managed through explicit lifecycle contracts. Authorized platform services can store, discover, and retrieve artifacts through the Data Plane without bypassing resource ownership or access controls.
 
-**Key dependencies:** Phase 1 security and infrastructure contracts; Phase 2 execution and event capabilities where required by lifecycle operations.
+**Key dependencies:** Phase 1 security, persistence, storage, task, and outbox contracts; Phase 2 workflow integration where component operations are invoked or coordinated by workflows.
 
 **Boundary:** Not every component category is executable. Component lifecycle and category-specific runtime state must remain distinct.
 
@@ -231,6 +232,8 @@ The Platform Backend API Specification governs frontend-to-backend communication
 
 API work should progress alongside the owning subsystem. Domain business rules and authoritative state remain within their owning subsystems. The Frontend API/BFF must not become a competing domain implementation.
 
+Document 10's six API implementation phases are an API-specific workstream sequence, not the same numbering as this master roadmap. API Foundation and Internal API Boundaries align with Phase 1; Frontend API aggregation requires the separate frontend/UI architecture to be approved; Core Domain APIs are delivered as their owning subsystems become available; External Integration APIs are scheduled when approved integrations are ready; and API Operational Maturity progresses with the platform's operational work, especially Phase 5 and Phase 6.
+
 ### 6.2 Frontend and user-facing applications
 
 The current specification set defines backend API boundaries but does not constitute a complete frontend/UI architecture and design specification.
@@ -257,6 +260,10 @@ Specifications, development plans, implementation notes, and operational documen
 
 Technical prototypes must be completed where the Technical Architecture Decision Register requires validation. Prototype outcomes and any resulting decision changes must be recorded before dependent implementation treats the choice as final.
 
+### 6.6 Platform and harness orchestration boundary
+
+Platform-level orchestration belongs to the native Workflow subsystem: it owns platform workflow definitions and versions, cross-subsystem execution state, task coordination, triggers, scheduling, approvals, and recovery. Harness-level orchestration belongs within the harness's own execution boundary: a harness may coordinate its internal agents, tools, model calls, and local procedures according to its own implementation and granted capabilities. The platform may invoke and govern a harness through Harness Management and Harness Runtime, but must not take ownership of the harness's internal orchestration state or require every harness operation to be represented as a platform workflow. Both layers remain subject to Security authorization, runtime isolation, resource limits, and audit requirements.
+
 ## 7. Phase planning and development documentation
 
 This document is the general roadmap. Detailed planning will be maintained as separate documents in this directory.
@@ -266,12 +273,12 @@ The intended document sequence is:
 | Document | Intended purpose |
 |---|---|
 | `00 - DEVELOPMENT_PLAN.md` | Overall development strategy, phases, dependencies, and governance |
-| `01 - PHASE_1_PLATFORM_FOUNDATION.md` | Detailed Phase 1 scope, work breakdown, dependencies, acceptance criteria, and PR sequence |
-| `02 - PHASE_2_DURABLE_EXECUTION.md` | Detailed Phase 2 implementation plan |
-| `03 - PHASE_3_COMPONENTS_AND_DATA_PLANE.md` | Detailed Phase 3 implementation plan |
-| `04 - PHASE_4_MODEL_INFRASTRUCTURE.md` | Detailed Phase 4 implementation plan |
-| `05 - PHASE_5_HARNESS_RUNTIME_AND_OPERATIONS.md` | Detailed Phase 5 implementation plan |
-| `06 - PHASE_6_DISTRIBUTED_EXPANSION.md` | Detailed Phase 6 implementation plan |
+| `01_Platform_Foundation.md` | Detailed Phase 1 scope, work breakdown, dependencies, acceptance criteria, and PR sequence |
+| `02_Durable_Execution_and_Workflow.md` | Detailed Phase 2 native workflow implementation plan |
+| `03_Universal_Components_and_Data_Plane.md` | Detailed Phase 3 implementation plan |
+| `04_Model_Infrastructure.md` | Detailed Phase 4 implementation plan |
+| `05_Harness_Runtime_and_Operational_Maturity.md` | Detailed Phase 5 implementation plan |
+| `06_Distributed_Architecture_and_Ecosystem_Expansion.md` | Detailed Phase 6 implementation plan |
 
 These filenames describe the intended planning structure. A phase-specific document should be created when that phase is ready for detailed planning; the presence of a planned filename in this table does not mean the document already exists.
 
