@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import OutboxEvent, ProcessedEvent
+from zentronic.observability.metrics import OUTBOX_DELIVERIES
 
 
 class EventTransport(Protocol):
@@ -220,6 +221,7 @@ class OutboxDispatcher:
                     .with_for_update()
                 )
                 if event is None:
+                    OUTBOX_DELIVERIES.labels("lease_lost").inc()
                     continue
                 event.lease_token = None
                 event.lease_expires_at = None
@@ -227,8 +229,10 @@ class OutboxDispatcher:
                     event.status = "delivered"
                     event.delivered_at = datetime.now(UTC)
                     delivered += 1
+                    OUTBOX_DELIVERIES.labels("success").inc()
                 else:
                     event.last_error = error_code
+                    OUTBOX_DELIVERIES.labels("failure").inc()
                     if event.attempts >= self._max_attempts:
                         event.status = "failed"
                     else:
