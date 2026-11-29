@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     cors_allowed_origins: list[str] = Field(default_factory=list)
     trusted_hosts: list[str] = Field(default_factory=list)
     metrics_enabled: bool = True
+    otlp_endpoint: str | None = None
+    otlp_headers: SecretStr | None = None
 
     @model_validator(mode="after")
     def validate_database(self) -> Self:
@@ -90,6 +92,8 @@ class Settings(BaseSettings):
             raise ValueError("Trusted hosts must be non-empty host patterns")
         if not self.session_cookie_name or len(self.session_cookie_name) > 64 or any(char.isspace() for char in self.session_cookie_name):
             raise ValueError("Session cookie name must be a bounded token")
+        if self.otlp_headers is not None and self.otlp_endpoint is None:
+            raise ValueError("OTLP headers require an OTLP endpoint")
         if self.smtp_host is not None:
             if self.smtp_sender is None:
                 raise ValueError("SMTP sender is required when SMTP is configured")
