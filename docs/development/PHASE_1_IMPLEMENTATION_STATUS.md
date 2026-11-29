@@ -9,6 +9,8 @@ This document records the implementation state of the Phase 1 branch. It does no
 - SQLAlchemy async PostgreSQL infrastructure and Alembic migrations.
 - Initial organization, user, membership, opaque session, audit, task, task-attempt, and outbox schema.
 - Argon2id password hashing, one-time administrator bootstrap, digest-only opaque session issuance/revocation/resolution primitives.
+- PyJWT dependency and strict short-lived JWT issue/verification helper (not yet wired to API authentication).
+- RFC 6238 TOTP and single-use recovery-code cryptographic primitives; PostgreSQL schema for MFA factors, replay watermark, recovery-code digests, shared throttle state, roles, permissions, role assignments, and explicit subject grants (end-to-end flows and enforcement remain outstanding).
 - Deny-by-default in-memory authorization primitive and transactional audit writer.
 - UUID-keyed filesystem adapter and AES-256-GCM local encryption primitive.
 - PostgreSQL task claiming/leasing/recovery/retry and transactional outbox/dispatcher primitives.
