@@ -13,7 +13,6 @@ from zentronic.bootstrap.container import ApplicationContainer
 from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.engine import create_database_engine
-from zentronic.infrastructure.email.smtp import SMTPEmailSender
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
 from zentronic.subsystems.audit.service import AuditService
@@ -79,19 +78,6 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             secrets=secrets,
             identity=identity,
             recovery=PasswordResetService(identity),
-            email_sender=(
-                SMTPEmailSender(
-                    host=settings.smtp_host,
-                    port=settings.smtp_port,
-                    sender=settings.smtp_sender,
-                    username=settings.smtp_username,
-                    password=settings.smtp_password,
-                    starttls=settings.smtp_starttls,
-                    implicit_tls=settings.smtp_implicit_tls,
-                )
-                if settings.smtp_host is not None and settings.smtp_sender is not None
-                else None
-            ),
             mfa=MFAService(secrets) if secrets is not None else None,
             throttle=AuthenticationThrottleService(
                 digest_key=settings.auth_throttle_key.get_secret_value().encode("utf-8"),
