@@ -216,8 +216,27 @@ The Harness Runtime does not own:
 - Workflow execution state.
 - Shared artifact catalog ownership.
 - Secret master-key management.
+- Harness-internal agent definitions, agent sessions, task decomposition, or agent orchestration policy.
 
-Those responsibilities belong to their respective subsystems.
+Those responsibilities belong to their respective subsystems or to the harness implementation.
+
+### 5.1 Boundary between runtime supervision and harness orchestration
+
+The Harness Runtime executes and supervises the harness as a workload. It is not the harness's internal agent orchestrator.
+
+A harness may run an internal orchestration framework within its runtime, bundle or reference agent implementations, launch agent processes, delegate to authorized agent services, and maintain its own internal execution state. The Harness Runtime must provide the declared execution environment and enforce platform controls without assuming a particular agent framework or taking ownership of the harness's internal orchestration semantics.
+
+The platform-level Workflow System coordinates harness invocations and cross-harness workflows. It interacts with a harness through the supported Harness Management and runtime invocation contracts. It may supply scoped inputs, execution identity, permission context, deadlines, cancellation requests, and correlation identifiers, and receive status and results. It must not need direct access to private agent sessions or internal task graphs.
+
+The following state boundaries must remain distinct:
+
+- Workflow execution state is owned by the Workflow System.
+- Harness domain-operation and internal agent execution state is owned by the harness or its explicitly integrated agent service.
+- Harness instance governance is owned by Harness Management.
+- Runtime instance state and health are owned by Harness Runtime.
+- Platform authorization and resource enforcement remain owned by their authoritative platform subsystems.
+
+Runtime isolation, resource limits, granted permissions, secret access, network policy, and data access remain enforceable regardless of how many agents a harness launches or how it delegates work. Internal agent orchestration must not grant privileges beyond the harness's authorized execution context.
 
 ## 6. Harness execution model
 
