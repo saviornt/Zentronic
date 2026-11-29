@@ -1,10 +1,11 @@
 """Local account authentication, session, CSRF, and TOTP API routes."""
 
+import asyncio
 import hashlib
 import hmac
 import secrets
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -50,7 +51,7 @@ class SessionContext:
     user: User
 
 
-async def get_database_session(request: Request):
+async def get_database_session(request: Request) -> AsyncIterator[AsyncSession]:
     """Yield one database session for the request."""
     container: ApplicationContainer = request.app.state.container
     async with container.session_factory() as session:
@@ -396,7 +397,7 @@ async def disable_totp(
         )
     if container.mfa is None:
         raise HTTPException(status_code=503, detail="MFA encryption is not configured")
-    if not await verify_password(payload.password, context.user.password_hash):
+    if not await asyncio.to_thread(verify_password, payload.password, context.user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     async with session.begin():
         disabled = await container.mfa.disable_totp(
@@ -404,6 +405,8 @@ async def disable_totp(
         )
         if not disabled:
             raise HTTPException(status_code=400, detail="Invalid authentication code")
+        token = request.cookies.get(container.settings.session_cookie_name, "")
+        await container.identity.revoke_session(session, token=token)
         await container.audit.record(
             session,
             action="identity.mfa.disabled",
