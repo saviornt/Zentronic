@@ -63,7 +63,6 @@ The Universal Component System and Data Plane are separate owning subsystems. Th
 - Full Harness Runtime provisioning/supervision: Phase 5. Phase 3 may define installation-to-runtime handoff contracts only.
 - Model registry and model deployment lifecycle: Phase 4. Model artifacts are stored via the Data Plane, but Model owns model semantics.
 - Distributed artifact replication and distributed node cache: Phase 6.
-- S3-compatible storage and Redis cache are P1 optional infrastructure under TADR-020/TADR-021; schedule them with operational maturity unless a reviewed dependency requires earlier delivery.
 - Advanced vector and analytical processing: Phase 5 (P1), while core dataset/artifact contracts are established here.
 - Marketplace business, payments, and public publishing workflows beyond the component registry and publishing contracts defined by the current specs.
 
@@ -137,6 +136,8 @@ The Universal Component System and Data Plane are separate owning subsystems. Th
 ### 5.6 Storage and ingestion
 
 - Implement filesystem storage adapter through the Phase 1 storage contract.
+- Add the P1 S3-compatible storage adapter through the same contract after filesystem behavior is validated.
+- Add Redis only as transient cache/coordination/metadata acceleration; PostgreSQL remains authoritative for resource metadata and durable state, and cache loss must not lose data.
 - Keep object payloads outside PostgreSQL.
 - Support large artifact uploads and streaming reads.
 - Stage uploads and promote only after size/digest/content validation.
@@ -253,6 +254,12 @@ Component registry and Data Plane work may progress in parallel, but package ins
 - [ ] Relevant access and lifecycle events are published.
 - [ ] No component requires unrestricted storage credentials or direct backend access.
 
+### 9.1 P1 storage adapter acceptance
+
+- [ ] S3-compatible storage can be selected through the same storage interface without changing subsystem contracts.
+- [ ] Redis cache entries are reconstructible from authoritative storage and verified before use.
+- [ ] Cache eviction cannot delete authoritative artifacts or durable metadata/task/workflow state.
+
 ## 10. Risks and controls
 
 | Risk | Control |
@@ -268,6 +275,6 @@ Component registry and Data Plane work may progress in parallel, but package ins
 
 ## 11. Deferred work and handoff
 
-P1 S3-compatible storage and Redis cache may be added after the filesystem-backed contract is validated. P1 analytical processing and vector search are planned in Phase 5. P2 distributed caching/replication and node-aware artifact availability belong in Phase 6.
+P1 S3-compatible storage and Redis transient caching are part of this phase after the filesystem-backed contract is validated, consistent with the dependency sequence in Document 07. P1 analytical processing and vector search are planned in Phase 5. P2 distributed caching/replication and node-aware artifact availability belong in Phase 6.
 
 **Handoff to Phase 4:** Model registration and deployments can reference immutable Data Plane artifact versions. The Model subsystem owns model identities, provider adapters, profiles, inference, deployment state, and endpoints; it does not take over physical artifact storage or general-purpose data access.
