@@ -1,0 +1,96 @@
+# Zentronic
+
+**An AI Harness Platform**
+
+Zentronic is a specification-driven project for an extensible platform that enables users to discover, install, configure, manage, and execute specialized AI systems.
+
+The platform is designed around independently deployable components—including harnesses, agents, MCP servers, skills, workflows, connectors, models, evaluators, and data packages—coordinated through shared platform services and governed execution environments.
+
+> **Project status:** This repository currently documents the platform's architecture and proposed implementation. The specifications describe intended behavior and technical direction; they should not be interpreted as proof that the corresponding features have already been implemented or released.
+
+## Vision
+
+Zentronic aims to provide an operating platform for AI-powered systems rather than a single AI application. It is intended to let users assemble specialized systems from reusable components while retaining control over execution, data, permissions, and deployment.
+
+The architecture is intended to support:
+
+- **Self-hosted deployments** that operate on user-controlled infrastructure without a mandatory vendor-hosted dependency.
+- **Managed cloud deployments** with hosted platform infrastructure and execution.
+- **Hybrid deployments** that combine local resources and hosted services.
+- **Independent components** that can be packaged, versioned, distributed, installed, updated, and removed independently.
+- **Shared services and data** that authorized components can use through explicit platform interfaces.
+- **Single-node operation initially**, with architectural provisions for distributed execution as the platform evolves.
+
+## Architectural overview
+
+The architecture separates platform responsibilities into cooperating logical areas:
+
+| Area | Responsibility |
+|---|---|
+| Management and marketplace | User-facing platform management, component discovery and distribution, model discovery, and publisher workflows |
+| Control plane | Component registration and lifecycle, configuration, identity, authorization, scheduling, resource management, and platform coordination |
+| Runtime and execution | Isolated execution and supervision of harnesses and other executable components |
+| Shared services | Reusable model, MCP, workflow, event, data-access, identity, and observability capabilities |
+| Data plane | Persistent storage, artifact and dataset management, metadata, versioning, provenance, and controlled access |
+| Security and governance | Identity, authentication, authorization, secrets, isolation, trust, and audit enforcement |
+| Observability and metering | Operational visibility and usage measurement across platform operations |
+
+These are logical boundaries, not a requirement to deploy every area as a separate service. The current architectural baseline proposes a modular-monolith foundation, with separate execution environments where isolation or workload requirements call for them.
+
+## Core capabilities described by the specifications
+
+- **Universal Component System:** Common packaging, identity, manifests, compatibility, dependencies, capabilities, permissions, installation, and lifecycle contracts.
+- **Harness Runtime:** Provisioning, isolation, resource allocation, supervision, health, persistence, and recovery for harness instances.
+- **Workflow orchestration:** Durable workflows that coordinate components, models, tools, connectors, events, schedules, and human approvals.
+- **Model management:** Model registration, metadata, artifact references, provider adapters, Bring Your Own Model (BYOM), deployment, profiles, and inference access.
+- **Shared Data Plane:** Governed storage and access for artifacts, datasets, model files, component data, and generated resources.
+- **Security:** Platform-wide identity, authentication, deterministic authorization, permissions, secrets, runtime isolation, artifact trust, and audit.
+- **Backend APIs:** Defined boundaries for frontend-to-backend communication, domain APIs, internal subsystem communication, events, and external integrations.
+
+These are capabilities specified for the platform, not a feature-completion statement.
+
+## Documentation
+
+The repository's current source of truth is its specification set:
+
+- **[Specification index](docs/specs/README.md)** — document catalog, reading order, and authority guidance.
+- **[Platform Architecture Specification](docs/specs/00%20-%20Platform%20Architecture%20Specification.md)** — product vision and high-level platform architecture.
+- **[Platform Architecture Baseline](docs/specs/06%20-%20Architecture%20Baseline.md)** — reconciled cross-platform architectural contracts and document precedence.
+- **[Technical Architecture Decision Register](docs/specs/07%20-%20Technical%20Architecture%20Decision%20Register.md)** — proposed technical choices, status, priorities, and validation requirements.
+- **[Platform Foundation Implementation Specification](docs/specs/08%20-%20Platform%20Foundation%20Implementation%20Specification.md)** — initial repository and application foundation.
+- **[Harness Runtime Specification](docs/specs/09%20-%20Harness%20Runtime%20Specification.md)** — harness execution and supervision.
+- **[Platform Backend API Specification](docs/specs/10%20-%20Platform%20Backend%20API%20Specification.md)** — frontend/backend, domain, internal, and external API boundaries.
+
+See the [complete specification catalog](docs/specs/README.md) for all documents and their relationships.
+
+## Implementation direction
+
+The current technical direction proposes:
+
+- Python 3.14+.
+- FastAPI for the backend API foundation.
+- Pydantic v2 for validation and typed contracts.
+- PostgreSQL with SQLAlchemy 2 async and Alembic for relational persistence and migrations.
+- A modular-monolith application structure with explicit subsystem boundaries and dependency injection.
+- Docker and Docker Compose as the initial container and development deployment baseline, behind replaceable runtime interfaces.
+- Replaceable storage and provider adapters, with local-first operation as a core requirement.
+
+These choices and their decision statuses are documented in the [Technical Architecture Decision Register](docs/specs/07%20-%20Technical%20Architecture%20Decision%20Register.md) and [Platform Foundation Implementation Specification](docs/specs/08%20-%20Platform%20Foundation%20Implementation%20Specification.md). Some choices are explicitly deferred or require validation; consult those documents before treating a technology as a finalized dependency.
+
+## Repository status and contribution
+
+At present, the repository content reviewed for this README is the platform specification set under `docs/specs/`. No application source tree, dependency manifest, executable entry point, or test suite was present in the reviewed repository listing. Consequently, there are no verified setup, build, run, or test commands to publish here.
+
+As implementation files are added, this README should be updated with verified development prerequisites, setup instructions, configuration guidance, test commands, and deployment procedures. Do not infer those instructions from proposed architecture alone.
+
+When changing platform behavior or shared contracts:
+
+1. Identify the owning subsystem and relevant specifications.
+2. Check the [Platform Architecture Baseline](docs/specs/06%20-%20Architecture%20Baseline.md) for authoritative cross-platform contracts.
+3. Check the [Technical Architecture Decision Register](docs/specs/07%20-%20Technical%20Architecture%20Decision%20Register.md) for the status of relevant technical decisions.
+4. Update affected specifications together when a shared contract changes.
+5. Keep proposed, accepted, deferred, and implemented behavior clearly distinguished.
+
+## License
+
+No repository license was present in the reviewed root listing. Until a license is added, do not assume that the project is available for unrestricted reuse or redistribution.
