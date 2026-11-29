@@ -79,11 +79,30 @@ async def resolve_session(
         raise HTTPException(status_code=401, detail="Authentication required")
     async with session.begin():
         resolved = await container.identity.resolve_session_record(session, token=token)
+        if resolved is not None:
+            record, user = resolved
+            is_admin = await session.scalar(
+                select(Membership.id).where(
+                    Membership.user_id == user.id,
+                    Membership.role.in_(("admin", "security_admin")),
+                ).limit(1)
+            ) is not None
+            has_mfa = await session.scalar(
+                select(MFAFactor.id).where(
+                    MFAFactor.user_id == user.id,
+                    MFAFactor.factor_type == "totp",
+                    MFAFactor.confirmed_at.is_not(None),
+                ).limit(1)
+            ) is not None
+            if has_mfa and not record.mfa_verified:
+                raise HTTPException(status_code=403, detail="Additional authentication required")
+            if is_admin and not has_mfa and not allow_mfa_setup:
+                raise HTTPException(status_code=403, detail="Administrator MFA enrollment required")
+            if not record.mfa_verified and not (is_admin and not has_mfa and allow_mfa_setup):
+                raise HTTPException(status_code=403, detail="Additional authentication required")
     if resolved is None:
         raise HTTPException(status_code=401, detail="Authentication required")
     record, user = resolved
-    if not record.mfa_verified and not allow_mfa_setup:
-        raise HTTPException(status_code=403, detail="Additional authentication required")
     return SessionContext(record=record, user=user)
 
 
@@ -239,7 +258,7 @@ async def login(
                     is_admin = await session.scalar(
                         select(Membership.id).where(
                             Membership.user_id == user.id,
-                            Membership.role == "admin",
+                            Membership.role.in_(("admin", "security_admin")),
                         ).limit(1)
                     ) is not None
                     mfa_setup_required = is_admin and not has_mfa
@@ -380,6 +399,9 @@ async def confirm_totp_enrollment(
                 request_id=getattr(request.state, "request_id", None),
             )
         if not enrollment_invalid:
+            await container.identity.revoke_other_sessions(
+                session, user_id=context.user.id, current_token=old_token
+            )
             replacement = await container.identity.rotate_session(
                 session,
                 token=old_token,
@@ -450,8 +472,9 @@ async def disable_totp(
                 request_id=getattr(request.state, "request_id", None),
             )
         else:
-            token = request.cookies.get(container.settings.session_cookie_name, "")
-            await container.identity.revoke_session(session, token=token)
+            await container.identity.revoke_all_sessions(
+                session, user_id=context.user.id
+            )
             await container.audit.record(
                 session,
                 action="identity.mfa.disabled",
