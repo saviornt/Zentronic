@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     smtp_implicit_tls: bool = False
     cors_allowed_origins: list[str] = Field(default_factory=list)
     trusted_hosts: list[str] = Field(default_factory=list)
+    metrics_enabled: bool = True
 
     @model_validator(mode="after")
     def validate_database(self) -> Self:
