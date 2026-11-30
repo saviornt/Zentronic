@@ -1,12 +1,15 @@
 """PostgreSQL task queue primitives using row-level locking."""
 
 from datetime import UTC, datetime, timedelta
+import re
 from uuid import UUID
 
 from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
+
+_SCOPE = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 
 class PostgresTaskQueue:
@@ -21,6 +24,10 @@ class PostgresTaskQueue:
         payload: dict[str, object],
         idempotency_key: str | None = None,
         max_attempts: int = 5,
+        submitted_by_user_id: UUID | None = None,
+        submitted_by_service_identity_id: UUID | None = None,
+        execution_target: str = "platform",
+        delegated_scopes: list[str] | None = None,
     ) -> TaskRecord:
         """Insert a durable task; caller owns transaction commit."""
 
@@ -28,8 +35,25 @@ class PostgresTaskQueue:
             raise ValueError("Invalid task type")
         if not 1 <= max_attempts <= 20:
             raise ValueError("max_attempts must be between 1 and 20")
+        if submitted_by_user_id is not None and submitted_by_service_identity_id is not None:
+            raise ValueError("A task cannot have both human and service initiators")
+        if execution_target != "platform":
+            prefix, separator, target_id = execution_target.partition(":")
+            if prefix != "harness" or not separator:
+                raise ValueError("Execution target must be platform or a registered harness")
+            try:
+                UUID(target_id)
+            except ValueError as exc:
+                raise ValueError("Harness execution target must contain a UUID") from exc
+        scopes = sorted(set(delegated_scopes or []))
+        if len(scopes) > 100 or any(not _SCOPE.fullmatch(scope) for scope in scopes):
+            raise ValueError("Delegated scopes must be bounded resource:action keys")
         task = TaskRecord(
             organization_id=organization_id,
+            submitted_by_user_id=submitted_by_user_id,
+            submitted_by_service_identity_id=submitted_by_service_identity_id,
+            execution_target=execution_target,
+            delegated_scopes=scopes,
             task_type=task_type,
             payload=payload,
             idempotency_key=idempotency_key,
