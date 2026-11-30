@@ -1,6 +1,7 @@
 """PostgreSQL integration coverage for persisted organization authorization."""
 
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -149,5 +150,108 @@ async def test_persisted_roles_and_grants_are_organization_scoped() -> None:
             )
             await session.rollback()
             await session.close()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_direct_grants_enforce_resource_expiry_revocation_and_tenant_scope() -> None:
+    """Direct grants apply only to their resource, tenant, and active time window."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        async with factory() as session, session.begin():
+            organization_a = Organization(name=f"grant-scope-a-{uuid4()}")
+            organization_b = Organization(name=f"grant-scope-b-{uuid4()}")
+            user = User(
+                email=f"grant-scope-{uuid4()}@example.test",
+                password_hash="test-only-not-used",
+            )
+            session.add_all((organization_a, organization_b, user))
+            await session.flush()
+            session.add_all(
+                (
+                    Membership(
+                        organization_id=organization_a.id,
+                        user_id=user.id,
+                        role="member",
+                    ),
+                    Membership(
+                        organization_id=organization_b.id,
+                        user_id=user.id,
+                        role="member",
+                    ),
+                )
+            )
+            await session.flush()
+            now = datetime.now(UTC)
+            grant = SubjectGrant(
+                organization_id=organization_a.id,
+                subject_id=user.id,
+                action="read",
+                resource_type="artifact",
+                resource_id="artifact:owned",
+                expires_at=now + timedelta(minutes=5),
+            )
+            session.add(grant)
+            await session.flush()
+
+            service = PersistentAuthorizationService()
+            principal_a = Principal(user.id, organization_a.id)
+            principal_b = Principal(user.id, organization_b.id)
+
+            await service.authorize(
+                session,
+                principal_a,
+                action="read",
+                resource_type="artifact",
+                resource_id="artifact:owned",
+            )
+            await _assert_denied(
+                service,
+                session,
+                principal_a,
+                action="read",
+                resource_type="artifact",
+                resource_id="artifact:other",
+            )
+            await _assert_denied(
+                service,
+                session,
+                principal_a,
+                action="read",
+                resource_type="artifact",
+            )
+            await _assert_denied(
+                service,
+                session,
+                principal_b,
+                action="read",
+                resource_type="artifact",
+                resource_id="artifact:owned",
+            )
+
+            grant.expires_at = now - timedelta(seconds=1)
+            await session.flush()
+            await _assert_denied(
+                service,
+                session,
+                principal_a,
+                action="read",
+                resource_type="artifact",
+                resource_id="artifact:owned",
+            )
+
+            grant.expires_at = now + timedelta(minutes=5)
+            grant.revoked_at = datetime.now(UTC)
+            await session.flush()
+            await _assert_denied(
+                service,
+                session,
+                principal_a,
+                action="read",
+                resource_type="artifact",
+                resource_id="artifact:owned",
+            )
     finally:
         await engine.dispose()
