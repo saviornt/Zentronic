@@ -198,28 +198,31 @@ Provider adapters and registry can progress in parallel after the model entities
 
 ## 9. Phase acceptance criteria
 
-- [ ] Models can be registered independently of deployments.
-- [ ] Model artifacts are referenced through Data Plane immutable versions and digests.
-- [ ] BYOM registration works without a Zentronic model subscription.
-- [ ] Initial provider adapters can register and validate supported endpoint types.
-- [ ] Provider credentials are stored and retrieved through Security.
-- [ ] Model capabilities and modalities can be declared and verification evidence/status recorded.
-- [ ] Model evaluation records can reference immutable model artifacts, evaluation datasets/snapshots, evaluator versions, and results.
-- [ ] Profiles can be configured and resolved by authorized consumers.
-- [ ] Routing respects capabilities, authorization, provider health, locality, privacy, and configured constraints.
-- [ ] Fallback does not silently reduce required capability or violate policy.
-- [ ] Model Gateway returns normalized inference responses.
-- [ ] Streaming is supported where provider/model capabilities permit.
-- [ ] Timeouts, cancellation, request limits, and normalized errors work.
-- [ ] Tool calls are mediated by authorized subsystems.
-- [ ] Deployments can be independently created, observed, stopped, and removed.
-- [ ] Hardware/resource compatibility is checked before managed deployment.
-- [ ] Resource limits and allocations are respected through the appropriate platform contract.
-- [ ] Endpoints expose health and access controls.
-- [ ] Model usage and operational metrics are recorded where available.
-- [ ] Removing a deployment does not implicitly delete its model artifact.
-- [ ] External provider failures are reported consistently.
-- [ ] No model receives automatic access to platform tools, data, or secrets.
+These criteria define required outcomes. Completion status and evidence are tracked only in [Milestones Task List](Milestones%20Task%20List.md); do not maintain duplicate progress checkboxes in this phase plan.
+
+
+- Models can be registered independently of deployments.
+- Model artifacts are referenced through Data Plane immutable versions and digests.
+- BYOM registration works without a Zentronic model subscription.
+- Initial provider adapters can register and validate supported endpoint types.
+- Provider credentials are stored and retrieved through Security.
+- Model capabilities and modalities can be declared and verification evidence/status recorded.
+- Model evaluation records can reference immutable model artifacts, evaluation datasets/snapshots, evaluator versions, and results.
+- Profiles can be configured and resolved by authorized consumers.
+- Routing respects capabilities, authorization, provider health, locality, privacy, and configured constraints.
+- Fallback does not silently reduce required capability or violate policy.
+- Model Gateway returns normalized inference responses.
+- Streaming is supported where provider/model capabilities permit.
+- Timeouts, cancellation, request limits, and normalized errors work.
+- Tool calls are mediated by authorized subsystems.
+- Deployments can be independently created, observed, stopped, and removed.
+- Hardware/resource compatibility is checked before managed deployment.
+- Resource limits and allocations are respected through the appropriate platform contract.
+- Endpoints expose health and access controls.
+- Model usage and operational metrics are recorded where available.
+- Removing a deployment does not implicitly delete its model artifact.
+- External provider failures are reported consistently.
+- No model receives automatic access to platform tools, data, or secrets.
 
 ## 10. Risks and controls
 
