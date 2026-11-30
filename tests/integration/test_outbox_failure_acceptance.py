@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.core.config import get_settings
@@ -38,7 +37,7 @@ class LeaseStealingTransport:
             event = await session.get(OutboxEvent, event_id, with_for_update=True)
             assert event is not None
             event.status = "processing"
-            event.lease_token = "replacement-lease-token"
+            event.lease_token = "replacement-lease-token"  # noqa: S105 - test lease marker
             event.lease_expires_at = datetime.now(UTC) + timedelta(minutes=1)
 
 
@@ -90,7 +89,7 @@ async def test_outbox_reclaims_expired_lease_and_delivers_event() -> None:
             )
             event.status = "processing"
             event.attempts = 1
-            event.lease_token = "expired-lease"
+            event.lease_token = "expired-lease"  # noqa: S105 - test lease marker  # noqa: S105 - test lease marker
             event.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
             event.available_at = datetime.now(UTC) - timedelta(seconds=1)
 
