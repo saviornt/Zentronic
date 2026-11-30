@@ -174,3 +174,39 @@ async def test_registry_logs_shutdown_failure_without_exception_message(caplog) 
     assert shutdown_records[0].subsystem == "storage"
     assert shutdown_records[0].error_type == "RuntimeError"
     assert "sensitive shutdown diagnostic" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_registry_rolls_back_module_when_initialize_fails() -> None:
+    """A module that fails after acquiring resources still receives stop()."""
+
+    class FailingInitializeModule(Module):
+        async def initialize(self, container: object) -> None:
+            self.events.append("initialize")
+            self.events.append("resource_acquired")
+            raise RuntimeError("initialization failed")
+
+    dependency = Module("dependency")
+    failing = FailingInitializeModule("failing", ("dependency",))
+    registry = SubsystemRegistry([dependency, failing])
+
+    with pytest.raises(RuntimeError, match="initialization failed"):
+        await registry.initialize_and_start(object())
+
+    assert dependency.events == ["initialize", "stop"]
+    assert failing.events == ["initialize", "resource_acquired", "stop"]
+    assert await registry.health() == {
+        "dependency": {"state": "registered", "healthy": False},
+        "failing": {"state": "registered", "healthy": False},
+    }
+
+
+def test_registry_rejects_duplicate_subsystem_names() -> None:
+    """A duplicate registration cannot replace an existing module."""
+    first = Module("identity")
+    registry = SubsystemRegistry([first])
+
+    with pytest.raises(ValueError, match="duplicate subsystem name"):
+        registry.register(Module("identity"))
+
+    assert registry.resolve_order() == ("identity",)

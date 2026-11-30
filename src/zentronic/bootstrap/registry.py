@@ -24,6 +24,7 @@ class SubsystemState(StrEnum):
     """Lifecycle state for a registered subsystem."""
 
     REGISTERED = "registered"
+    INITIALIZING = "initializing"
     INITIALIZED = "initialized"
     STARTED = "started"
     FAILED = "failed"
@@ -79,6 +80,9 @@ class SubsystemRegistry:
         order = self.resolve_order()
         try:
             for name in order:
+                # Mark the module before calling initialize so rollback also invokes
+                # stop() when initialization acquires resources and then raises.
+                self._states[name] = SubsystemState.INITIALIZING
                 await self._modules[name].initialize(container)
                 self._states[name] = SubsystemState.INITIALIZED
             for name in order:
@@ -102,6 +106,7 @@ class SubsystemRegistry:
             if self._states.get(name) in {
                 SubsystemState.STARTED,
                 SubsystemState.INITIALIZED,
+                SubsystemState.INITIALIZING,
             }:
                 try:
                     await self._modules[name].stop()
