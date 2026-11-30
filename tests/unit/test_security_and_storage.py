@@ -1,6 +1,7 @@
 """Security and filesystem adapter unit tests."""
 
 import base64
+import hashlib
 from uuid import uuid4
 
 import pytest
@@ -82,5 +83,5 @@ async def test_streaming_storage_is_atomic_and_enforces_size_limit(tmp_path) -> 
 
     digest, size = await storage.put_stream(key, valid_chunks())
     assert size == 4
-    assert digest == __import__("hashlib").sha256(b"abcd").hexdigest()
+    assert digest == hashlib.sha256(b"abcd").hexdigest()
     assert await storage.get(key) == b"abcd"
