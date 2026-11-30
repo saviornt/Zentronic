@@ -1,15 +1,50 @@
-"""Security audit writer."""
+"""Tamper-evident security audit writer."""
 
+import hashlib
+import json
 import re
-from uuid import UUID
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models_identity import AuditEvent
 
+_GENESIS_HASH = "0" * 64
+_AUDIT_ADVISORY_LOCK_KEY = 0x5A454E54524F4E49
+
+
+def _event_digest(
+    *,
+    event_id: UUID,
+    organization_id: UUID | None,
+    principal_id: UUID | None,
+    action: str,
+    outcome: str,
+    request_id: str | None,
+    detail: str | None,
+    created_at: datetime,
+    previous_hash: str,
+) -> str:
+    """Hash the complete immutable event envelope using canonical JSON."""
+    payload = {
+        "id": str(event_id),
+        "organization_id": str(organization_id) if organization_id else None,
+        "principal_id": str(principal_id) if principal_id else None,
+        "action": action,
+        "outcome": outcome,
+        "request_id": request_id,
+        "detail": detail,
+        "created_at": created_at.isoformat(),
+        "previous_hash": previous_hash,
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
 
 class AuditService:
-    """Persist minimal security-relevant audit events in the caller transaction."""
+    """Persist append-only audit events linked by a transactionally serialized hash chain."""
 
     async def record(
         self,
@@ -22,8 +57,7 @@ class AuditService:
         request_id: str | None = None,
         detail: str | None = None,
     ) -> AuditEvent:
-        """Add audit record to the same transaction as the protected operation."""
-
+        """Add a tamper-evident audit record to the caller's business transaction."""
         if re.fullmatch(r"[a-z][a-z0-9_.-]{0,159}", action) is None or outcome not in {
             "success",
             "failure",
@@ -39,14 +73,74 @@ class AuditService:
             is None
         ):
             raise ValueError("Audit detail must use approved non-sensitive metadata")
-        event = AuditEvent(
-            action=action,
-            outcome=outcome,
+
+        # Serialize writers until the caller commits or rolls back. This makes the
+        # selected chain head stable across concurrent API and worker transactions.
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_key)"),
+            {"lock_key": _AUDIT_ADVISORY_LOCK_KEY},
+        )
+        latest = await session.scalar(
+            select(AuditEvent)
+            .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+            .limit(1)
+        )
+        previous_hash = latest.event_hash if latest is not None else _GENESIS_HASH
+        created_at = datetime.now(UTC)
+        if latest is not None and created_at <= latest.created_at:
+            created_at = latest.created_at + timedelta(microseconds=1)
+
+        event_id = uuid4()
+        event_hash = _event_digest(
+            event_id=event_id,
             organization_id=organization_id,
             principal_id=principal_id,
+            action=action,
+            outcome=outcome,
+            request_id=request_id,
+            detail=detail,
+            created_at=created_at,
+            previous_hash=previous_hash,
+        )
+        event = AuditEvent(
+            id=event_id,
+            organization_id=organization_id,
+            principal_id=principal_id,
+            action=action,
+            outcome=outcome,
             request_id=request_id,
             detail=detail[:1000] if detail else None,
+            previous_hash=previous_hash,
+            event_hash=event_hash,
+            created_at=created_at,
         )
         session.add(event)
         await session.flush()
         return event
+
+    async def verify_integrity(self, session: AsyncSession) -> bool:
+        """Verify the complete persisted chain from its genesis marker."""
+        events = (
+            await session.scalars(
+                select(AuditEvent).order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
+            )
+        ).all()
+        previous_hash = _GENESIS_HASH
+        for event in events:
+            if event.previous_hash != previous_hash:
+                return False
+            expected_hash = _event_digest(
+                event_id=event.id,
+                organization_id=event.organization_id,
+                principal_id=event.principal_id,
+                action=event.action,
+                outcome=event.outcome,
+                request_id=event.request_id,
+                detail=event.detail,
+                created_at=event.created_at,
+                previous_hash=event.previous_hash,
+            )
+            if event.event_hash != expected_hash:
+                return False
+            previous_hash = event.event_hash
+        return True
