@@ -2,7 +2,8 @@
 
 **Document ID:** 01_Platform_Foundation  
 **Version:** 0.1.0  
-**Status:** Initial phase development plan  
+**Status:** Implementation acceptance complete — 2026-11-30
+**Accepted main baseline:** `f2a31c983c580d4710c9590f1300956ab11b177e` ([full CI #1294](https://github.com/saviornt/Zentronic/actions/runs/46469609929)); PR-event Dependency Review passed in [CI #1290](https://github.com/saviornt/Zentronic/actions/runs/46467981627). Production deployment acceptance remains tracked separately in `docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md`.  
 **Parent Plan:** [00 - DEVELOPMENT_PLAN.md](00%20-%20DEVELOPMENT_PLAN.md)  
 **Governing Specifications:** [06 - Architecture Baseline](../specs/06%20-%20Architecture%20Baseline.md); [07 - Technical Architecture Decision Register](../specs/07%20-%20Technical%20Architecture%20Decision%20Register.md); [08 - Platform Foundation Implementation Specification](../specs/08%20-%20Platform%20Foundation%20Implementation%20Specification.md); [05 - Security Specification](../specs/05%20-%20Security%20Specification.md); [10 - Platform Backend API Specification](../specs/10%20-%20Platform%20Backend%20API%20Specification.md)  
 **Phase Scope:** Establish the runnable modular-monolith application foundation, foundational security and persistence, shared infrastructure contracts, and the durable task/outbox primitives required by subsequent phases.
@@ -223,25 +224,27 @@ PR order may change where dependencies require it; the phase exit criteria remai
 
 ## 9. Phase acceptance criteria
 
-Phase 1 is complete only when a clean installation can:
+Phase 1 repository implementation acceptance is complete on the baseline recorded above. The final audit maps each criterion to implementation and repeatable validation evidence. A checkmark records repository-level implementation acceptance, not production deployment acceptance.
 
-- [ ] Install the application reproducibly and pass CI quality gates.
-- [ ] Validate configuration and start/shut down cleanly.
-- [ ] Register and initialize enabled subsystems in dependency order.
-- [ ] Connect to PostgreSQL and apply reviewed migrations.
-- [ ] Persist and retrieve foundational records across restarts.
-- [ ] Authenticate a local user without an external identity provider.
-- [ ] Enforce authorization for protected operations and reject unauthorized requests.
-- [ ] Record security-relevant audit events.
-- [ ] Store and retrieve an artifact through the storage abstraction.
-- [ ] Store and retrieve an authorized secret through the secrets interface.
-- [ ] Submit and execute a durable background task.
-- [ ] Recover expired task leases and handle duplicate delivery safely.
-- [ ] Publish and dispatch an event through the transactional outbox.
-- [ ] Report accurate application and subsystem health.
-- [ ] Demonstrate initial PostgreSQL backup and restore; coordinated database-plus-artifact recovery is expanded in Phase 5.
-- [ ] Shut down without unmanaged resources.
-- [ ] Pass automated unit, integration, architecture, migration, and acceptance tests.
+A clean installation can:
+
+- [x] Install the application reproducibly and pass CI quality gates.
+- [x] Validate configuration and start/shut down cleanly.
+- [x] Register and initialize enabled subsystems in dependency order.
+- [x] Connect to PostgreSQL and apply reviewed migrations.
+- [x] Persist and retrieve foundational records across restarts.
+- [x] Authenticate a local user without an external identity provider.
+- [x] Enforce authorization for protected operations and reject unauthorized requests.
+- [x] Record security-relevant audit events.
+- [x] Store and retrieve an artifact through the storage abstraction.
+- [x] Store and retrieve an authorized secret through the secrets interface.
+- [x] Submit and execute a durable background task.
+- [x] Recover expired task leases and handle duplicate delivery safely.
+- [x] Publish and dispatch an event through the transactional outbox.
+- [x] Report accurate application and subsystem health.
+- [x] Demonstrate initial PostgreSQL backup and restore; coordinated database-plus-artifact recovery is expanded in Phase 5.
+- [x] Shut down without unmanaged resources.
+- [x] Pass automated unit, integration, architecture, migration, and acceptance tests.
 
 These criteria reproduce the foundation acceptance direction in Document 08; they do not imply that the complete Workflow, Data Plane, Model, or Harness Runtime subsystems are finished.
 
@@ -279,9 +282,11 @@ Record material changes in the TADR or linked implementation ADRs.
 
 ## 12. Completion and handoff
 
+Phase 1 repository implementation acceptance is complete on `f2a31c983c580d4710c9590f1300956ab11b177e`. The final audit and CI evidence are recorded in `docs/development/PHASE_1_POST_MERGE_AUDIT.md` and `docs/development/PHASE_1_IMPLEMENTATION_STATUS.md`.
+
 On completion, publish the actual implementation status, migration and deployment instructions, interface contracts, test evidence, and known limitations. Update Document 00 only if the phase scope or sequencing materially changes.
 
-**Handoff to Phase 2:** Phase 2 may build the native Workflow subsystem on the durable task, worker, idempotency, event, and outbox foundations. It must retain its own authoritative workflow definitions, execution state, scheduler/coordinator responsibilities, and recovery semantics.
+**Handoff to Phase 2:** Phase 2 may build the native Workflow subsystem on the durable task, worker, idempotency, event, and outbox foundations. It must retain its own authoritative workflow definitions, execution state, scheduler/coordinator responsibilities, and recovery semantics. Production deployment checks remain open and are not a blocker to repository-level Phase 2 implementation.
 
 
 ---
