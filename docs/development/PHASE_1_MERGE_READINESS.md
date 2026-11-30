@@ -1,6 +1,6 @@
 # Phase 1 Merge Readiness
 
-**Status:** Implementation acceptance satisfied; sequential merge readiness is pending the final PR #28 documentation CI.  
+**Status:** Implementation acceptance satisfied; PR #28 push and PR-event CI passed, and the stack is ready for sequential review and merge.  
 **Scope:** Phase 1 only. This is not authorization to merge any pull request.
 
 ## Acceptance reconciliation
@@ -26,7 +26,7 @@ The current PR stack implements and validates those requirements. PR #29 supplie
 | Replaceable storage, encryption, and task adapter contracts | #29 | [#46383150938](https://github.com/saviornt/Zentronic/actions/runs/46383150938) |
 | Local secrets key management and PostgreSQL-backed historical-key recovery | #30 | [#46383995124](https://github.com/saviornt/Zentronic/actions/runs/46383995124) |
 
-Every current code PR head in #9–#27 and #29–#30 has a successful CI workflow. PR #28 is the final documentation-only acceptance reconciliation PR and must pass its post-retarget CI. The workflow validates Python 3.14, PostgreSQL integration, Ruff formatting and lint, strict typing, migration upgrade and rollback/retry, PostgreSQL backup/restore, tests, Bandit, dependency audit, secret detection, dependency review, and Trivy repository security analysis.
+Every current code PR head in #9–#27 and #29–#30 has a successful CI workflow. PR #28 is the final documentation-only acceptance reconciliation PR; push CI #46385016338 and PR-event CI #46385026214 both passed on its current head. The workflow validates Python 3.14, PostgreSQL integration, Ruff formatting and lint, strict typing, migration upgrade and rollback/retry, PostgreSQL backup/restore, tests, Bandit, dependency audit, secret detection, dependency review, and Trivy repository security analysis.
 
 ## Merge sequence
 
@@ -60,6 +60,6 @@ These are deployment-owned activities; CI does not prove an external provider, p
 
 ## Completion decision
 
-**Phase 1 implementation acceptance is satisfied. The stack will be ready for sequential review and merge when PR #28's current-head CI passes.** Phase 1 is not declared fully complete until the stack has been merged into main, final main-branch CI passes, and the post-merge acceptance audit confirms the merged repository still satisfies the original criteria.
+**Phase 1 implementation acceptance is satisfied and the stack is ready for sequential review and merge in the documented order.** Phase 1 is not declared fully complete until the stack has been merged into main, final main-branch CI passes, and the post-merge acceptance audit confirms the merged repository still satisfies the original criteria. Phase 1 is not declared fully complete until the stack has been merged into main, final main-branch CI passes, and the post-merge acceptance audit confirms the merged repository still satisfies the original criteria.
 
 No Phase 2 work is authorized by this document.
