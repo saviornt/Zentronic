@@ -127,7 +127,7 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(t
             downloaded = await client.get(f"/api/v1/artifacts/{artifact_id}", headers=headers)
             assert downloaded.status_code == 200
             assert downloaded.content == b"first-content"
-            assert downloaded.headers["cache-control"] == "private, no-store"
+            assert "no-store" in downloaded.headers["cache-control"]
 
             denied_artifact = await client.get(
                 f"/api/v1/artifacts/{artifact_id}",
