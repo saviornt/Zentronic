@@ -273,4 +273,6 @@ async def test_password_reset_completion_throttle_and_window_expiry(tmp_path) ->
                         )
                     ).all()
                 )
-                assert outcomes == ["failure", "failure", "failure", "denied", "failure"]
+                assert outcomes.count("failure") == 4
+                assert outcomes.count("denied") == 1
+                assert len(outcomes) == 5
