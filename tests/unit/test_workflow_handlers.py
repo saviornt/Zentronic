@@ -54,7 +54,8 @@ def _definition(*types: WorkflowTaskType) -> WorkflowDefinitionDocument:
     )
 
 
-def test_registry_rejects_unregistered_task_types() -> None:
+@pytest.mark.asyncio
+async def test_registry_rejects_unregistered_task_types() -> None:
     """Schema recognition alone must not make a task type executable."""
     registry = WorkflowTaskHandlerRegistry()
 
@@ -62,9 +63,7 @@ def test_registry_rejects_unregistered_task_types() -> None:
         registry.get(WorkflowTaskType.TRANSFORM)
 
     with pytest.raises(WorkflowTaskHandlerUnavailable, match="no registered handler"):
-        import asyncio
-
-        asyncio.run(registry.validate_definition(_definition(WorkflowTaskType.TRANSFORM)))
+        await registry.validate_definition(_definition(WorkflowTaskType.TRANSFORM))
 
 
 @pytest.mark.asyncio
