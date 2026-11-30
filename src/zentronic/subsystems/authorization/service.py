@@ -52,6 +52,8 @@ class PersistentAuthorizationService:
     """Evaluate role permissions and grants through explicit identity contracts."""
 
     def __init__(self, identity: IdentityService | None = None) -> None:
+        """Use the supplied identity service or create the default implementation."""
+
         self._identity = identity or IdentityService()
 
     async def require_organization_admin(self, session: AsyncSession, principal: Principal) -> None:

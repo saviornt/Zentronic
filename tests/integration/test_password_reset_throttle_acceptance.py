@@ -32,9 +32,13 @@ class CaptureEmailSender:
     """Capture the rendered recovery email without contacting an SMTP server."""
 
     def __init__(self) -> None:
+        """Start with an empty captured-email list."""
+
         self.messages: list[dict[str, str]] = []
 
     async def send(self, *, recipient: str, subject: str, body: str) -> None:
+        """Capture the message for the reset throttling assertions."""
+
         self.messages.append({"recipient": recipient, "subject": subject, "body": body})
 
 
@@ -192,7 +196,7 @@ async def test_password_reset_completion_throttle_and_window_expiry(tmp_path) ->
         secrets_master_key=SecretStr(
             base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
         ),
-        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        auth_throttle_key=SecretStr(f"test-throttle-{uuid4().hex}"),
         auth_failure_limit=3,
         metrics_enabled=False,
     )

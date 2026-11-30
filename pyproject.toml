@@ -68,7 +68,7 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "B", "UP", "S", "D"]
-ignore = ["D102", "D107", "D202", "D203", "D213"]
+ignore = ["D202", "D203", "D213"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

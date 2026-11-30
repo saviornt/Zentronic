@@ -14,6 +14,8 @@ class FakeConnection:
     """Minimal async connection used to exercise database readiness."""
 
     async def execute(self, statement: object) -> None:
+        """Accept a readiness query without contacting a database."""
+
         return None
 
 
@@ -21,16 +23,22 @@ class FakeEngine:
     """Track database connectivity and deterministic disposal."""
 
     def __init__(self) -> None:
+        """Initialize the fake engine in its healthy state."""
+
         self.fail_connect = False
         self.disposed = False
 
     @asynccontextmanager
     async def connect(self):
+        """Yield the fake connection unless the test has disabled connectivity."""
+
         if self.fail_connect:
             raise RuntimeError("database unavailable")
         yield FakeConnection()
 
     async def dispose(self) -> None:
+        """Record that shutdown disposed the fake engine."""
+
         self.disposed = True
 
 

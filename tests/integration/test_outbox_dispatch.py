@@ -26,9 +26,13 @@ class FailOnceTransport:
     """Transport that fails once to exercise persisted retry state."""
 
     def __init__(self) -> None:
+        """Start counting publish attempts at zero."""
+
         self.calls = 0
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Fail the first publish attempt so the dispatcher must retry."""
+
         self.calls += 1
         if self.calls == 1:
             raise RuntimeError("temporary transport failure")
@@ -122,12 +126,16 @@ class BlockingTransport:
     """Hold the first publisher open to exercise concurrent dispatcher leases."""
 
     def __init__(self, blocked_event_id: UUID) -> None:
+        """Prepare a release signal for the selected event."""
+
         self.blocked_event_id = blocked_event_id
         self.started = asyncio.Event()
         self.release = asyncio.Event()
         self.published_event_ids: list[UUID] = []
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Record delivery and block the selected event until the test releases it."""
+
         self.published_event_ids.append(event_id)
         if event_id == self.blocked_event_id:
             self.started.set()

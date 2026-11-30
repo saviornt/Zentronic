@@ -32,6 +32,8 @@ class HarnessRegistryService:
         authorization: PersistentAuthorizationService,
         audit: AuditService,
     ) -> None:
+        """Bind authorization and auditing for harness identity changes."""
+
         self._authorization = authorization
         self._audit = audit
 

@@ -23,6 +23,8 @@ class SuccessfulTransport:
     """Transport that accepts all events."""
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Acknowledge the event without an external transport."""
+
         return None
 
 
@@ -30,9 +32,13 @@ class LeaseStealingTransport:
     """Simulate a replacement dispatcher taking ownership during publication."""
 
     def __init__(self, factory: async_sessionmaker[AsyncSession]) -> None:
+        """Retain the session factory used to simulate lease replacement."""
+
         self.factory = factory
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Replace the event lease before the dispatcher handles delivery failure."""
+
         async with self.factory() as session, session.begin():
             event = await session.get(OutboxEvent, event_id, with_for_update=True)
             assert event is not None
@@ -45,6 +51,8 @@ class FailingTransport:
     """Transport that always fails without exposing exception messages."""
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Raise an error whose message must remain out of persisted failure metadata."""
+
         raise RuntimeError("do not persist this transport message")
 
 

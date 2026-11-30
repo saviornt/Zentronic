@@ -9,20 +9,30 @@ class Module:
     """Small fake subsystem for lifecycle tests."""
 
     def __init__(self, name: str, dependencies: tuple[str, ...] = ()) -> None:
+        """Store the dependency declaration and start an empty lifecycle log."""
+
         self.name = name
         self.dependencies = dependencies
         self.events: list[str] = []
 
     async def initialize(self, container: object) -> None:
+        """Record initialization in the lifecycle log."""
+
         self.events.append("initialize")
 
     async def start(self) -> None:
+        """Record startup in the lifecycle log."""
+
         self.events.append("start")
 
     async def stop(self) -> None:
+        """Record shutdown in the lifecycle log."""
+
         self.events.append("stop")
 
     async def health_check(self) -> dict[str, object]:
+        """Report a healthy subsystem for the registry assertions."""
+
         return {"healthy": True}
 
 
