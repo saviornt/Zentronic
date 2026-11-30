@@ -69,7 +69,9 @@ async def test_coordinator_creates_idempotent_execution_and_serializes_transitio
             )
             await session.flush()
 
+            workflow_id = uuid4()
             workflow = WorkflowRecord(
+                id=workflow_id,
                 organization_id=organization.id,
                 name="Coordinator workflow",
                 slug=f"coordinator-{uuid4().hex[:8]}",
@@ -78,7 +80,7 @@ async def test_coordinator_creates_idempotent_execution_and_serializes_transitio
             session.add(workflow)
             await session.flush()
             version = WorkflowVersionRecord(
-                workflow_id=workflow.id,
+                workflow_id=workflow_id,
                 version_number=1,
                 definition={
                     "schema_version": "1.0",
@@ -225,7 +227,9 @@ async def test_coordinator_rejects_unauthorized_execution_creation() -> None:
             await session.flush()
             session.add(Membership(organization_id=organization.id, user_id=user.id, role="member"))
             await session.flush()
+            workflow_id = uuid4()
             workflow = WorkflowRecord(
+                id=workflow_id,
                 organization_id=organization.id,
                 name="Denied execution",
                 slug=f"denied-{uuid4().hex[:8]}",
@@ -234,7 +238,7 @@ async def test_coordinator_rejects_unauthorized_execution_creation() -> None:
             session.add(workflow)
             await session.flush()
             version = WorkflowVersionRecord(
-                workflow_id=workflow.id,
+                workflow_id=workflow_id,
                 version_number=1,
                 definition={
                     "schema_version": "1.0",
