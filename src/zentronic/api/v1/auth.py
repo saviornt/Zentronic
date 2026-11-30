@@ -474,7 +474,7 @@ async def disable_totp(
         is_admin = await session.scalar(
             select(Membership.id).where(
                 Membership.user_id == context.user.id,
-                Membership.role == "admin",
+                Membership.role.in_(("admin", "security_admin")),
             ).limit(1)
         ) is not None
     if is_admin:
