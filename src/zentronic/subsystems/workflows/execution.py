@@ -120,7 +120,16 @@ class WorkflowExecutionStateMachine:
         current: WorkflowExecutionStatus,
         target: WorkflowExecutionStatus,
     ) -> None:
-        """Raise unless target is a permitted successor of current."""
+        """Require target to be a permitted successor of the current state.
+
+        Args:
+            current: Persisted workflow execution state.
+            target: Requested next workflow execution state.
+
+        Raises:
+            WorkflowExecutionTransitionError: If the transition is not in the
+                authoritative workflow lifecycle graph.
+        """
         if target not in cls._TRANSITIONS[current]:
             raise WorkflowExecutionTransitionError(
                 f"Workflow execution cannot transition from {current.value} to {target.value}"
