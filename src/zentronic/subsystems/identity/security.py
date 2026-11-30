@@ -9,6 +9,7 @@ from sqlalchemy import case, delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from zentronic.infrastructure.database.models_identity import User
 from zentronic.infrastructure.database.models_security import (
     AuthenticationThrottle,
     MFAFactor,
@@ -115,6 +116,11 @@ class MFAService:
 
     async def begin_totp_enrollment(self, session: AsyncSession, *, user_id: UUID) -> str:
         """Create a pending encrypted factor and return its secret once to the caller."""
+        user = await session.scalar(
+            select(User.id).where(User.id == user_id).with_for_update()
+        )
+        if user is None:
+            raise ValueError("User not found")
         existing = await session.scalar(
             select(MFAFactor)
             .where(MFAFactor.user_id == user_id, MFAFactor.factor_type == "totp")
