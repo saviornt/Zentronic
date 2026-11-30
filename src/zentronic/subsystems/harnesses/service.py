@@ -35,6 +35,27 @@ class HarnessRegistryService:
         self._authorization = authorization
         self._audit = audit
 
+    async def require_active(
+        self,
+        session: AsyncSession,
+        *,
+        organization_id: UUID,
+        harness_id: UUID,
+    ) -> None:
+        """Verify an external harness registration is active within its owner tenant."""
+        harness = await session.scalar(
+            select(HarnessIdentity.id)
+            .where(
+                HarnessIdentity.id == harness_id,
+                HarnessIdentity.organization_id == organization_id,
+                HarnessIdentity.is_active.is_(True),
+                HarnessIdentity.revoked_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if harness is None:
+            raise KeyError("Harness not found")
+
     async def register(
         self,
         session: AsyncSession,

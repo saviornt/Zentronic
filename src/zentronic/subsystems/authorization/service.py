@@ -8,7 +8,6 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.database.models_identity import Membership
 from zentronic.infrastructure.database.models_security import (
     MembershipRole,
     SecurityPermission,
@@ -16,6 +15,7 @@ from zentronic.infrastructure.database.models_security import (
     SecurityRolePermission,
     SubjectGrant,
 )
+from zentronic.subsystems.identity.service import IdentityService
 from zentronic.subsystems.authorization.policy import (
     AuthorizationDenied,
     Principal,
@@ -49,18 +49,18 @@ class GrantProjection:
 
 
 class PersistentAuthorizationService:
-    """Evaluate membership, role permissions, and explicit contextual grants."""
+    """Evaluate role permissions and grants through explicit identity contracts."""
+
+    def __init__(self, identity: IdentityService | None = None) -> None:
+        self._identity = identity or IdentityService()
 
     async def require_organization_admin(self, session: AsyncSession, principal: Principal) -> None:
         """Require an administrator membership in the selected organization."""
-        membership = await session.scalar(
-            select(Membership.id).where(
-                Membership.user_id == principal.user_id,
-                Membership.organization_id == principal.organization_id,
-                Membership.role.in_(("admin", "security_admin")),
-            )
-        )
-        if membership is None:
+        if not await self._identity.is_organization_admin(
+            session,
+            user_id=principal.user_id,
+            organization_id=principal.organization_id,
+        ):
             raise AuthorizationDenied("Organization administrator access required")
 
     async def list_roles(self, session: AsyncSession, principal: Principal) -> list[RoleProjection]:
@@ -159,11 +159,10 @@ class PersistentAuthorizationService:
     ) -> None:
         """Assign a non-system role only within the selected organization."""
         await self.require_organization_admin(session, principal)
-        membership = await session.scalar(
-            select(Membership).where(
-                Membership.id == membership_id,
-                Membership.organization_id == principal.organization_id,
-            )
+        membership_exists = await self._identity.membership_belongs_to_organization(
+            session,
+            membership_id=membership_id,
+            organization_id=principal.organization_id,
         )
         role = await session.scalar(
             select(SecurityRole).where(
@@ -172,16 +171,16 @@ class PersistentAuthorizationService:
                 SecurityRole.is_system.is_(False),
             )
         )
-        if membership is None or role is None:
+        if not membership_exists or role is None:
             raise KeyError("Role or membership not found")
         existing = await session.scalar(
             select(MembershipRole.id).where(
-                MembershipRole.membership_id == membership.id,
+                MembershipRole.membership_id == membership_id,
                 MembershipRole.role_id == role.id,
             )
         )
         if existing is None:
-            session.add(MembershipRole(membership_id=membership.id, role_id=role.id))
+            session.add(MembershipRole(membership_id=membership_id, role_id=role.id))
             await session.flush()
 
     async def revoke_role_assignment(
@@ -194,18 +193,25 @@ class PersistentAuthorizationService:
     ) -> None:
         """Remove a tenant-owned role assignment without touching other organizations."""
         await self.require_organization_admin(session, principal)
-        assignment = await session.scalar(
-            select(MembershipRole)
-            .join(Membership, Membership.id == MembershipRole.membership_id)
-            .join(SecurityRole, SecurityRole.id == MembershipRole.role_id)
-            .where(
-                MembershipRole.membership_id == membership_id,
-                MembershipRole.role_id == role_id,
-                Membership.organization_id == principal.organization_id,
-                SecurityRole.organization_id == principal.organization_id,
-                SecurityRole.is_system.is_(False),
+        membership_exists = await self._identity.membership_belongs_to_organization(
+            session,
+            membership_id=membership_id,
+            organization_id=principal.organization_id,
+        )
+        assignment = (
+            await session.scalar(
+                select(MembershipRole)
+                .join(SecurityRole, SecurityRole.id == MembershipRole.role_id)
+                .where(
+                    MembershipRole.membership_id == membership_id,
+                    MembershipRole.role_id == role_id,
+                    SecurityRole.organization_id == principal.organization_id,
+                    SecurityRole.is_system.is_(False),
+                )
+                .with_for_update()
             )
-            .with_for_update()
+            if membership_exists
+            else None
         )
         if assignment is None:
             raise KeyError("Role assignment not found")
@@ -254,11 +260,10 @@ class PersistentAuthorizationService:
         await self.require_organization_admin(session, principal)
         if expires_at is not None and expires_at.tzinfo is None:
             raise ValueError("Grant expiry must include a timezone")
-        member = await session.scalar(
-            select(Membership.id).where(
-                Membership.organization_id == principal.organization_id,
-                Membership.user_id == subject_id,
-            )
+        member = await self._identity.membership_id(
+            session,
+            user_id=subject_id,
+            organization_id=principal.organization_id,
         )
         if member is None:
             raise KeyError("Organization member not found")
@@ -313,11 +318,10 @@ class PersistentAuthorizationService:
         """Raise unless an active organization membership and matching grant exist."""
         if not action or not resource_type:
             raise AuthorizationDenied("The requested operation is not authorized")
-        membership_id = await session.scalar(
-            select(Membership.id).where(
-                Membership.user_id == principal.user_id,
-                Membership.organization_id == principal.organization_id,
-            )
+        membership_id = await self._identity.membership_id(
+            session,
+            user_id=principal.user_id,
+            organization_id=principal.organization_id,
         )
         if membership_id is None:
             raise AuthorizationDenied("The requested operation is not authorized")

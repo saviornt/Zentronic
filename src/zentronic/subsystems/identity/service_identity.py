@@ -17,7 +17,11 @@ from zentronic.infrastructure.database.models_security import (
 )
 from zentronic.infrastructure.security.tokens import TokenPolicy, issue_access_token
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import Principal, ServicePrincipal
+from zentronic.subsystems.authorization.policy import (
+    AuthorizationDenied,
+    Principal,
+    ServicePrincipal,
+)
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 
 
@@ -245,6 +249,26 @@ class ServiceIdentityService:
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
         )
+
+    async def require_active(
+        self,
+        session: AsyncSession,
+        *,
+        service_identity_id: UUID,
+        organization_id: UUID,
+        lock: bool = False,
+    ) -> None:
+        """Verify a service identity is active within its owning organization."""
+        query = select(ServiceIdentity.id).where(
+            ServiceIdentity.id == service_identity_id,
+            ServiceIdentity.organization_id == organization_id,
+            ServiceIdentity.is_active.is_(True),
+            ServiceIdentity.revoked_at.is_(None),
+        )
+        if lock:
+            query = query.with_for_update()
+        if await session.scalar(query) is None:
+            raise AuthorizationDenied("The service identity is no longer active")
 
     async def list_for_principal(
         self, session: AsyncSession, principal: Principal
