@@ -48,6 +48,8 @@ class ServiceIdentityService:
         audit: AuditService,
         token_policy: TokenPolicy | None,
     ) -> None:
+        """Bind authorization, auditing, and the token policy for service identities."""
+
         self._authorization = authorization
         self._audit = audit
         self._token_policy = token_policy

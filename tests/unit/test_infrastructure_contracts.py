@@ -33,9 +33,13 @@ class InMemoryArtifactStorage:
     """Small non-filesystem adapter used to prove storage substitutability."""
 
     def __init__(self) -> None:
+        """Initialize an empty in-memory artifact store."""
+
         self.objects: dict[str, bytes] = {}
 
     async def put_stream(self, key: str, chunks: AsyncIterable[bytes]) -> tuple[str, int]:
+        """Buffer the chunks and return their SHA-256 digest and byte count."""
+
         import hashlib
 
         value = b"".join([chunk async for chunk in chunks])
@@ -43,14 +47,20 @@ class InMemoryArtifactStorage:
         return hashlib.sha256(value).hexdigest(), len(value)
 
     async def get_stream(self, key: str, *, chunk_size: int = 1024 * 1024) -> AsyncIterator[bytes]:
+        """Yield the stored object in chunks of the requested size."""
+
         value = self.objects[key]
         for offset in range(0, len(value), chunk_size):
             yield value[offset : offset + chunk_size]
 
     async def delete(self, key: str) -> None:
+        """Discard the object if present."""
+
         self.objects.pop(key, None)
 
     async def health_check(self) -> bool:
+        """Report that the in-memory store is available."""
+
         return True
 
 
@@ -59,21 +69,31 @@ class StubSecretEncryption:
 
     @property
     def active_key_id(self) -> str:
+        """Return the test envelope's fixed key identifier."""
+
         return "test"
 
     def ciphertext_key_id(self, ciphertext: bytes) -> str | None:
+        """Recognize the test envelope prefix and return its key identifier."""
+
         return "test" if ciphertext.startswith(b"test:") else None
 
     def encrypt(self, secret: bytes, *, context: bytes) -> bytes:
+        """Wrap bytes in a predictable test envelope bound to the context."""
+
         return b"test:" + context + b":" + secret
 
     def decrypt(self, ciphertext: bytes, *, context: bytes) -> bytes:
+        """Unwrap the test envelope after validating the context prefix."""
+
         prefix = b"test:" + context + b":"
         if not ciphertext.startswith(prefix):
             raise ValueError("Invalid test ciphertext context")
         return ciphertext[len(prefix) :]
 
     def reencrypt(self, ciphertext: bytes, *, context: bytes) -> bytes:
+        """Validate and recreate the test envelope for the supplied context."""
+
         return self.encrypt(self.decrypt(ciphertext, context=context), context=context)
 
 
@@ -94,11 +114,15 @@ class StubTaskQueue:
         execution_target: str = "platform",
         delegated_scopes: list[str] | None = None,
     ) -> TaskRecord:
+        """Reject submission because this double only checks protocol conformance."""
+
         raise NotImplementedError
 
     async def request_cancel(
         self, session: AsyncSession, *, task_id: UUID, organization_id: UUID
     ) -> str | None:
+        """Reject cancellation because this double has no task state."""
+
         raise NotImplementedError
 
     async def claim(
@@ -110,24 +134,34 @@ class StubTaskQueue:
         organization_id: UUID | None = None,
         task_types: tuple[str, ...] | None = None,
     ) -> TaskRecord | None:
+        """Reject claiming because this double has no task state."""
+
         raise NotImplementedError
 
     async def recover_expired(
         self, session: AsyncSession, *, organization_id: UUID | None = None
     ) -> int:
+        """Reject recovery because this double has no leases."""
+
         raise NotImplementedError
 
     async def cancellation_requested(
         self, session: AsyncSession, *, task_id: UUID, worker_id: str
     ) -> bool:
+        """Reject cancellation polling because this double has no leases."""
+
         raise NotImplementedError
 
     async def renew(
         self, session: AsyncSession, *, task_id: UUID, worker_id: str, lease_seconds: int = 60
     ) -> bool:
+        """Reject renewal because this double has no leases."""
+
         raise NotImplementedError
 
     async def complete(self, session: AsyncSession, *, task_id: UUID, worker_id: str) -> bool:
+        """Reject completion because this double has no tasks."""
+
         raise NotImplementedError
 
     async def fail(
@@ -139,6 +173,8 @@ class StubTaskQueue:
         error_code: str,
         retry_delay_seconds: int = 30,
     ) -> bool:
+        """Reject failure handling because this double has no tasks."""
+
         raise NotImplementedError
 
 
@@ -148,18 +184,28 @@ class StubRuntime:
     async def create(
         self, *, image: str, name: str, cpu_limit: float, memory_bytes: int
     ) -> RuntimeInstance:
+        """Return a fixed instance descriptor without creating a container."""
+
         return RuntimeInstance(instance_id="runtime-1", state="created")
 
     async def start(self, instance_id: str) -> None:
+        """Accept the start command without running a container."""
+
         return None
 
     async def stop(self, instance_id: str, *, timeout_seconds: int) -> None:
+        """Accept the stop command without running a container."""
+
         return None
 
     async def inspect(self, instance_id: str) -> RuntimeInstance:
+        """Return a running descriptor for the requested instance."""
+
         return RuntimeInstance(instance_id=instance_id, state="running")
 
     async def remove(self, instance_id: str) -> None:
+        """Accept removal without deleting an external resource."""
+
         return None
 
 
@@ -167,6 +213,8 @@ class StubEventTransport:
     """Transport test double implementing the event delivery contract."""
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Acknowledge the event without contacting an external broker."""
+
         return None
 
 

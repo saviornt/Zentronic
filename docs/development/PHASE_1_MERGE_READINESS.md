@@ -3,7 +3,7 @@
 **Status:** Repository implementation acceptance complete.  
 **Final main baseline:** `f2a31c983c580d4710c9590f1300956ab11b177e`  
 **Full main CI:** [Run #1294](https://github.com/saviornt/Zentronic/actions/runs/46469609929) — passed.  
-**PR-event Dependency Review:** [Run #1290](https://github.com/saviornt/Zentronic/actions/runs/46467981627) — passed.  
+**PR-event Dependency Review:** [Run #1327](https://github.com/saviornt/Zentronic/actions/runs/46472237716) — passed.  
 **Merged remediation:** PRs #34 (JWT verification), #35 (partial subsystem cleanup), and #36 (audit reconciliation) are merged.
 
 ## Acceptance decision

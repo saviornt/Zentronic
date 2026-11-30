@@ -79,6 +79,15 @@ class TaskSubmissionService:
         harness_registry: HarnessRegistryService | None = None,
         service_identity: ServiceIdentityService | None = None,
     ) -> None:
+        """Initialize task submission with queue, authorization, and audit services.
+
+        Args:
+            queue: Platform task queue adapter.
+            authorization: Persistent authorization service for human principals.
+            audit: Audit writer that participates in the caller's transaction.
+            harness_registry: Optional service used to validate harness execution targets.
+            service_identity: Optional service used to revalidate service principals.
+        """
         self._queue = queue
         self._authorization = authorization
         self._audit = audit
@@ -92,7 +101,18 @@ class TaskSubmissionService:
         organization_id: UUID,
         execution_target: str,
     ) -> None:
-        """Require platform execution or an active harness registered to this tenant."""
+        """Require platform execution or an active harness registered to this tenant.
+
+        Args:
+            session: Active database session.
+            organization_id: Tenant that must own the execution target.
+            execution_target: Either platform or a harness UUID target.
+
+        Raises:
+            ValueError: If the target syntax or harness identifier is invalid.
+            RuntimeError: If harness registry integration is unavailable.
+            KeyError: If the target harness is not active for the organization.
+        """
         if execution_target == "platform":
             return
         prefix, separator, raw_id = execution_target.partition(":")
@@ -112,7 +132,14 @@ class TaskSubmissionService:
 
     @staticmethod
     def _state(task: TaskRecord) -> TaskStateResult:
-        """Map persistence state to an explicit internal API projection."""
+        """Map persistence state to an explicit internal API projection.
+
+        Args:
+            task: Persisted task record to project.
+
+        Returns:
+            A stable task-state response without exposing the ORM entity.
+        """
         return TaskStateResult(
             task_id=task.id,
             task_type=task.task_type,
@@ -129,7 +156,16 @@ class TaskSubmissionService:
     async def _require_active_service(
         self, session: AsyncSession, principal: ServicePrincipal
     ) -> None:
-        """Recheck service-principal activity at the application-service boundary."""
+        """Recheck service-principal activity at the application-service boundary.
+
+        Args:
+            session: Active database session.
+            principal: Service principal whose current status is checked.
+
+        Raises:
+            RuntimeError: If the service identity integration is unavailable.
+            AuthorizationDenied: If the service identity is inactive or revoked.
+        """
         if self._service_identity is None:
             raise RuntimeError("Service identity service is unavailable")
         await self._service_identity.require_active(
@@ -142,7 +178,19 @@ class TaskSubmissionService:
     async def get_for_human(
         self, session: AsyncSession, principal: Principal, *, task_id: UUID
     ) -> TaskStateResult | None:
-        """Authorize and return a task only within the human principal's tenant."""
+        """Authorize and return a task only within the human principal's tenant.
+
+        Args:
+            session: Active database session.
+            principal: Authenticated human principal requesting task state.
+            task_id: Identifier of the task to retrieve.
+
+        Returns:
+            Authorized task state, or None when the task is not found in the tenant.
+
+        Raises:
+            AuthorizationDenied: If the principal lacks task-read permission.
+        """
         await self._authorization.authorize(
             session,
             principal,
@@ -161,7 +209,19 @@ class TaskSubmissionService:
     async def get_for_service(
         self, session: AsyncSession, principal: ServicePrincipal, *, task_id: UUID
     ) -> TaskStateResult | None:
-        """Enforce token scope and tenant ownership before returning task state."""
+        """Enforce token scope and tenant ownership before returning task state.
+
+        Args:
+            session: Active database session.
+            principal: Service principal whose token scopes are evaluated.
+            task_id: Identifier of the task to retrieve.
+
+        Returns:
+            Authorized task state, or None when the task is not found in the tenant.
+
+        Raises:
+            AuthorizationDenied: If the token lacks task:read or the identity is inactive.
+        """
         if "task:read" not in principal.scopes:
             raise AuthorizationDenied("The service token lacks task:read")
         await self._require_active_service(session, principal)
@@ -176,7 +236,19 @@ class TaskSubmissionService:
     async def cancel_for_human(
         self, session: AsyncSession, principal: Principal, *, task_id: UUID
     ) -> str | None:
-        """Authorize cancellation and record its audit event in the caller transaction."""
+        """Authorize cancellation and record its audit event in the caller transaction.
+
+        Args:
+            session: Active database session owned by the caller.
+            principal: Authenticated human principal requesting cancellation.
+            task_id: Identifier of the task to cancel.
+
+        Returns:
+            The queue cancellation result, or None when the task is not cancellable.
+
+        Raises:
+            AuthorizationDenied: If the principal lacks task-cancel permission.
+        """
         await self._authorization.authorize(
             session,
             principal,
@@ -200,7 +272,19 @@ class TaskSubmissionService:
     async def cancel_for_service(
         self, session: AsyncSession, principal: ServicePrincipal, *, task_id: UUID
     ) -> str | None:
-        """Enforce service scope, tenant ownership, and audit cancellation."""
+        """Enforce service scope, tenant ownership, and audit cancellation.
+
+        Args:
+            session: Active database session owned by the caller.
+            principal: Service principal requesting cancellation.
+            task_id: Identifier of the task to cancel.
+
+        Returns:
+            The queue cancellation result, or None when the task is not cancellable.
+
+        Raises:
+            AuthorizationDenied: If the token lacks task:cancel or the identity is inactive.
+        """
         if "task:cancel" not in principal.scopes:
             raise AuthorizationDenied("The service token lacks task:cancel")
         await self._require_active_service(session, principal)
@@ -379,7 +463,25 @@ class TaskSubmissionService:
         idempotency_key: str | None = None,
         max_attempts: int = 5,
     ) -> TaskSubmissionResult:
-        """Submit under human authority and persist only explicitly delegated scopes."""
+        """Submit under human authority and persist only explicitly delegated scopes.
+
+        Args:
+            session: Active database session owned by the caller.
+            principal: Authenticated human principal submitting the task.
+            task_type: Registered task handler type.
+            payload: JSON-compatible task input.
+            execution_target: Platform or authorized harness execution target.
+            delegated_scopes: Optional scopes explicitly delegated to the task.
+            idempotency_key: Optional key for duplicate-safe submission.
+            max_attempts: Maximum number of queue delivery attempts.
+
+        Returns:
+            Stable task identifier and initial queue status.
+
+        Raises:
+            AuthorizationDenied: If submission or requested delegation is not authorized.
+            ValueError: If the execution target or task request is invalid.
+        """
         await self._authorization.authorize(
             session, principal, action="submit", resource_type="task"
         )
@@ -435,7 +537,25 @@ class TaskSubmissionService:
         idempotency_key: str | None = None,
         max_attempts: int = 5,
     ) -> TaskSubmissionResult:
-        """Submit under service scopes without impersonating a human or harness."""
+        """Submit under service scopes without impersonating a human or harness.
+
+        Args:
+            session: Active database session owned by the caller.
+            principal: Service principal submitting the task.
+            task_type: Registered task handler type.
+            payload: JSON-compatible task input.
+            execution_target: Platform or explicitly delegated harness target.
+            delegated_scopes: Optional subset of the service token's scopes.
+            idempotency_key: Optional key for duplicate-safe submission.
+            max_attempts: Maximum number of queue delivery attempts.
+
+        Returns:
+            Stable task identifier and initial queue status.
+
+        Raises:
+            AuthorizationDenied: If token scopes or requested delegation are insufficient.
+            ValueError: If the execution target or task request is invalid.
+        """
         if "task:submit" not in principal.scopes:
             raise AuthorizationDenied("The service token lacks task:submit")
         await self._require_active_service(session, principal)

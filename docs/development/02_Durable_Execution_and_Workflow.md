@@ -3,7 +3,8 @@
 **Document ID:** 02_Durable_Execution_and_Workflow  
 **Version:** 0.1.0  
 **Status:** Ratified implementation plan — Phase 2 entry baseline  
-**Parent Plan:** [00 - DEVELOPMENT_PLAN.md](00%20-%20DEVELOPMENT_PLAN.md)  
+**Parent Plan:** [Development plan](00_DEVELOPMENT_PLAN.md)
+
 **Prerequisites:** [01_Platform_Foundation.md](01_Platform_Foundation.md)  
 **Governing Specifications:** [04 - Workflow Specification](../specs/04%20-%20Workflow%20Specification.md); [06 - Architecture Baseline](../specs/06%20-%20Architecture%20Baseline.md); [07 - Technical Architecture Decision Register](../specs/07%20-%20Technical%20Architecture%20Decision%20Register.md); [05 - Security Specification](../specs/05%20-%20Security%20Specification.md); [10 - Platform Backend API Specification](../specs/10%20-%20Platform%20Backend%20API%20Specification.md)  
 **Phase Scope:** Build the native Zentronic Workflow subsystem on top of Phase 1's durable task, worker, persistence, event, and outbox foundations.
@@ -222,28 +223,31 @@ Split each PR further where needed to keep scope reviewable.
 
 ## 9. Phase acceptance criteria
 
-- [ ] Workflow definitions validate against the canonical schema.
-- [ ] Invalid dependency graphs and unauthorized definitions are rejected.
-- [ ] Published workflow versions are immutable.
-- [ ] Executions reference exact workflow versions.
-- [ ] Authorized manual/API invocation works.
-- [ ] Sequential, parallel, and conditional execution work as specified.
-- [ ] Task inputs and outputs are validated.
-- [ ] Execution and task state persist independently of workers.
-- [ ] Worker restarts do not erase execution state.
-- [ ] Lease expiry and stale worker claims are handled safely.
-- [ ] Retry, timeout, idempotency, and failure policies are enforced.
-- [ ] Duplicate delivery does not silently duplicate logical side effects.
-- [ ] Cancellation and suspension are supported with accurate desired/observed state.
-- [ ] Long-running workflows wait without holding an active worker.
-- [ ] Human approvals and signals are authorized and auditable.
-- [ ] Schedule and event triggers are supported; webhook triggers are secured.
-- [ ] Interrupted executions recover from persisted state.
-- [ ] Compensation actions are recorded and not misrepresented as rollback.
-- [ ] Execution identity and delegated permissions are bounded and inspectable.
-- [ ] Component/model/data access uses approved subsystem contracts.
-- [ ] Execution history, metrics, traces, and sensitive-value redaction are available.
-- [ ] Native workflow capability works without n8n, Temporal, or another mandatory external orchestration service.
+These criteria define required outcomes. Completion status and evidence are tracked only in [Milestones Task List](Milestones%20Task%20List.md); do not maintain duplicate progress checkboxes in this phase plan.
+
+
+- Workflow definitions validate against the canonical schema.
+- Invalid dependency graphs and unauthorized definitions are rejected.
+- Published workflow versions are immutable.
+- Executions reference exact workflow versions.
+- Authorized manual/API invocation works.
+- Sequential, parallel, and conditional execution work as specified.
+- Task inputs and outputs are validated.
+- Execution and task state persist independently of workers.
+- Worker restarts do not erase execution state.
+- Lease expiry and stale worker claims are handled safely.
+- Retry, timeout, idempotency, and failure policies are enforced.
+- Duplicate delivery does not silently duplicate logical side effects.
+- Cancellation and suspension are supported with accurate desired/observed state.
+- Long-running workflows wait without holding an active worker.
+- Human approvals and signals are authorized and auditable.
+- Schedule and event triggers are supported; webhook triggers are secured.
+- Interrupted executions recover from persisted state.
+- Compensation actions are recorded and not misrepresented as rollback.
+- Execution identity and delegated permissions are bounded and inspectable.
+- Component/model/data access uses approved subsystem contracts.
+- Execution history, metrics, traces, and sensitive-value redaction are available.
+- Native workflow capability works without n8n, Temporal, or another mandatory external orchestration service.
 
 ## 10. Risks and controls
 

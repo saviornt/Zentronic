@@ -73,7 +73,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
       - name: Install package and development tools from lockfile
-        run: uv sync --locked --extra dev
+        run: uv sync --locked --extra dev --extra docs
       - name: Compile Python
         run: uv run --locked python -m compileall -q src migrations tests
       - name: Verify Ruff formatting
@@ -82,6 +82,8 @@ jobs:
         run: uv run --locked ruff check src migrations tests
       - name: Strict type checking
         run: uv run --locked mypy src migrations
+      - name: Build Sphinx API documentation
+        run: uv run --locked sphinx-build -b html -W --keep-going docs/api docs/_build/html
       - name: Verify data-preserving migration upgrade
         shell: bash
         run: |

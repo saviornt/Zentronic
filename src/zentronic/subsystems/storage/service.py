@@ -18,7 +18,13 @@ _MEDIA_TYPE = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$")
 
 
 class ArtifactService:
-    """Keep artifact bytes outside PostgreSQL and authorize all metadata operations."""
+    """Keep artifact bytes outside PostgreSQL and authorize all metadata operations.
+
+    The caller owns the database transaction. Object storage operates outside
+    it. Upload methods remove newly stored bytes if persistence or auditing
+    fails before returning. A later rollback requires separate storage cleanup.
+
+    """
 
     def __init__(
         self,
@@ -26,6 +32,8 @@ class ArtifactService:
         authorization: PersistentAuthorizationService,
         audit: AuditService,
     ) -> None:
+        """Bind artifact storage, authorization, and auditing for artifact operations."""
+
         self._storage = storage
         self._authorization = authorization
         self._audit = audit
@@ -39,7 +47,23 @@ class ArtifactService:
         chunks: AsyncIterable[bytes],
         media_type: str,
     ) -> tuple[ArtifactRecord, ArtifactVersion]:
-        """Stream a new artifact and persist immutable metadata for version one."""
+        """Stream a new artifact and persist immutable metadata for version one.
+
+        Args:
+            session: Active session for metadata and audit writes.
+            principal: User whose organization and identity own the artifact.
+            name: Display name.
+            chunks: Stream of artifact bytes.
+            media_type: Content type to store in version metadata.
+
+        Returns:
+            The artifact and first version records.
+
+        Raises:
+            AuthorizationDenied: If creation is denied.
+            ValueError: If the name or media type is invalid.
+
+        """
         if not name or len(name) > 255 or any(ord(char) < 32 for char in name):
             raise ValueError("Invalid artifact name")
         if not _MEDIA_TYPE.fullmatch(media_type):
@@ -87,7 +111,27 @@ class ArtifactService:
         chunks: AsyncIterable[bytes],
         media_type: str,
     ) -> ArtifactVersion:
-        """Append an immutable version without overwriting previously stored bytes."""
+        """Append an immutable version without overwriting previously stored bytes.
+
+        The artifact row is locked while assigning a version number. Storage errors
+        propagate to the caller.
+
+        Args:
+            session: Active session for version and audit writes.
+            principal: User requesting the update in their organization.
+            artifact_id: Artifact that will own the new version.
+            chunks: Stream of replacement content.
+            media_type: Content type to store in version metadata.
+
+        Returns:
+            The newly persisted immutable version record.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot update the artifact.
+            KeyError: If the artifact is not available in the principal's organization.
+            ValueError: If the media type is invalid.
+
+        """
         if not _MEDIA_TYPE.fullmatch(media_type):
             raise ValueError("Invalid media type")
         artifact = await session.scalar(
@@ -145,7 +189,21 @@ class ArtifactService:
         *,
         artifact_id: UUID,
     ) -> tuple[ArtifactRecord, ArtifactVersion]:
-        """Authorize and return the latest version metadata."""
+        """Authorize and return the latest version metadata.
+
+        Args:
+            session: Active session for the lookup and read audit.
+            principal: User requesting access within their organization.
+            artifact_id: Artifact whose current version is requested.
+
+        Returns:
+            The artifact record and latest version metadata.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot read the artifact.
+            KeyError: If the artifact or its latest version is unavailable.
+
+        """
         artifact = await session.scalar(
             select(ArtifactRecord).where(
                 ArtifactRecord.id == artifact_id,
@@ -186,7 +244,23 @@ class ArtifactService:
         deleted_before: datetime,
         limit: int = 100,
     ) -> int:
-        """Permanently remove expired soft-deleted artifact bytes and metadata."""
+        """Permanently remove expired soft-deleted artifact bytes and metadata.
+
+        Locks eligible records and skips rows being handled by another transaction.
+        Physical deletion precedes the database commit and cannot be rolled back.
+
+        Args:
+            session: Active session for retention and audit writes.
+            deleted_before: Exclusive timezone-aware cutoff.
+            limit: Maximum number of artifacts to purge.
+
+        Returns:
+            Number of artifacts purged by this batch.
+
+        Raises:
+            ValueError: If the cutoff is naive or the batch limit is outside 1 through 1000.
+
+        """
         if deleted_before.tzinfo is None or not 1 <= limit <= 1000:
             raise ValueError("A timezone-aware cutoff and bounded limit are required")
         artifacts = list(
@@ -230,7 +304,18 @@ class ArtifactService:
         *,
         artifact_id: UUID,
     ) -> None:
-        """Soft-delete an artifact; physical bytes remain for retention cleanup."""
+        """Soft-delete an artifact; physical bytes remain for retention cleanup.
+
+        Args:
+            session: Active session for metadata and audit writes.
+            principal: User requesting deletion within their organization.
+            artifact_id: Artifact to hide from active views.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot delete the artifact.
+            KeyError: If the artifact is not available in the principal's organization.
+
+        """
         artifact = await session.scalar(
             select(ArtifactRecord)
             .where(
