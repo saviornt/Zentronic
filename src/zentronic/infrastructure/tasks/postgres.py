@@ -35,6 +35,10 @@ class PostgresTaskQueue:
             raise ValueError("Invalid task type")
         if not 1 <= max_attempts <= 20:
             raise ValueError("max_attempts must be between 1 and 20")
+        if idempotency_key is not None and not 1 <= len(idempotency_key) <= 255:
+            raise ValueError("idempotency_key must contain 1 to 255 characters")
+        if not execution_target or len(execution_target) > 200:
+            raise ValueError("execution_target must contain 1 to 200 characters")
         if submitted_by_user_id is not None and submitted_by_service_identity_id is not None:
             raise ValueError("A task cannot have both human and service initiators")
         if execution_target != "platform":
