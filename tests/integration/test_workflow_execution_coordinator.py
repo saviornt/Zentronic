@@ -186,9 +186,7 @@ async def test_coordinator_creates_idempotent_execution_and_serializes_transitio
                 (
                     await session.scalars(
                         select(WorkflowExecutionEventRecord)
-                        .where(
-                            WorkflowExecutionEventRecord.execution_id == execution.execution_id
-                        )
+                        .where(WorkflowExecutionEventRecord.execution_id == execution.execution_id)
                         .order_by(WorkflowExecutionEventRecord.sequence_number)
                     )
                 ).all()
