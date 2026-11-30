@@ -8,7 +8,6 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.database.models import TaskRecord
 from zentronic.infrastructure.database.models_workflows import (
     WorkflowExecutionEventRecord,
     WorkflowExecutionRecord,
@@ -18,6 +17,10 @@ from zentronic.infrastructure.database.models_workflows import (
     WorkflowVersionRecord,
 )
 from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.tasks.service import (
+    TaskSubmissionService,
+    TaskWorkerClaimProjection,
+)
 from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.workflows.definitions import WorkflowDefinitionDocument
@@ -79,11 +82,13 @@ class WorkflowExecutionCoordinator:
         audit: AuditService,
         validator: WorkflowDefinitionValidator | None = None,
         handler_registry: WorkflowTaskHandlerRegistry | None = None,
+        task_submission_service: TaskSubmissionService | None = None,
     ) -> None:
         self._authorization = authorization
         self._audit = audit
         self._validator = validator or WorkflowDefinitionValidator()
         self._handler_registry = handler_registry or WorkflowTaskHandlerRegistry()
+        self._task_submission_service = task_submission_service
 
     @staticmethod
     def _validate_json_object(name: str, value: dict[str, object]) -> None:
@@ -335,13 +340,13 @@ class WorkflowExecutionCoordinator:
         execution_id: UUID,
         task_execution_id: UUID,
     ) -> tuple[
-        TaskRecord,
+        TaskWorkerClaimProjection,
         WorkflowExecutionRecord,
         WorkflowTaskExecutionRecord,
         WorkflowTaskAttemptRecord,
         Principal,
     ]:
-        """Verify the live queue lease, initiating user, scope, and linked Workflow records."""
+        """Verify the queue lease through the Tasks service and load owned Workflow state."""
         if (
             not claim.worker_id
             or claim.attempt_number < 1
@@ -349,33 +354,22 @@ class WorkflowExecutionCoordinator:
             or "workflow:execute" not in claim.delegated_scopes
         ):
             raise AuthorizationDenied("Workflow worker claim lacks a valid delegated identity")
-        queue_task = await session.scalar(
-            select(TaskRecord)
-            .where(
-                TaskRecord.id == claim.queue_task_id,
-                TaskRecord.organization_id == claim.organization_id,
-                TaskRecord.task_type == "workflow.task.execute",
-                TaskRecord.status == "leased",
-                TaskRecord.worker_id == claim.worker_id,
-                TaskRecord.lease_expires_at > datetime.now(UTC),
-            )
-            .with_for_update()
-        )
-        if queue_task is None:
-            raise AuthorizationDenied("Workflow worker does not own a live queue lease")
+        if self._task_submission_service is None:
+            raise RuntimeError("Task submission service is required for Workflow worker execution")
         expected_payload = {
             "execution_id": str(execution_id),
             "task_execution_id": str(task_execution_id),
             "attempt_number": claim.attempt_number,
         }
-        if queue_task.payload != expected_payload:
-            raise ValueError("Workflow queue payload does not match the claimed task attempt")
-        if queue_task.submitted_by_user_id != claim.submitted_by_user_id or tuple(
-            queue_task.delegated_scopes
-        ) != tuple(sorted(set(claim.delegated_scopes))):
-            raise AuthorizationDenied(
-                "Workflow worker identity differs from the persisted delegation"
-            )
+        queue_task = await self._task_submission_service.require_workflow_worker_claim(
+            session,
+            task_id=claim.queue_task_id,
+            worker_id=claim.worker_id,
+            organization_id=claim.organization_id,
+            submitted_by_user_id=claim.submitted_by_user_id,
+            delegated_scopes=claim.delegated_scopes,
+            expected_payload=expected_payload,
+        )
         principal = Principal(claim.submitted_by_user_id, claim.organization_id)
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
@@ -400,7 +394,7 @@ class WorkflowExecutionCoordinator:
             .where(
                 WorkflowTaskExecutionRecord.id == task_execution_id,
                 WorkflowTaskExecutionRecord.execution_id == execution.id,
-                WorkflowTaskExecutionRecord.queue_task_id == queue_task.id,
+                WorkflowTaskExecutionRecord.queue_task_id == queue_task.task_id,
             )
             .with_for_update()
         )
@@ -413,7 +407,7 @@ class WorkflowExecutionCoordinator:
             .where(
                 WorkflowTaskAttemptRecord.task_execution_id == task.id,
                 WorkflowTaskAttemptRecord.attempt_number == claim.attempt_number,
-                WorkflowTaskAttemptRecord.queue_task_id == queue_task.id,
+                WorkflowTaskAttemptRecord.queue_task_id == queue_task.task_id,
             )
             .with_for_update()
         )

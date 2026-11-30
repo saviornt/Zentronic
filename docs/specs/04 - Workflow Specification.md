@@ -916,6 +916,11 @@ Workers must not independently alter workflow definitions or bypass the coordina
 
 ### 13.3 Queue semantics
 
+The Tasks subsystem owns generic queue persistence and exposes a verified worker-claim
+projection through its application service. The Workflow coordinator consumes that
+contract and never imports or queries the Tasks subsystem's ORM models directly.
+
+
 Task delivery must be durable enough to support recovery.
 
 The queue is not the authoritative record of execution state.
