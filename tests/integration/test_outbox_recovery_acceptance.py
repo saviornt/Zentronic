@@ -188,6 +188,7 @@ async def test_outbox_terminal_failure_and_retention_cleanup() -> None:
             failed_event.created_at = old
             delivered_event.delivered_at = old
             marker.processed_at = old
+            await session.flush()
 
         cutoff = datetime.now(UTC) - timedelta(days=1)
         async with factory() as session, session.begin():
