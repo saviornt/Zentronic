@@ -139,3 +139,20 @@ def test_signed_export_rejects_unsupported_checkpoint_version() -> None:
     valid, message = verify_signed_export(document, public_pem)
     assert valid is False
     assert message == "Unsupported audit checkpoint version"
+
+
+def test_signed_export_rejects_malformed_document_and_event() -> None:
+    """Malformed JSON shapes return verification failures instead of raising."""
+    private_pem, public_pem = _key_pair()
+    document = create_signed_export(_events(), private_pem)
+
+    assert verify_signed_export([], public_pem) == (
+        False,
+        "Audit export must be a JSON object",
+    )
+    malformed = {**document, "events": [dict(item) for item in document["events"]]}
+    del malformed["events"][0]["event_hash"]
+    assert verify_signed_export(malformed, public_pem) == (
+        False,
+        "Audit export contains a malformed event",
+    )
