@@ -34,7 +34,7 @@ async def test_non_admin_organization_access_is_denied_and_audited(tmp_path) -> 
         metrics_enabled=False,
     )
     app = create_app(settings)
-    password = "Correct-Horse-Battery-Staple-2026!"
+    password = "Correct-Horse-Battery-Staple-2026!"  # noqa: S105 - deterministic test credential
 
     async with app.router.lifespan_context(app):
         container = app.state.container
