@@ -651,7 +651,7 @@ class WorkflowExecutionCoordinator:
         await self._append_event(
             session,
             execution,
-            event_type="execution.status_changed",
+            event_type="execution.cancelled" if effective_cancelled else "execution.failed",
             actor_user_id=principal.user_id,
             metadata={
                 "from_status": current.value,
