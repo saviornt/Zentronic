@@ -15,6 +15,7 @@ from zentronic.infrastructure.database.models_security import SubjectGrant
 from zentronic.infrastructure.database.models_workflows import (
     WorkflowExecutionEventRecord,
     WorkflowExecutionRecord,
+    WorkflowRecord,
     WorkflowTaskAttemptRecord,
     WorkflowTaskExecutionRecord,
     WorkflowVersionRecord,
