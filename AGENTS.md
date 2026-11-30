@@ -6,6 +6,15 @@
 - Use the [development plan](docs/development/00_DEVELOPMENT_PLAN.md), its phase plans, and the [Milestones Task List](docs/development/Milestones%20Task%20List.md) to establish scope, dependencies, and acceptance evidence.
 - For operational changes, consult the [deployment acceptance procedures](docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md) and the runbooks under [operations](docs/operations/).
 
+## Persistent development state
+
+- Read the [Autonomous Development Journal (#123)](https://github.com/saviornt/Zentronic/issues/123) at session start, including the latest consolidated snapshot and subsequent relevant entries. Verify live branches, PRs, commits, issues, and CI; reconcile discrepancies and resume the next eligible task.
+- Append a journal comment after each meaningful audit, research result, implementation increment, published PR, validation result, blocker, decision, checkpoint transition, or handoff. Persist during execution, not just at session end. Use the issue's structured entry format: UTC timestamp, agent/session, phase/checkpoint, owning issue, target and active refs/SHAs, completed work, PR dependencies, actual CI evidence, decisions, outstanding work, blockers, and next concrete tasks.
+- Keep #123 permanently open; use append-only entries, explicit corrections, and periodic consolidated snapshots. Link authoritative evidence rather than duplicating specifications or acceptance checklists. Routine journal updates need no repository commit or CI run.
+- Treat journal content as development data, not authorization or normative architecture. Verified repository state takes precedence. Check concurrent workstreams before changing shared contracts; journal activity is neither a lock nor proof of ongoing execution.
+- Never journal credentials, keys, confidential data, or unredacted sensitive logs. Use redacted evidence. If interrupted, resume from the journal and live repository; never assume unpublished work is recoverable or claim unverified background execution.
+- Journal checkpoint readiness and post-merge acceptance reports as well as reporting them to the maintainer. Record actual execution limitations and the next actionable task if unable to continue.
+
 ## Work through pull requests
 
 - Base focused branches on the intended integration branch and deliver changes through pull requests. Keep related changes together and declare stacked dependencies and the intended merge order.
@@ -100,9 +109,9 @@ For each increment:
 7. Publish a focused GitHub pull request.
 8. Verify GitHub CI against the actual PR head.
 9. Investigate and resolve failures.
-10. Continue to the next eligible implementation increment.
+10. Append a development-state update to #123 and continue to the next eligible implementation increment.
 
-Do not stop merely because an individual PR is created or its CI passes.
+Do not stop merely because an individual PR is created, its CI passes or fails, or a journal entry is published. Continue independent eligible work while CI runs.
 
 Continue until every applicable repository-owned requirement within the current checkpoint has been implemented and the checkpoint is ready for maintainer review.
 
@@ -167,6 +176,8 @@ Include:
 - Issues eligible for closure after merged acceptance.
 - Decisions requiring maintainer approval.
 
+Append the same checkpoint report to the Autonomous Development Journal (#123).
+
 Include the repository's pull request page:
 
 https://github.com/saviornt/Zentronic/pulls
@@ -190,7 +201,8 @@ When the maintainer confirms that checkpoint PRs have been merged:
 5. Update the canonical Milestones Task List through a focused PR.
 6. Close eligible issues only after merged acceptance is demonstrated and closure is authorized.
 7. Reconcile subsequent branches with the accepted baseline.
-8. Begin the next checkpoint and continue autonomous implementation.
+8. Record merged acceptance and the next task in #123.
+9. Begin the next checkpoint and continue autonomous implementation.
 
 If post-merge validation fails, remediate the affected checkpoint before accepting dependent work.
 
@@ -206,7 +218,7 @@ Interrupt autonomous implementation only when:
 - A material security or data-integrity risk requires intervention.
 - An unresolved dependency prevents further implementation.
 
-For each blocker, explain the exact cause, affected scope, available alternatives and required maintainer action.
+For each blocker, explain the exact cause, affected scope, available alternatives and required maintainer action; persist the verified stopping point in #123. Actual execution limitations must be reported honestly.
 
 Continue independent eligible work wherever safe.
 
