@@ -12,6 +12,8 @@ from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models_identity import Membership, Organization
 from zentronic.infrastructure.database.models_security import SecretRecord, SubjectGrant
+from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.subsystems.secrets.service import SecretService
 from zentronic.subsystems.authorization.policy import Principal
 
 
@@ -107,7 +109,32 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 value=b"rotated-secret-value",
             )
             assert updated_secret.version == 2
-            await container.secret_service.delete(session, principal, secret_id=secret.id)
+
+            old_key = settings.secrets_master_key.get_secret_value()
+            new_key = base64.urlsafe_b64encode(
+                b"0123456789abcdef0123456789abcdef"
+            ).decode("ascii")
+            rotated_encryption = LocalEncryptedSecrets(
+                new_key,
+                key_id="v2",
+                decryption_keys={"v1": old_key},
+            )
+            rotated_service = SecretService(
+                rotated_encryption, container.authorization, container.audit
+            )
+            rotated_count, _ = await rotated_service.rotate_encryption_batch(
+                session, limit=100
+            )
+            assert rotated_count >= 1
+            assert (
+                LocalEncryptedSecrets.ciphertext_key_id(updated_secret.ciphertext) == "v2"
+            )
+            rotated_record, rotated_value = await rotated_service.read(
+                session, principal, secret_id=secret.id
+            )
+            assert rotated_record.version == 3
+            assert rotated_value == b"rotated-secret-value"
+            await rotated_service.delete(session, principal, secret_id=secret.id)
             assert updated_secret.deleted_at is not None
             assert updated_secret.ciphertext == b""
 
