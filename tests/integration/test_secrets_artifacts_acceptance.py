@@ -2,6 +2,7 @@
 
 import base64
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -11,7 +12,7 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models_identity import Membership, Organization
-from zentronic.infrastructure.database.models_security import SecretRecord, SubjectGrant
+from zentronic.infrastructure.database.models_security import ArtifactRecord, SecretRecord, SubjectGrant
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.subsystems.secrets.service import SecretService
 from zentronic.subsystems.authorization.policy import Principal
@@ -181,3 +182,11 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 await container.artifact_service.latest_version(
                     session, principal, artifact_id=artifact.id
                 )
+            artifact.deleted_at = datetime.now(UTC) - timedelta(days=30)
+            purged = await container.artifact_service.purge_deleted(
+                session,
+                deleted_before=datetime.now(UTC) - timedelta(days=1),
+                limit=1000,
+            )
+            assert purged >= 1
+            assert await session.get(ArtifactRecord, artifact.id) is None
