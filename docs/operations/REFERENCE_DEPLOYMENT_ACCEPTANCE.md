@@ -2,7 +2,9 @@
 
 The [Phase 1 implementation status](../development/PHASE_1_IMPLEMENTATION_STATUS.md)
 records repository acceptance. Reference drills exercise a reproducible local
-topology. Target environments have their own
+topology. [#55](https://github.com/saviornt/Zentronic/issues/55) tracks
+repository implementation and reference deployment acceptance until it is
+implemented, merged, and validated. Target environments have their own
 [deployment acceptance procedures](PHASE_1_DEPLOYMENT_ACCEPTANCE.md).
 
 ## Reproduce the PostgreSQL recovery drill
@@ -44,8 +46,7 @@ The main CI workflow runs the same command on a disposable database.
 
 - Extend reference evidence to the controlled SMTP and event adapters, ingress
   limits, worker supervision, and external telemetry and alerts.
-- [Proposed target-environment acceptance scope](https://github.com/saviornt/Zentronic/issues/105)
-  carries the entire deployment checklist forward for maintainer review.
+- [Target-environment operational acceptance](https://github.com/saviornt/Zentronic/issues/105) carries the full deployment checklist forward. Record actual deployment evidence and approval there.
 - Each deployment needs an approved RPO/RTO, measured full recovery, tested
   off-host backups and audit retention, and evidence of key custody and recovery.
 - Record real SMTP and event transport delivery, proxy and ingress limits,

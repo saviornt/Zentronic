@@ -120,7 +120,7 @@ These responsibilities apply continuously and must be completed for each affecte
 
 ### Milestone 1.7 — API, operations, observability, and acceptance
 
-**GitHub issue:** [#55](https://github.com/saviornt/Zentronic/issues/55)
+**GitHub issue:** [#55](https://github.com/saviornt/Zentronic/issues/55) covers repository implementation and reproducible reference deployment acceptance. Close it only after that scope is implemented, merged, and validated. Record evidence in the [reference deployment record](../operations/REFERENCE_DEPLOYMENT_ACCEPTANCE.md).
 
 - [x] Establish versioned REST API foundations, typed contracts, standard errors, and OpenAPI.
 - [x] Establish structured logging, sensitive-field redaction, metrics, and optional tracing hooks.
@@ -149,7 +149,7 @@ These responsibilities apply continuously and must be completed for each affecte
 
 ### Phase 1 deployment acceptance — per environment
 
-Leave these items open until the target environment supplies evidence. Use the [deployment acceptance procedures](../operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md) for detailed checks and evidence requirements.
+**GitHub issue:** [#105](https://github.com/saviornt/Zentronic/issues/105) covers target-environment configuration, deployment validation, security controls, recovery evidence, and operational approval. Leave these items open until actual evidence is available. This issue does not block Phase 2 or later development unless a specific technical or security dependency requires it. Use the [deployment acceptance procedures](../operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md) for detailed checks and evidence requirements.
 
 - [ ] Define approved RPO/RTO, backup frequency, retention, encryption, and off-host storage.
 - [ ] Restrict backup/restore access and perform a full-environment restore drill, including database, artifacts, and encryption keys.
