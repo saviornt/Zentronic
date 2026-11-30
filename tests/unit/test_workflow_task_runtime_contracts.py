@@ -1,29 +1,43 @@
 """Unit tests for Workflow task handler scope and lifecycle contracts."""
 
 import asyncio
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
-from zentronic.subsystems.workflows.definitions import WorkflowTaskType
+from zentronic.subsystems.workflows.definitions import WorkflowTaskDefinition, WorkflowTaskType
 from zentronic.subsystems.workflows.handlers import (
     WorkflowTaskExecutionContext,
     WorkflowTaskHandlerRegistry,
     WorkflowTaskHandlerRegistration,
+    WorkflowTaskResult,
+    WorkflowTaskValidationContext,
 )
 
 
 class _Handler:
-    async def validate(self, task_definition, context) -> None:
+    async def validate(
+        self,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskValidationContext,
+    ) -> None:
         return None
 
-    async def execute(self, task_definition, context):
+    async def execute(
+        self,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskExecutionContext,
+    ) -> WorkflowTaskResult:
+        return WorkflowTaskResult(output_data={})
+
+    async def cancel(self, task_execution_id: UUID) -> None:
         return None
 
-    async def cancel(self, task_execution_id) -> None:
-        return None
-
-    async def recover(self, task_execution_id, context):
+    async def recover(
+        self,
+        task_execution_id: UUID,
+        context: WorkflowTaskExecutionContext,
+    ) -> WorkflowTaskResult | None:
         return None
 
 
