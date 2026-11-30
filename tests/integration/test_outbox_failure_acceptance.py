@@ -135,7 +135,7 @@ async def test_outbox_stale_dispatcher_cannot_finalize_replaced_lease() -> None:
             event = await session.get(OutboxEvent, event_id)
             assert event is not None
             assert event.status == "processing"
-            assert event.lease_token == "replacement-lease-token"
+            assert event.lease_token == "replacement-lease-token"  # noqa: S105 - test lease marker
             assert event.lease_expires_at is not None
             assert event.delivered_at is None
     finally:
