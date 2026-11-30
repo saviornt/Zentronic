@@ -46,6 +46,7 @@ class WorkflowExecutionPlanner:
 
         Args:
             validator: Optional validator shared with the owning Workflow subsystem.
+
         """
         self._validator = validator or WorkflowDefinitionValidator()
 
@@ -66,6 +67,7 @@ class WorkflowExecutionPlanner:
         Raises:
             ValueError: If task states do not exactly match the definition or contain
                 unsupported state values.
+
         """
         topological_order = self._validator.validate(definition)
         expected_ids = set(topological_order)
