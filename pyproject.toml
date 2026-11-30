@@ -28,6 +28,7 @@ zentronic-worker = "zentronic.worker_main:main"
 zentronic-outbox = "zentronic.outbox_main:main"
 zentronic-rotate-secrets = "zentronic.rotate_secrets_main:main"
 zentronic-maintenance = "zentronic.maintenance_main:main"
+zentronic-generate-keys = "zentronic.generate_keys_main:main"
 
 [project.optional-dependencies]
 dev = [
