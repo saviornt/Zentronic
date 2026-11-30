@@ -81,7 +81,9 @@ class PasswordResetService:
         raw_token: str,
         endpoint: str,
     ) -> None:
-        """Encrypt and enqueue one password-reset notification.\n\n        The raw token is never persisted in plaintext.
+        """Encrypt and enqueue one password-reset notification.
+
+        The raw token is never persisted in plaintext.
         """
         if self._secrets is None:
             raise RuntimeError("Password reset delivery encryption is unavailable")
