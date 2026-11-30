@@ -66,10 +66,10 @@ async def test_registry_rejects_unregistered_task_types() -> None:
     registry = WorkflowTaskHandlerRegistry()
 
     with pytest.raises(WorkflowTaskHandlerUnavailable, match="no registered handler"):
-        registry.get(WorkflowTaskType.CONDITION)
+        registry.get(WorkflowTaskType.LOOP)
 
     with pytest.raises(WorkflowTaskHandlerUnavailable, match="no registered handler"):
-        await registry.validate_definition(_definition(WorkflowTaskType.CONDITION))
+        await registry.validate_definition(_definition(WorkflowTaskType.LOOP))
 
 
 @pytest.mark.asyncio
@@ -112,11 +112,13 @@ def test_registry_rejects_incomplete_handler_contract() -> None:
 
 
 @pytest.mark.asyncio
-async def test_default_registry_exposes_only_the_real_transform_handler() -> None:
-    """The default registry exposes transform but not schema-only task types."""
+async def test_default_registry_exposes_implemented_core_handlers() -> None:
+    """The default registry exposes executable handlers for transform and condition."""
     registry = WorkflowTaskHandlerRegistry()
 
-    assert registry.supported_types == frozenset({WorkflowTaskType.TRANSFORM})
+    assert registry.supported_types == frozenset(
+        {WorkflowTaskType.TRANSFORM, WorkflowTaskType.CONDITION}
+    )
     assert isinstance(registry.get(WorkflowTaskType.TRANSFORM), WorkflowTransformTaskHandler)
 
 
@@ -217,3 +219,64 @@ async def test_transform_handler_honors_cooperative_cancellation() -> None:
 
     with pytest.raises(asyncio.CancelledError):
         await handler.execute(task, context)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("source", "equals", "expected"),
+    [
+        ("input.enabled", True, True),
+        ("input.enabled", 1, False),
+        ("tasks.previous.output.label", "ready", True),
+        ("tasks.previous.output.label", "waiting", False),
+    ],
+)
+async def test_condition_evaluates_and_recovers_with_type_strict_equality(
+    source: str, equals: object, expected: bool
+) -> None:
+    """The registered condition reads declared fields with deterministic replay."""
+    handler = WorkflowTaskHandlerRegistry().get(WorkflowTaskType.CONDITION)
+    task = WorkflowTaskDefinition(
+        id="compare",
+        type=WorkflowTaskType.CONDITION,
+        depends_on=["previous"],
+        parameters={"source": source, "equals": equals},
+    )
+    context = WorkflowTaskExecutionContext(
+        execution_id=uuid4(),
+        task_execution_id=uuid4(),
+        organization_id=uuid4(),
+        workflow_id=uuid4(),
+        workflow_version_id=uuid4(),
+        input_data={"enabled": True},
+        context_data={},
+        task_outputs={"previous": {"label": "ready"}},
+    )
+    await handler.validate(task, WorkflowTaskValidationContext({}, {}, ("previous", "compare")))
+    assert (await handler.execute(task, context)).output_data == {"matched": expected}
+    assert await handler.recover(context.task_execution_id, task, context) == (
+        await handler.execute(task, context)
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"source": "input.fn()", "equals": True},
+        {"source": "tasks.undeclared.output.value", "equals": True},
+        {"source": "input.enabled", "equals": [True]},
+        {"source": "input.number", "equals": float("inf")},
+    ],
+)
+async def test_condition_rejects_invalid_sources_and_comparison_values(
+    parameters: dict[str, object],
+) -> None:
+    """Validation rejects expressions, undeclared dependencies and non-scalar values."""
+    task = WorkflowTaskDefinition(
+        id="compare", type=WorkflowTaskType.CONDITION, parameters=parameters
+    )
+    with pytest.raises(ValueError, match="Condition"):
+        await WorkflowTaskHandlerRegistry().validate_definition(
+            WorkflowDefinitionDocument(name="Invalid condition", tasks=[task])
+        )

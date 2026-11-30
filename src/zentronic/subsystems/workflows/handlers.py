@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 import json
+import math
 import re
 from typing import Protocol
 from uuid import UUID
@@ -15,6 +16,8 @@ from zentronic.subsystems.workflows.definitions import (
 )
 
 
+_FIELD = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]{0,63}$")
+_TASK_ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 _SCOPE = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 
@@ -137,11 +140,61 @@ class WorkflowTaskHandler(Protocol):
         """
 
 
+def _is_field_reference(source: str, definition: WorkflowTaskDefinition) -> bool:
+    if len(source) > 512:
+        return False
+    segments = source.split(".")
+    is_input = len(segments) >= 2 and segments[0] == "input"
+    is_dependency = (
+        len(segments) >= 4
+        and segments[0] == "tasks"
+        and segments[2] == "output"
+        and _TASK_ID.fullmatch(segments[1]) is not None
+        and segments[1] in definition.depends_on
+    )
+    return (is_input or is_dependency) and all(
+        _FIELD.fullmatch(segment) is not None for segment in segments[1:]
+    )
+
+
+def _require_json_scalar(value: object) -> None:
+    if type(value) not in (type(None), bool, str, int, float) or (
+        isinstance(value, float) and not math.isfinite(value)
+    ):
+        raise ValueError("Condition comparison requires finite JSON scalar values")
+
+
+def _resolve_field_reference(source: str, context: WorkflowTaskExecutionContext) -> object:
+    """Resolve a validated input or direct-dependency output field path.
+
+    Args:
+        source: Validated dotted path beginning with input or tasks.
+        context: Scoped input and completed dependency output data.
+
+    Returns:
+        Value at the requested path.
+
+    Raises:
+        ValueError: If a referenced field is absent or is not a mapping.
+
+    """
+    segments = source.split(".")
+    if segments[0] == "input":
+        value: object = context.input_data
+        path = segments[1:]
+    else:
+        value = context.task_outputs.get(segments[1], {})
+        path = segments[3:]
+    for segment in path:
+        if not isinstance(value, dict) or segment not in value:
+            raise ValueError(f"Workflow source path does not exist: {source}")
+        value = value[segment]
+    return value
+
+
 class WorkflowTransformTaskHandler:
     """Perform bounded, deterministic field projection without executing supplied code."""
 
-    _FIELD = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]{0,63}$")
-    _TASK_ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
     _MAX_ASSIGNMENTS = 128
     _MAX_OUTPUT_BYTES = 1_048_576
 
@@ -168,22 +221,11 @@ class WorkflowTransformTaskHandler:
 
         normalized: dict[str, str] = {}
         for target, source in assignments.items():
-            if not isinstance(target, str) or not cls._FIELD.fullmatch(target):
+            if not isinstance(target, str) or not _FIELD.fullmatch(target):
                 raise ValueError("Transform output field names are invalid")
             if not isinstance(source, str) or len(source) > 512:
                 raise ValueError("Transform sources must be bounded field-reference strings")
-            segments = source.split(".")
-            is_input_reference = len(segments) >= 2 and segments[0] == "input"
-            is_dependency_reference = (
-                len(segments) >= 4
-                and segments[0] == "tasks"
-                and segments[2] == "output"
-                and cls._TASK_ID.fullmatch(segments[1]) is not None
-                and segments[1] in task_definition.depends_on
-            )
-            if not (is_input_reference or is_dependency_reference) or any(
-                not cls._FIELD.fullmatch(segment) for segment in segments[1:]
-            ):
+            if not _is_field_reference(source, task_definition):
                 raise ValueError(
                     "Transform sources must use input.<path> or "
                     "tasks.<direct-dependency>.output.<path>"
@@ -210,34 +252,6 @@ class WorkflowTransformTaskHandler:
             raise ValueError("Transform handler only supports transform tasks")
         self._assignments(task_definition)
 
-    @staticmethod
-    def _resolve(source: str, context: WorkflowTaskExecutionContext) -> object:
-        """Resolve a validated input or direct-dependency output field path.
-
-        Args:
-            source: Validated dotted path beginning with input or tasks.
-            context: Scoped input and completed dependency output data.
-
-        Returns:
-            Value at the requested path.
-
-        Raises:
-            ValueError: If a referenced field is absent or is not a mapping.
-
-        """
-        segments = source.split(".")
-        if segments[0] == "input":
-            value: object = context.input_data
-            path = segments[1:]
-        else:
-            value = context.task_outputs.get(segments[1], {})
-            path = segments[3:]
-        for segment in path:
-            if not isinstance(value, dict) or segment not in value:
-                raise ValueError(f"Transform source path does not exist: {source}")
-            value = value[segment]
-        return value
-
     async def execute(
         self,
         task_definition: WorkflowTaskDefinition,
@@ -260,7 +274,10 @@ class WorkflowTransformTaskHandler:
         """
         context.raise_if_cancelled()
         assignments = self._assignments(task_definition)
-        output = {target: self._resolve(source, context) for target, source in assignments.items()}
+        output = {
+            target: _resolve_field_reference(source, context)
+            for target, source in assignments.items()
+        }
         try:
             serialized = json.dumps(
                 output,
@@ -297,6 +314,91 @@ class WorkflowTransformTaskHandler:
 
         Returns:
             Deterministic output produced by re-evaluating the transform.
+
+        """
+        return await self.execute(task_definition, context)
+
+
+class WorkflowConditionTaskHandler:
+    """Evaluate a strict, side-effect-free comparison against a JSON scalar."""
+
+    @staticmethod
+    def _comparison(task_definition: WorkflowTaskDefinition) -> tuple[str, object]:
+        parameters = task_definition.parameters
+        if task_definition.type != WorkflowTaskType.CONDITION:
+            raise ValueError("Condition handler only supports condition tasks")
+        if parameters.keys() != {"source", "equals"}:
+            raise ValueError("Condition parameters must contain only source and equals")
+        source = parameters["source"]
+        if not isinstance(source, str) or not _is_field_reference(source, task_definition):
+            raise ValueError("Condition source must reference input or a direct dependency output")
+        expected: object = parameters["equals"]
+        _require_json_scalar(expected)
+        return source, expected
+
+    async def validate(
+        self, task_definition: WorkflowTaskDefinition, context: WorkflowTaskValidationContext
+    ) -> None:
+        """Validate the comparison and restrict its scope to the declared task graph.
+
+        Args:
+            task_definition: Condition task with its comparison parameters.
+            context: Definition validation metadata.
+
+        Raises:
+            ValueError: If the comparison or its source reference is invalid.
+
+        """
+        self._comparison(task_definition)
+
+    async def execute(
+        self, task_definition: WorkflowTaskDefinition, context: WorkflowTaskExecutionContext
+    ) -> WorkflowTaskResult:
+        """Compare the referenced scalar using type-strict equality.
+
+        Args:
+            task_definition: Immutable condition task and comparison parameters.
+            context: Scoped input and direct dependency output data.
+
+        Returns:
+            A result with a boolean matched field.
+
+        Raises:
+            asyncio.CancelledError: If cooperative cancellation has been requested.
+            ValueError: If the comparison, reference, or resolved value is invalid.
+
+        """
+        context.raise_if_cancelled()
+        source, expected = self._comparison(task_definition)
+        actual = _resolve_field_reference(source, context)
+        _require_json_scalar(actual)
+        return WorkflowTaskResult(
+            output_data={"matched": type(actual) is type(expected) and actual == expected}
+        )
+
+    async def cancel(self, task_execution_id: UUID) -> None:
+        """Acknowledge cancellation because the comparison holds no external resources.
+
+        Args:
+            task_execution_id: Identifier of the logical task being cancelled.
+
+        """
+
+    async def recover(
+        self,
+        task_execution_id: UUID,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskExecutionContext,
+    ) -> WorkflowTaskResult:
+        """Repeat the comparison without external side effects.
+
+        Args:
+            task_execution_id: Identifier of the logical task being recovered.
+            task_definition: Immutable condition task and comparison parameters.
+            context: Scoped input and direct dependency output data.
+
+        Returns:
+            The deterministic match result.
 
         """
         return await self.execute(task_definition, context)
@@ -347,13 +449,14 @@ class WorkflowTaskHandlerRegistry:
 
         Args:
             handlers: Optional mapping of task types to handlers or registrations.
-                The default registry installs only the built-in transform handler.
+                The default registry installs built-in transform and condition handlers.
 
         """
         self._handlers: dict[WorkflowTaskType, WorkflowTaskHandlerRegistration] = {}
         self._sealed = False
         if handlers is None:
             self.register(WorkflowTaskType.TRANSFORM, WorkflowTransformTaskHandler())
+            self.register(WorkflowTaskType.CONDITION, WorkflowConditionTaskHandler())
         for task_type, handler in (handlers or {}).items():
             self.register(task_type, handler)
 

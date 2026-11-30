@@ -110,6 +110,15 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                                 "assign": {"previous_value": "tasks.first.output.value"}
                             },
                         },
+                        {
+                            "id": "verify",
+                            "type": "condition",
+                            "depends_on": ["second"],
+                            "parameters": {
+                                "source": "tasks.second.output.previous_value",
+                                "equals": "durable",
+                            },
+                        },
                     ],
                 },
                 definition_hash="f" * 64,
@@ -182,6 +191,8 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
 
         assert await worker.run_once() is True
 
+        assert await worker.run_once() is True
+
         async with factory() as session:
             execution = await session.get(WorkflowExecutionRecord, execution_id)
             assert execution is not None
@@ -189,6 +200,7 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             assert execution.output_data == {
                 "first": {"value": "durable"},
                 "second": {"previous_value": "durable"},
+                "verify": {"matched": True},
             }
             tasks = list(
                 (
@@ -199,7 +211,7 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                     )
                 ).all()
             )
-            assert [task.status for task in tasks] == ["succeeded", "succeeded"]
+            assert [task.status for task in tasks] == ["succeeded", "succeeded", "succeeded"]
             attempts = list(
                 (
                     await session.scalars(
@@ -213,8 +225,12 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                     )
                 ).all()
             )
-            assert len(attempts) == 2
-            assert [attempt.status for attempt in attempts] == ["succeeded", "succeeded"]
+            assert len(attempts) == 3
+            assert [attempt.status for attempt in attempts] == [
+                "succeeded",
+                "succeeded",
+                "succeeded",
+            ]
             assert all(attempt.worker_identity is not None for attempt in attempts)
             events = list(
                 (
@@ -226,8 +242,8 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 ).all()
             )
             event_types = [event.event_type for event in events]
-            assert event_types.count("task.started") == 2
-            assert event_types.count("task.succeeded") == 2
+            assert event_types.count("task.started") == 3
+            assert event_types.count("task.succeeded") == 3
             assert event_types[-1] == "execution.completed"
             assert all(event.actor_user_id == user_id for event in events)
             event_count = len(events)
@@ -485,8 +501,9 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                     .order_by(WorkflowExecutionEventRecord.sequence_number)
                 )
             )
-            assert queued_events[-4:] == [
+            assert queued_events[-5:] == [
                 "execution.cancel_requested",
+                "task.cancelled",
                 "task.cancelled",
                 "task.cancelled",
                 "execution.cancelled",
