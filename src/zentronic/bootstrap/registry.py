@@ -2,7 +2,10 @@
 
 from collections.abc import Iterable
 from enum import StrEnum
+import logging
 from typing import Protocol
+
+logger = logging.getLogger(__name__)
 
 
 class Subsystem(Protocol):
@@ -81,13 +84,20 @@ class SubsystemRegistry:
             for name in order:
                 await self._modules[name].start()
                 self._states[name] = SubsystemState.STARTED
-        except BaseException:
-            await self.stop()
+        except BaseException as startup_error:
+            try:
+                await self.stop()
+            except BaseException as shutdown_error:
+                raise BaseExceptionGroup(
+                    "Subsystem startup failed and rollback encountered errors",
+                    [startup_error, shutdown_error],
+                ) from None
             raise
 
     async def stop(self) -> None:
         """Stop started/initialized modules in reverse dependency order."""
 
+        errors: list[BaseException] = []
         for name in reversed(self._order):
             if self._states.get(name) in {
                 SubsystemState.STARTED,
@@ -95,8 +105,16 @@ class SubsystemRegistry:
             }:
                 try:
                     await self._modules[name].stop()
+                except BaseException as exc:
+                    logger.error(
+                        "Subsystem shutdown failed",
+                        extra={"subsystem": name, "error_type": type(exc).__name__},
+                    )
+                    errors.append(exc)
                 finally:
                     self._states[name] = SubsystemState.REGISTERED
+        if errors:
+            raise BaseExceptionGroup("One or more subsystem shutdowns failed", errors)
 
     async def health(self) -> dict[str, dict[str, object]]:
         """Return module lifecycle and health without leaking configuration."""
@@ -107,5 +125,12 @@ class SubsystemRegistry:
             if self._states[name] != SubsystemState.STARTED:
                 result[name] = {"state": self._states[name].value, "healthy": False}
             else:
-                result[name] = await module.health_check()
+                try:
+                    result[name] = await module.health_check()
+                except Exception as exc:
+                    logger.warning(
+                        "Subsystem health check failed",
+                        extra={"subsystem": name, "error_type": type(exc).__name__},
+                    )
+                    result[name] = {"healthy": False, "state": "health_check_failed"}
         return result

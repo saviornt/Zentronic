@@ -29,8 +29,23 @@ async def readiness(request: Request, response: Response) -> dict[str, Any]:
     except Exception:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "not_ready", "checks": {"database": "unavailable"}}
+    try:
+        subsystems = await container.registry.health()
+    except Exception:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {
+            "status": "not_ready",
+            "checks": {"database": "available", "subsystems": "unavailable"},
+        }
+    if any(check.get("healthy") is not True for check in subsystems.values()):
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {
+            "status": "not_ready",
+            "checks": {"database": "available", "subsystems": "unhealthy"},
+            "subsystems": subsystems,
+        }
     return {
         "status": "ready",
-        "checks": {"database": "available"},
-        "subsystems": await container.registry.health(),
+        "checks": {"database": "available", "subsystems": "healthy"},
+        "subsystems": subsystems,
     }

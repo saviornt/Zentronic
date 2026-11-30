@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
+from zentronic.infrastructure.tasks.interfaces import TaskQueue
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.observability.metrics import TASK_EXECUTIONS
 
@@ -77,6 +78,8 @@ class TaskWorker:
         lease_seconds: int = 60,
         cancellation_grace_seconds: int = 10,
         shutdown_grace_seconds: int = 30,
+        organization_id: UUID | None = None,
+        queue: TaskQueue | None = None,
     ) -> None:
         if not worker_id or len(worker_id) > 128:
             raise ValueError("Invalid worker identity")
@@ -92,7 +95,8 @@ class TaskWorker:
         self._lease_seconds = lease_seconds
         self._cancellation_grace_seconds = cancellation_grace_seconds
         self._shutdown_grace_seconds = shutdown_grace_seconds
-        self._queue = PostgresTaskQueue()
+        self._organization_id = organization_id
+        self._queue = queue if queue is not None else PostgresTaskQueue()
 
     async def _heartbeat(
         self,
@@ -129,9 +133,13 @@ class TaskWorker:
 
         cancellation_requested = asyncio.Event()
         async with self._factory() as session, session.begin():
-            await self._queue.recover_expired(session)
+            await self._queue.recover_expired(session, organization_id=self._organization_id)
             task = await self._queue.claim(
-                session, worker_id=self._worker_id, lease_seconds=self._lease_seconds
+                session,
+                worker_id=self._worker_id,
+                lease_seconds=self._lease_seconds,
+                organization_id=self._organization_id,
+                task_types=tuple(self._handlers),
             )
             if task is None:
                 return False

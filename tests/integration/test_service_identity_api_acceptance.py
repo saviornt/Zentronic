@@ -12,7 +12,7 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models import TaskRecord
-from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
 from zentronic.infrastructure.database.models_security import ServiceCredential, SubjectGrant
 from zentronic.infrastructure.security.tokens import verify_access_token
 
@@ -44,13 +44,22 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
         container = app.state.container
         async with container.session_factory() as session, session.begin():
             organization = Organization(name=f"service-auth-{uuid4()}")
+            other_organization = Organization(name=f"service-auth-other-{uuid4()}")
             user = await container.identity.create_user(
                 session,
                 email=f"service-owner-{uuid4()}@example.test",
                 password="Correct-Horse-Battery-Staple-2026!",
             )
-            session.add(organization)
+            session.add_all((organization, other_organization))
             await session.flush()
+            foreign_task = TaskRecord(
+                organization_id=other_organization.id,
+                task_type="service.foreign-tenant",
+                payload={},
+            )
+            session.add(foreign_task)
+            await session.flush()
+            foreign_task_id = foreign_task.id
             session.add(
                 Membership(
                     organization_id=organization.id,
@@ -73,6 +82,22 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                     subject_id=user.id,
                     action="submit",
                     resource_type="task",
+                )
+            )
+            session.add_all(
+                (
+                    SubjectGrant(
+                        organization_id=organization.id,
+                        subject_id=user.id,
+                        action="read",
+                        resource_type="task",
+                    ),
+                    SubjectGrant(
+                        organization_id=organization.id,
+                        subject_id=user.id,
+                        action="read",
+                        resource_type="artifact",
+                    ),
                 )
             )
 
@@ -98,7 +123,7 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
             created = await client.post(
                 "/api/v1/service-identities",
                 headers=admin_headers,
-                json={"name": "acceptance-worker", "scopes": ["task:submit"]},
+                json={"name": "acceptance-worker", "scopes": ["task:submit", "task:read"]},
             )
             assert created.status_code == 201
             assert created.headers["cache-control"] == "no-store"
@@ -123,6 +148,15 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={"client_id": client_id, "client_secret": "x" * 48},
             )
             assert invalid.status_code == 401
+            async with container.session_factory() as session:
+                invalid_exchange_audit = await session.scalar(
+                    select(AuditEvent).where(
+                        AuditEvent.action == "identity.service.token_exchange",
+                        AuditEvent.outcome == "failure",
+                        AuditEvent.request_id == invalid.headers["X-Request-ID"],
+                    )
+                )
+                assert invalid_exchange_audit is not None
 
             token_response = await client.post(
                 "/api/v1/auth/service-token",
@@ -138,19 +172,61 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
             assert container.token_policy is not None
             claims = verify_access_token(container.token_policy, token)
             assert claims["sub"] == f"service:{service_identity_id}"
-            assert claims["scope"] == "task:submit"
+            assert claims["scope"] == "task:read task:submit"
 
             submitted = await client.post(
                 "/api/v1/tasks",
-                headers={"Authorization": f"Bearer {token}"},
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "X-Organization-ID": str(other_organization.id),
+                },
                 json={"task_type": "service.acceptance", "payload": {}},
             )
             assert submitted.status_code == 202
+            foreign_read = await client.get(
+                f"/api/v1/tasks/{foreign_task_id}",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert foreign_read.status_code == 404
             async with container.session_factory() as session:
                 task = await session.get(TaskRecord, UUID(submitted.json()["task_id"]))
                 assert task is not None
                 assert task.submitted_by_service_identity_id == UUID(service_identity_id)
                 assert task.submitted_by_user_id is None
+                assert task.organization_id == organization.id
+
+            limited_identity = await client.post(
+                "/api/v1/service-identities",
+                headers=admin_headers,
+                json={"name": "acceptance-read-only", "scopes": ["artifact:read"]},
+            )
+            assert limited_identity.status_code == 201
+            limited_credentials = limited_identity.json()
+            limited_exchange = await client.post(
+                "/api/v1/auth/service-token",
+                json={
+                    "client_id": limited_credentials["client_id"],
+                    "client_secret": limited_credentials["client_secret"],
+                },
+            )
+            assert limited_exchange.status_code == 200
+            limited_token = limited_exchange.json()["access_token"]
+            wrong_scope = await client.post(
+                "/api/v1/tasks",
+                headers={"Authorization": f"Bearer {limited_token}"},
+                json={"task_type": "service.wrong-scope", "payload": {}},
+            )
+            assert wrong_scope.status_code == 403
+
+            foreign_rotation = await client.post(
+                f"/api/v1/service-identities/{service_identity_id}/credentials/rotate",
+                headers={
+                    "X-CSRF-Token": csrf,
+                    "X-Organization-ID": str(other_organization.id),
+                },
+                json={},
+            )
+            assert foreign_rotation.status_code == 404
 
             rotated = await client.post(
                 f"/api/v1/service-identities/{service_identity_id}/credentials/rotate",
@@ -166,6 +242,15 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={"client_id": client_id, "client_secret": client_secret},
             )
             assert old_credential.status_code == 401
+            async with container.session_factory() as session:
+                rotated_credential_audit = await session.scalar(
+                    select(AuditEvent).where(
+                        AuditEvent.action == "identity.service.token_exchange",
+                        AuditEvent.outcome == "failure",
+                        AuditEvent.request_id == old_credential.headers["X-Request-ID"],
+                    )
+                )
+                assert rotated_credential_audit is not None
 
             new_token_response = await client.post(
                 "/api/v1/auth/service-token",
@@ -189,3 +274,30 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={"task_type": "service.after-revocation", "payload": {}},
             )
             assert rejected_after_revocation.status_code == 401
+        async with container.session_factory() as session:
+            audit_events = list(
+                (
+                    await session.scalars(
+                        select(AuditEvent).where(AuditEvent.organization_id == organization.id)
+                    )
+                ).all()
+            )
+            actions = {event.action for event in audit_events}
+            assert {
+                "identity.service.created",
+                "identity.service.token_issued",
+                "identity.service.credential_rotated",
+                "identity.service.revoked",
+            }.issubset(actions)
+            sensitive_values = (
+                client_secret,
+                credentials["client_secret"],
+                limited_credentials["client_secret"],
+                token,
+                limited_token,
+                new_credentials["client_secret"],
+                new_token,
+            )
+            for event in audit_events:
+                detail = event.detail or ""
+                assert all(value not in detail for value in sensitive_values)

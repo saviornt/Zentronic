@@ -85,3 +85,32 @@ async def test_streaming_storage_is_atomic_and_enforces_size_limit(tmp_path) -> 
     assert size == 4
     assert digest == hashlib.sha256(b"abcd").hexdigest()
     assert await storage.get(key) == b"abcd"
+
+
+def test_missing_historical_encryption_key_fails_closed_without_mutating_ciphertext() -> None:
+    """A missing old key cannot silently decrypt, rotate, or alter persisted ciphertext."""
+    old_key = base64.urlsafe_b64encode(b"o" * 32).decode("ascii")
+    new_key = base64.urlsafe_b64encode(b"n" * 32).decode("ascii")
+    original = LocalEncryptedSecrets(old_key, key_id="v1").encrypt(
+        b"preserve-me",
+        context=b"missing-key:test",
+    )
+    active_only = LocalEncryptedSecrets(new_key, key_id="v2")
+
+    with pytest.raises(ValueError, match="restore the required key"):
+        active_only.decrypt(original, context=b"missing-key:test")
+    with pytest.raises(ValueError, match="restore the required key"):
+        active_only.reencrypt(original, context=b"missing-key:test")
+
+    assert (
+        LocalEncryptedSecrets(old_key, key_id="v1").decrypt(original, context=b"missing-key:test")
+        == b"preserve-me"
+    )
+
+
+@pytest.mark.asyncio
+async def test_filesystem_storage_health_check_tracks_root_availability(tmp_path) -> None:
+    """Storage readiness reflects the actual configured directory."""
+    storage = FilesystemStorage(tmp_path)
+    assert await storage.health_check() is True
+    assert tmp_path.is_dir()

@@ -82,8 +82,268 @@ jobs:
         run: uv run --locked ruff check src migrations tests
       - name: Strict type checking
         run: uv run --locked mypy src migrations
-      - name: Apply database migrations
-        run: uv run --locked alembic upgrade head
+      - name: Verify data-preserving migration upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --locked alembic upgrade 0001_platform_foundation
+          uv run --locked python - <<'PY'
+          import asyncio
+          import json
+          import os
+          from uuid import UUID
+
+          import asyncpg
+
+          ids = {
+              "organization": UUID("00000000-0000-4000-8000-000000000001"),
+              "user": UUID("00000000-0000-4000-8000-000000000002"),
+              "membership": UUID("00000000-0000-4000-8000-000000000003"),
+              "audit": UUID("00000000-0000-4000-8000-000000000004"),
+              "task": UUID("00000000-0000-4000-8000-000000000005"),
+              "outbox": UUID("00000000-0000-4000-8000-000000000006"),
+          }
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              connection = await asyncpg.connect(dsn)
+              try:
+                  await connection.execute(
+                      "INSERT INTO organizations (id, name) VALUES ($1, $2)",
+                      ids["organization"],
+                      "migration-upgrade-acceptance",
+                  )
+                  await connection.execute(
+                      "INSERT INTO users (id, email, password_hash) VALUES ($1, $2, $3)",
+                      ids["user"],
+                      "migration-upgrade-acceptance@example.test",
+                      "migration-test-placeholder-hash",
+                  )
+                  await connection.execute(
+                      """
+                      INSERT INTO organization_memberships (id, organization_id, user_id)
+                      VALUES ($1, $2, $3)
+                      """,
+                      ids["membership"],
+                      ids["organization"],
+                      ids["user"],
+                  )
+                  await connection.execute(
+                      """
+                      INSERT INTO security_audit_events
+                          (id, organization_id, principal_id, action, outcome)
+                      VALUES ($1, $2, $3, $4, $5)
+                      """,
+                      ids["audit"],
+                      ids["organization"],
+                      ids["user"],
+                      "migration.acceptance",
+                      "success",
+                  )
+                  await connection.execute(
+                      """
+                      INSERT INTO platform_tasks (id, organization_id, task_type, payload)
+                      VALUES ($1, $2, $3, $4::jsonb)
+                      """,
+                      ids["task"],
+                      ids["organization"],
+                      "migration.acceptance",
+                      json.dumps({"preserve": True}),
+                  )
+                  await connection.execute(
+                      """
+                      INSERT INTO platform_outbox_events
+                          (id, organization_id, event_type, payload)
+                      VALUES ($1, $2, $3, $4::jsonb)
+                      """,
+                      ids["outbox"],
+                      ids["organization"],
+                      "migration.acceptance",
+                      json.dumps({"preserve": True}),
+                  )
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+          uv run --locked alembic upgrade head
+          uv run --locked python - <<'PY'
+          import asyncio
+          import os
+          from uuid import UUID
+
+          import asyncpg
+
+          ids = {
+              "organization": UUID("00000000-0000-4000-8000-000000000001"),
+              "user": UUID("00000000-0000-4000-8000-000000000002"),
+              "membership": UUID("00000000-0000-4000-8000-000000000003"),
+              "audit": UUID("00000000-0000-4000-8000-000000000004"),
+              "task": UUID("00000000-0000-4000-8000-000000000005"),
+              "outbox": UUID("00000000-0000-4000-8000-000000000006"),
+          }
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              connection = await asyncpg.connect(dsn)
+              try:
+                  checks = {
+                      "organization": "SELECT count(*) FROM organizations WHERE id = $1",
+                      "user": "SELECT count(*) FROM users WHERE id = $1",
+                      "membership": "SELECT count(*) FROM organization_memberships WHERE id = $1",
+                      "audit": "SELECT count(*) FROM security_audit_events WHERE id = $1",
+                      "task": "SELECT count(*) FROM platform_tasks WHERE id = $1",
+                      "outbox": "SELECT count(*) FROM platform_outbox_events WHERE id = $1",
+                  }
+                  for name, query in checks.items():
+                      assert await connection.fetchval(query, ids[name]) == 1, name
+                  execution_target = await connection.fetchval(
+                      "SELECT execution_target FROM platform_tasks WHERE id = $1",
+                      ids["task"],
+                  )
+                  assert execution_target == "platform"
+                  await connection.execute(
+                      "UPDATE platform_tasks SET status = 'completed' WHERE id = $1",
+                      ids["task"],
+                  )
+                  await connection.execute(
+                      """
+                      UPDATE platform_outbox_events
+                      SET status = 'delivered', delivered_at = now()
+                      WHERE id = $1
+                      """,
+                      ids["outbox"],
+                  )
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+      - name: Verify migration failure rollback and retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --locked python - <<'PY'
+          import asyncio
+          import os
+
+          import asyncpg
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              admin_dsn = dsn.rsplit("/", 1)[0] + "/postgres"
+              connection = await asyncpg.connect(admin_dsn)
+              try:
+                  await connection.execute("CREATE DATABASE zentronic_migration_recovery")
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+          export ZENTRONIC_DATABASE_URL="${ZENTRONIC_DATABASE_URL%/*}/zentronic_migration_recovery"
+          uv run --locked alembic upgrade 0001_platform_foundation
+          uv run --locked python - <<'PY'
+          import asyncio
+          import os
+
+          import asyncpg
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              connection = await asyncpg.connect(dsn)
+              try:
+                  await connection.execute(
+                      "ALTER TABLE platform_outbox_events "
+                      "ADD COLUMN lease_expires_at TIMESTAMPTZ NULL"
+                  )
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+          if uv run --locked alembic upgrade 0002_outbox_leases; then
+            echo "Expected the deliberately conflicting migration to fail."
+            exit 1
+          fi
+          uv run --locked python - <<'PY'
+          import asyncio
+          import os
+
+          import asyncpg
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              connection = await asyncpg.connect(dsn)
+              try:
+                  revision = await connection.fetchval(
+                      "SELECT version_num FROM alembic_version"
+                  )
+                  assert revision == "0001_platform_foundation", revision
+                  column_exists = await connection.fetchval(
+                      """
+                      SELECT EXISTS (
+                          SELECT 1
+                          FROM information_schema.columns
+                          WHERE table_name = 'platform_outbox_events'
+                            AND column_name = 'lease_expires_at'
+                      )
+                      """
+                  )
+                  assert column_exists is True
+                  await connection.execute(
+                      "ALTER TABLE platform_outbox_events DROP COLUMN lease_expires_at"
+                  )
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+          uv run --locked alembic upgrade head
+          uv run --locked python - <<'PY'
+          import asyncio
+          import os
+
+          import asyncpg
+          from alembic.config import Config
+          from alembic.script import ScriptDirectory
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              expected_head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+              connection = await asyncpg.connect(dsn)
+              try:
+                  revision = await connection.fetchval(
+                      "SELECT version_num FROM alembic_version"
+                  )
+                  assert revision == expected_head, (revision, expected_head)
+                  column_exists = await connection.fetchval(
+                      """
+                      SELECT EXISTS (
+                          SELECT 1
+                          FROM information_schema.columns
+                          WHERE table_name = 'platform_outbox_events'
+                            AND column_name = 'lease_expires_at'
+                      )
+                      """
+                  )
+                  assert column_exists is True
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
       - name: Verify PostgreSQL backup and restore
         shell: bash
         run: |

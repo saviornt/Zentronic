@@ -44,6 +44,8 @@ async def create_secret(
     if container.secret_service is None:
         raise HTTPException(status_code=503, detail="Secret encryption is unavailable")
     principal = Principal(context.user.id, organization_id)
+    denied = False
+    record = None
     async with session.begin():
         try:
             record = await container.secret_service.create(
@@ -51,11 +53,16 @@ async def create_secret(
                 principal,
                 name=payload.name,
                 value=payload.value.get_secret_value().encode("utf-8"),
+                request_id=getattr(request.state, "request_id", None),
             )
-        except AuthorizationDenied as exc:
-            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+        except AuthorizationDenied:
+            denied = True
         except ValueError as exc:
             raise HTTPException(status_code=409, detail="Secret could not be created") from exc
+    if denied:
+        raise HTTPException(status_code=403, detail="Operation not authorized")
+    if record is None:
+        raise HTTPException(status_code=500, detail="Secret creation did not complete")
     return {"secret_id": str(record.id), "name": record.name, "version": record.version}
 
 
@@ -73,17 +80,33 @@ async def read_secret(
     if container.secret_service is None:
         raise HTTPException(status_code=503, detail="Secret encryption is unavailable")
     principal = Principal(context.user.id, organization_id)
+    denied = False
+    not_found = False
+    integrity_failed = False
+    record = None
+    value: bytes | None = None
     async with session.begin():
         try:
             record, value = await container.secret_service.read(
-                session, principal, secret_id=secret_id
+                session,
+                principal,
+                secret_id=secret_id,
+                request_id=getattr(request.state, "request_id", None),
             )
-        except AuthorizationDenied as exc:
-            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail="Secret not found") from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=500, detail="Secret integrity check failed") from exc
+        except AuthorizationDenied:
+            denied = True
+        except KeyError:
+            not_found = True
+        except ValueError:
+            integrity_failed = True
+    if denied:
+        raise HTTPException(status_code=403, detail="Operation not authorized")
+    if not_found:
+        raise HTTPException(status_code=404, detail="Secret not found")
+    if integrity_failed:
+        raise HTTPException(status_code=500, detail="Secret integrity check failed")
+    if record is None or value is None:
+        raise HTTPException(status_code=500, detail="Secret read did not complete")
     return {
         "secret_id": str(record.id),
         "name": record.name,
@@ -107,6 +130,9 @@ async def update_secret(
     if container.secret_service is None:
         raise HTTPException(status_code=503, detail="Secret encryption is unavailable")
     principal = Principal(context.user.id, organization_id)
+    denied = False
+    not_found = False
+    record = None
     async with session.begin():
         try:
             record = await container.secret_service.update(
@@ -114,13 +140,20 @@ async def update_secret(
                 principal,
                 secret_id=secret_id,
                 value=payload.value.get_secret_value().encode("utf-8"),
+                request_id=getattr(request.state, "request_id", None),
             )
-        except AuthorizationDenied as exc:
-            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail="Secret not found") from exc
+        except AuthorizationDenied:
+            denied = True
+        except KeyError:
+            not_found = True
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Invalid secret value") from exc
+    if denied:
+        raise HTTPException(status_code=403, detail="Operation not authorized")
+    if not_found:
+        raise HTTPException(status_code=404, detail="Secret not found")
+    if record is None:
+        raise HTTPException(status_code=500, detail="Secret update did not complete")
     return {"secret_id": str(record.id), "name": record.name, "version": record.version}
 
 
@@ -138,10 +171,21 @@ async def delete_secret(
     if container.secret_service is None:
         raise HTTPException(status_code=503, detail="Secret encryption is unavailable")
     principal = Principal(context.user.id, organization_id)
+    denied = False
+    not_found = False
     async with session.begin():
         try:
-            await container.secret_service.delete(session, principal, secret_id=secret_id)
-        except AuthorizationDenied as exc:
-            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail="Secret not found") from exc
+            await container.secret_service.delete(
+                session,
+                principal,
+                secret_id=secret_id,
+                request_id=getattr(request.state, "request_id", None),
+            )
+        except AuthorizationDenied:
+            denied = True
+        except KeyError:
+            not_found = True
+    if denied:
+        raise HTTPException(status_code=403, detail="Operation not authorized")
+    if not_found:
+        raise HTTPException(status_code=404, detail="Secret not found")

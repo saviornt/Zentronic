@@ -1,13 +1,12 @@
 """Bearer-token authentication for non-human service principals."""
 
-import jwt
 from uuid import UUID
+
+import jwt
 from fastapi import HTTPException, Request
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.api.v1.auth import get_container
-from zentronic.infrastructure.database.models_security import ServiceIdentity
 from zentronic.infrastructure.security.tokens import verify_access_token
 from zentronic.subsystems.authorization.policy import ServicePrincipal
 
@@ -18,7 +17,7 @@ async def resolve_service_principal(
     *,
     required_scope: str,
 ) -> ServicePrincipal:
-    """Verify a scoped JWT and confirm its service principal remains active."""
+    """Verify a scoped JWT through the owning service-identity application service."""
     container = get_container(request)
     if container.token_policy is None:
         raise HTTPException(status_code=503, detail="Service token validation is unavailable")
@@ -37,17 +36,11 @@ async def resolve_service_principal(
         raise HTTPException(status_code=401, detail="Invalid service credentials") from exc
     if required_scope not in scopes:
         raise HTTPException(status_code=403, detail="Service scope is insufficient")
-    identity = await session.scalar(
-        select(ServiceIdentity).where(
-            ServiceIdentity.id == service_identity_id,
-            ServiceIdentity.is_active.is_(True),
-            ServiceIdentity.revoked_at.is_(None),
-        )
-    )
-    if identity is None:
-        raise HTTPException(status_code=401, detail="Invalid service credentials")
-    return ServicePrincipal(
-        service_identity_id=identity.id,
-        organization_id=identity.organization_id,
+    principal = await container.service_identity.resolve_active_principal(
+        session,
+        service_identity_id=service_identity_id,
         scopes=scopes,
     )
+    if principal is None:
+        raise HTTPException(status_code=401, detail="Invalid service credentials")
+    return principal

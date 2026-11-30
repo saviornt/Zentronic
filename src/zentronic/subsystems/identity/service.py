@@ -1,6 +1,7 @@
 """Local identity, password verification, and opaque browser-session lifecycle."""
 
 import asyncio
+from dataclasses import dataclass
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -9,8 +10,52 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.database.models_identity import AuthSession, User
+from zentronic.infrastructure.database.models_identity import AuthSession, Membership, User
+from zentronic.infrastructure.database.models_security import MFAFactor
 from zentronic.infrastructure.security.passwords import hash_password, verify_password
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityUserProjection:
+    """Safe user identity fields required by API adapters."""
+
+    id: UUID
+    email: str
+
+
+@dataclass(frozen=True, slots=True)
+class SessionRecordProjection:
+    """Non-secret browser session fields required by CSRF and assurance checks."""
+
+    id: UUID
+    csrf_digest: str | None
+    mfa_verified: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedSessionProjection:
+    """Validated user and session projection without ORM persistence entities."""
+
+    record: SessionRecordProjection
+    user: IdentityUserProjection
+
+
+@dataclass(frozen=True, slots=True)
+class AuthenticationFlags:
+    """Current privileged-role and MFA enrollment requirements."""
+
+    is_admin: bool
+    has_confirmed_mfa: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SessionListingProjection:
+    """Safe active-session metadata for the account session-management API."""
+
+    id: UUID
+    created_at: datetime
+    last_seen_at: datetime | None
+    expires_at: datetime
 
 
 class IdentityService:
@@ -27,6 +72,166 @@ class IdentityService:
         self._idle_timeout = idle_timeout
         self._absolute_timeout = absolute_timeout
         self._dummy_hash = hash_password("nonexistent-account-timing-protection")
+
+    async def membership_id(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: UUID,
+        organization_id: UUID,
+    ) -> UUID | None:
+        """Resolve an active organization membership through the identity owner."""
+        return await session.scalar(
+            select(Membership.id).where(
+                Membership.user_id == user_id,
+                Membership.organization_id == organization_id,
+            )
+        )
+
+    async def membership_belongs_to_organization(
+        self,
+        session: AsyncSession,
+        *,
+        membership_id: UUID,
+        organization_id: UUID,
+    ) -> bool:
+        """Check membership ownership without exposing the membership ORM entity."""
+        return (
+            await session.scalar(
+                select(Membership.id).where(
+                    Membership.id == membership_id,
+                    Membership.organization_id == organization_id,
+                )
+            )
+            is not None
+        )
+
+    async def is_organization_admin(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: UUID,
+        organization_id: UUID,
+    ) -> bool:
+        """Check administrator role membership through the identity owner."""
+        return (
+            await session.scalar(
+                select(Membership.id).where(
+                    Membership.user_id == user_id,
+                    Membership.organization_id == organization_id,
+                    Membership.role.in_(("admin", "security_admin")),
+                )
+            )
+            is not None
+        )
+
+    async def authenticate_user(
+        self, session: AsyncSession, *, email: str, password: str
+    ) -> IdentityUserProjection | None:
+        """Return a safe identity projection after credential verification."""
+        user = await self.verify_credentials(session, email=email, password=password)
+        return IdentityUserProjection(id=user.id, email=user.email) if user is not None else None
+
+    async def resolve_session_context(
+        self, session: AsyncSession, *, token: str
+    ) -> ResolvedSessionProjection | None:
+        """Resolve a browser session without exposing ORM entities to the API layer."""
+        resolved = await self.resolve_session_record(session, token=token)
+        if resolved is None:
+            return None
+        record, user = resolved
+        return ResolvedSessionProjection(
+            record=SessionRecordProjection(
+                id=record.id,
+                csrf_digest=record.csrf_digest,
+                mfa_verified=record.mfa_verified,
+            ),
+            user=IdentityUserProjection(id=user.id, email=user.email),
+        )
+
+    async def authentication_flags(
+        self, session: AsyncSession, *, user_id: UUID
+    ) -> AuthenticationFlags:
+        """Return the current admin and confirmed-MFA flags for a local account."""
+        is_admin = (
+            await session.scalar(
+                select(Membership.id)
+                .where(
+                    Membership.user_id == user_id,
+                    Membership.role.in_(("admin", "security_admin")),
+                )
+                .limit(1)
+            )
+            is not None
+        )
+        has_confirmed_mfa = (
+            await session.scalar(
+                select(MFAFactor.id)
+                .where(
+                    MFAFactor.user_id == user_id,
+                    MFAFactor.factor_type == "totp",
+                    MFAFactor.confirmed_at.is_not(None),
+                )
+                .limit(1)
+            )
+            is not None
+        )
+        return AuthenticationFlags(is_admin=is_admin, has_confirmed_mfa=has_confirmed_mfa)
+
+    async def verify_user_password(
+        self, session: AsyncSession, *, user_id: UUID, password: str
+    ) -> bool:
+        """Verify a current password without exposing its stored hash to API adapters."""
+        user = await session.get(User, user_id)
+        if user is None or not user.is_active:
+            await asyncio.to_thread(verify_password, password, self._dummy_hash)
+            return False
+        return await asyncio.to_thread(verify_password, password, user.password_hash)
+
+    async def list_active_sessions(
+        self, session: AsyncSession, *, user_id: UUID
+    ) -> list[SessionListingProjection]:
+        """List active session metadata without returning bearer digests."""
+        now = datetime.now(UTC)
+        records = list(
+            (
+                await session.scalars(
+                    select(AuthSession)
+                    .where(
+                        AuthSession.user_id == user_id,
+                        AuthSession.revoked_at.is_(None),
+                        AuthSession.expires_at > now,
+                        AuthSession.idle_expires_at > now,
+                    )
+                    .order_by(AuthSession.created_at.desc())
+                )
+            ).all()
+        )
+        return [
+            SessionListingProjection(
+                id=record.id,
+                created_at=record.created_at,
+                last_seen_at=record.last_seen_at,
+                expires_at=record.expires_at,
+            )
+            for record in records
+        ]
+
+    async def revoke_session_by_id(
+        self, session: AsyncSession, *, user_id: UUID, session_id: UUID
+    ) -> bool:
+        """Revoke one active session only when it belongs to the authenticated user."""
+        result = await session.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.id == session_id,
+                AuthSession.user_id == user_id,
+                AuthSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=datetime.now(UTC))
+            .returning(AuthSession.id)
+        )
+        return result.scalar_one_or_none() is not None
 
     async def create_user(self, session: AsyncSession, *, email: str, password: str) -> User:
         """Create a normalized local account; the unique constraint prevents duplicates."""

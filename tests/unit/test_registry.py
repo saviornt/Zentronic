@@ -40,3 +40,137 @@ def test_registry_rejects_cycles_and_missing_dependencies() -> None:
         SubsystemRegistry([Module("a", ("b",)), Module("b", ("a",))]).resolve_order()
     with pytest.raises(ValueError, match="Unknown"):
         SubsystemRegistry([Module("a", ("missing",))]).resolve_order()
+
+
+@pytest.mark.asyncio
+async def test_registry_rolls_back_initialized_modules_after_start_failure() -> None:
+    """A partial startup failure stops every acquired module in reverse order."""
+
+    class FailingModule(Module):
+        async def start(self) -> None:
+            self.events.append("start")
+            raise RuntimeError("startup failed")
+
+    dependency = Module("dependency")
+    failing = FailingModule("failing", ("dependency",))
+    registry = SubsystemRegistry([dependency, failing])
+
+    with pytest.raises(RuntimeError, match="startup failed"):
+        await registry.initialize_and_start(object())
+
+    assert dependency.events == ["initialize", "start", "stop"]
+    assert failing.events == ["initialize", "start", "stop"]
+
+
+@pytest.mark.asyncio
+async def test_registry_stops_all_modules_when_one_shutdown_fails() -> None:
+    """A failing subsystem cannot prevent dependent cleanup or leave stale states."""
+
+    class FailingStopModule(Module):
+        async def stop(self) -> None:
+            self.events.append("stop")
+            raise RuntimeError("shutdown failed")
+
+    dependency = Module("dependency")
+    failing = FailingStopModule("failing", ("dependency",))
+    registry = SubsystemRegistry([dependency, failing])
+    await registry.initialize_and_start(object())
+
+    with pytest.raises(ExceptionGroup, match="shutdowns failed"):
+        await registry.stop()
+
+    assert failing.events == ["initialize", "start", "stop"]
+    assert dependency.events == ["initialize", "start", "stop"]
+    health = await registry.health()
+    assert health == {
+        "dependency": {"state": "registered", "healthy": False},
+        "failing": {"state": "registered", "healthy": False},
+    }
+
+
+@pytest.mark.asyncio
+async def test_registry_preserves_startup_and_shutdown_errors() -> None:
+    """Rollback failures are reported without hiding the original startup error."""
+
+    class FailingStartAndStopModule(Module):
+        async def start(self) -> None:
+            self.events.append("start")
+            raise RuntimeError("startup failed")
+
+        async def stop(self) -> None:
+            self.events.append("stop")
+            raise RuntimeError("shutdown failed")
+
+    dependency = Module("dependency")
+    failing = FailingStartAndStopModule("failing", ("dependency",))
+    registry = SubsystemRegistry([dependency, failing])
+
+    with pytest.raises(BaseExceptionGroup) as captured:
+        await registry.initialize_and_start(object())
+
+    startup_error, shutdown_group = captured.value.exceptions
+    assert isinstance(startup_error, RuntimeError)
+    assert "startup failed" in str(startup_error)
+    assert isinstance(shutdown_group, BaseExceptionGroup)
+    assert "shutdown failed" in str(shutdown_group.exceptions[0])
+    assert dependency.events == ["initialize", "start", "stop"]
+    assert failing.events == ["initialize", "start", "stop"]
+
+
+@pytest.mark.asyncio
+async def test_registry_health_reports_started_subsystem_health() -> None:
+    """Readiness receives health details from every started registered subsystem."""
+    module = Module("identity")
+    registry = SubsystemRegistry([module])
+    await registry.initialize_and_start(object())
+
+    assert await registry.health() == {"identity": {"healthy": True}}
+
+    await registry.stop()
+
+
+@pytest.mark.asyncio
+async def test_registry_continues_health_checks_after_one_subsystem_raises(caplog) -> None:
+    """One failed probe is isolated and later subsystem checks still run."""
+
+    class FailingHealthModule(Module):
+        async def health_check(self) -> dict[str, object]:
+            raise RuntimeError("sensitive diagnostic")
+
+    healthy = Module("healthy")
+    failing = FailingHealthModule("failing")
+    registry = SubsystemRegistry([healthy, failing])
+    await registry.initialize_and_start(object())
+
+    result = await registry.health()
+
+    assert result == {
+        "failing": {"healthy": False, "state": "health_check_failed"},
+        "healthy": {"healthy": True},
+    }
+    assert "sensitive diagnostic" not in caplog.text
+    assert "Subsystem health check failed" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_registry_logs_shutdown_failure_without_exception_message(caplog) -> None:
+    """Shutdown diagnostics identify the subsystem but redact exception details."""
+
+    class FailingStopModule(Module):
+        async def stop(self) -> None:
+            raise RuntimeError("sensitive shutdown diagnostic")
+
+    module = FailingStopModule("storage")
+    registry = SubsystemRegistry([module])
+    await registry.initialize_and_start(object())
+
+    with pytest.raises(ExceptionGroup):
+        await registry.stop()
+
+    shutdown_records = [
+        record for record in caplog.records if record.message == "Subsystem shutdown failed"
+    ]
+    assert len(shutdown_records) == 1
+    assert shutdown_records[0].subsystem == "storage"
+    assert shutdown_records[0].error_type == "RuntimeError"
+    assert "sensitive shutdown diagnostic" not in caplog.text

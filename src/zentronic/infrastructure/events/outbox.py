@@ -6,7 +6,7 @@ import binascii
 import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from uuid import UUID
 
 from sqlalchemy import delete, or_, select
@@ -14,10 +14,11 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import OutboxEvent, ProcessedEvent
-from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.observability.metrics import OUTBOX_DELIVERIES
 
 
+@runtime_checkable
 class EventTransport(Protocol):
     """Transport adapter; delivery is at-least-once and keyed by immutable event ID."""
 
@@ -122,7 +123,7 @@ class Outbox:
     async def rotate_encrypted_payloads(
         self,
         session: AsyncSession,
-        encryption: LocalEncryptedSecrets,
+        encryption: SecretEncryption,
         *,
         after_id: UUID | None = None,
         limit: int = 100,
