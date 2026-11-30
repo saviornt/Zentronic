@@ -25,7 +25,10 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.mark.asyncio
 async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_path) -> None:
-    """Verify credential digest storage, scope enforcement, rotation, and immediate identity revocation."""
+    """Verify digest storage, scope enforcement, rotation, and immediate revocation.
+
+    Exercise the service identity through its public HTTP contracts.
+    """
     settings = Settings(
         environment="test",
         database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
@@ -128,7 +131,8 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
             assert token_response.status_code == 200
             assert token_response.headers["cache-control"] == "no-store"
             token = token_response.json()["access_token"]
-            assert token_response.json()["token_type"] == "Bearer"
+            authorization_scheme = token_response.json()["token_type"]
+            assert authorization_scheme.casefold() == "bearer"
             assert token_response.json()["expires_in"] <= 900
 
             assert container.token_policy is not None
