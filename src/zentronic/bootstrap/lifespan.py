@@ -24,6 +24,8 @@ from zentronic.subsystems.identity.recovery import PasswordResetService
 from zentronic.subsystems.identity.service_identity import ServiceIdentityService
 from zentronic.subsystems.secrets.service import SecretService
 from zentronic.subsystems.storage.service import ArtifactService
+from zentronic.subsystems.tasks.service import TaskSubmissionService
+from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.observability.tracing import configure_tracing
 
 logger = logging.getLogger(__name__)
@@ -118,6 +120,7 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             audit=audit,
             secret_service=SecretService(secrets, authorization, audit) if secrets else None,
             artifact_service=ArtifactService(storage, authorization, audit),
+            task_submission=TaskSubmissionService(PostgresTaskQueue(), authorization, audit),
             registry=registry,
         )
         app.state.container = container
