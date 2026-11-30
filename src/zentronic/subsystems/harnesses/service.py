@@ -44,7 +44,8 @@ class HarnessRegistryService:
     ) -> None:
         """Verify an external harness registration is active within its owner tenant."""
         harness = await session.scalar(
-            select(HarnessIdentity.id).where(
+            select(HarnessIdentity.id)
+            .where(
                 HarnessIdentity.id == harness_id,
                 HarnessIdentity.organization_id == organization_id,
                 HarnessIdentity.is_active.is_(True),
