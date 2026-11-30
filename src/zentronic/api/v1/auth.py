@@ -751,7 +751,13 @@ async def request_password_reset(
         await container.audit.record(
             session,
             action="identity.password_reset.requested",
-            outcome="success",
+            outcome=(
+                "denied"
+                if locked
+                else "success"
+                if container.secrets is not None
+                else "failure"
+            ),
             request_id=getattr(request.state, "request_id", None),
         )
     return {"message": "If the account exists, recovery instructions will be sent."}
@@ -774,30 +780,40 @@ async def complete_password_reset(
         if request.client
         else "password-reset-complete-ip:unknown"
     )
+    blocked = False
     async with session.begin():
-        if await container.throttle.is_locked(
+        blocked = await container.throttle.is_locked(
             session, identifier=token_identifier
-        ) or await container.throttle.is_locked(session, identifier=ip_identifier):
-            raise HTTPException(
-                status_code=429,
-                detail="Password recovery is temporarily unavailable",
+        ) or await container.throttle.is_locked(session, identifier=ip_identifier)
+        if blocked:
+            await container.audit.record(
+                session,
+                action="identity.password_reset.completed",
+                outcome="denied",
+                request_id=getattr(request.state, "request_id", None),
             )
-        user = await container.recovery.consume(
-            session, token=payload.token, new_password=payload.new_password
-        )
-        if user is not None:
-            user_id = user.id
-            await container.throttle.clear(session, identifier=token_identifier)
-            await container.throttle.clear(session, identifier=ip_identifier)
         else:
-            await container.throttle.record_failure(session, identifier=token_identifier)
-            await container.throttle.record_failure(session, identifier=ip_identifier)
-        await container.audit.record(
-            session,
-            action="identity.password_reset.completed",
-            outcome="success" if user is not None else "failure",
-            principal_id=user_id,
-            request_id=getattr(request.state, "request_id", None),
+            user = await container.recovery.consume(
+                session, token=payload.token, new_password=payload.new_password
+            )
+            if user is not None:
+                user_id = user.id
+                await container.throttle.clear(session, identifier=token_identifier)
+                await container.throttle.clear(session, identifier=ip_identifier)
+            else:
+                await container.throttle.record_failure(session, identifier=token_identifier)
+                await container.throttle.record_failure(session, identifier=ip_identifier)
+            await container.audit.record(
+                session,
+                action="identity.password_reset.completed",
+                outcome="success" if user is not None else "failure",
+                principal_id=user_id,
+                request_id=getattr(request.state, "request_id", None),
+            )
+    if blocked:
+        raise HTTPException(
+            status_code=429,
+            detail="Password recovery is temporarily unavailable",
         )
     if user_id is None:
         raise HTTPException(status_code=400, detail="Invalid or expired recovery token")
