@@ -167,11 +167,17 @@ def test_jwt_verification_rejects_expired_and_not_yet_valid_tokens() -> None:
         scopes=("workflow:read",),
         now=datetime.now(UTC) + timedelta(minutes=5),
     )
+    future_not_before = _signed_claims_token(
+        policy,
+        claims={"nbf": datetime.now(UTC) + timedelta(minutes=5)},
+    )
 
     with pytest.raises(jwt.ExpiredSignatureError):
         verify_access_token(policy, expired)
     with pytest.raises(jwt.ImmatureSignatureError):
         verify_access_token(policy, future)
+    with pytest.raises(jwt.ImmatureSignatureError):
+        verify_access_token(policy, future_not_before)
 
 
 def test_jwt_verification_rejects_unknown_key_ids_and_algorithm_mismatch() -> None:
