@@ -1,6 +1,6 @@
 """Concrete lifecycle adapters for platform infrastructure subsystems."""
 
-from zentronic.infrastructure.storage.filesystem import FilesystemStorage
+from zentronic.infrastructure.storage.interfaces import ArtifactStorage
 
 
 class ArtifactStorageSubsystem:
@@ -10,13 +10,13 @@ class ArtifactStorageSubsystem:
     dependencies: tuple[str, ...] = ()
 
     def __init__(self) -> None:
-        self._storage: FilesystemStorage | None = None
+        self._storage: ArtifactStorage | None = None
 
     async def initialize(self, container: object) -> None:
         """Bind the already-constructed storage adapter owned by the container."""
         storage = getattr(container, "storage", None)
-        if not isinstance(storage, FilesystemStorage):
-            raise TypeError("Application container has no filesystem storage adapter")
+        if not isinstance(storage, ArtifactStorage):
+            raise TypeError("Application container has no compatible artifact storage adapter")
         self._storage = storage
 
     async def start(self) -> None:
