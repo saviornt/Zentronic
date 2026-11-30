@@ -50,7 +50,11 @@ class WorkflowRecord(Base):
     )
     created_by_service_identity_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
-        ForeignKey("platform_service_identities.id", ondelete="RESTRICT"),
+        ForeignKey(
+            "platform_service_identities.id",
+            ondelete="RESTRICT",
+            name="fk_workflow_definitions_creator_service",
+        ),
     )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
@@ -104,7 +108,11 @@ class WorkflowVersionRecord(Base):
     )
     created_by_service_identity_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
-        ForeignKey("platform_service_identities.id", ondelete="RESTRICT"),
+        ForeignKey(
+            "platform_service_identities.id",
+            ondelete="RESTRICT",
+            name="fk_workflow_versions_creator_service",
+        ),
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
