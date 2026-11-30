@@ -105,7 +105,7 @@ async def test_artifact_api_streams_versions_and_enforces_tenant_authorization(t
             )
             assert downloaded.status_code == 200
             assert downloaded.content == b"first-api-version"
-            assert downloaded.headers["cache-control"] == "private, no-store"
+            assert downloaded.headers["cache-control"] == "no-store"
             assert downloaded.headers["x-artifact-version"] == "1"
             assert downloaded.headers["etag"].startswith('"')
 
