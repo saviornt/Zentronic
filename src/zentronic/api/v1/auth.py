@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,7 +52,7 @@ class ServiceTokenRequest(BaseModel):
     """Confidential service client credential exchange request."""
 
     client_id: str = Field(min_length=8, max_length=80)
-    client_secret: str = Field(min_length=32, max_length=128)
+    client_secret: SecretStr = Field(min_length=32, max_length=128)
 
 
 class PasswordResetCompleteRequest(BaseModel):
@@ -828,7 +828,7 @@ async def issue_service_token(
             issued = await container.service_identity.issue_token(
                 session,
                 client_id=payload.client_id,
-                client_secret=payload.client_secret,
+                client_secret=payload.client_secret.get_secret_value(),
             )
             if issued is None:
                 await container.throttle.record_failure(
