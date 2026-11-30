@@ -127,5 +127,6 @@ async def test_persisted_roles_and_grants_are_organization_scoped() -> None:
                     resource_type=resource_type,
                 )
             await transaction.rollback()
+            await session.close()
     finally:
         await engine.dispose()
