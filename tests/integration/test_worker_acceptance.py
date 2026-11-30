@@ -1,6 +1,8 @@
 """PostgreSQL acceptance tests for supervised platform task execution."""
 
+import asyncio
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -11,6 +13,7 @@ from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 from zentronic.infrastructure.database.models_identity import Organization
+from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.infrastructure.tasks.worker import TaskHandlerRegistration, TaskWorker
 
 
@@ -166,5 +169,68 @@ async def test_worker_does_not_claim_tasks_without_a_registered_handler() -> Non
             assert persisted is not None
             assert persisted.status == "pending"
             assert persisted.attempts == 0
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_worker_shutdown_is_bounded_and_expired_lease_is_recoverable() -> None:
+    """A stuck handler is cancelled on shutdown and its lease can be recovered."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    task_type = f"acceptance.shutdown.{uuid4().hex}"
+    handler_started = asyncio.Event()
+
+    async def handler(context, payload: dict[str, object]) -> None:
+        handler_started.set()
+        await asyncio.Event().wait()
+
+    try:
+        async with factory() as session, session.begin():
+            organization = Organization(name=f"worker-shutdown-{uuid4()}")
+            session.add(organization)
+            await session.flush()
+            task = TaskRecord(
+                organization_id=organization.id,
+                task_type=task_type,
+                payload={},
+                max_attempts=2,
+            )
+            session.add(task)
+            await session.flush()
+            task_id = task.id
+
+        worker = TaskWorker(
+            factory,
+            {task_type: TaskHandlerRegistration(handler=handler, required_scopes=())},
+            worker_id=f"acceptance-worker-{uuid4()}",
+            shutdown_grace_seconds=1,
+        )
+        stop_event = asyncio.Event()
+        supervisor = asyncio.create_task(
+            worker.run_forever(stop_event, poll_interval_seconds=0.1)
+        )
+        await asyncio.wait_for(handler_started.wait(), timeout=5)
+        stop_event.set()
+        await asyncio.wait_for(supervisor, timeout=3)
+
+        async with factory() as session, session.begin():
+            persisted = await session.get(TaskRecord, task_id)
+            assert persisted is not None
+            assert persisted.status == "leased"
+            persisted.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+            recovered = await PostgresTaskQueue().recover_expired(session)
+            assert recovered >= 1
+
+        async with factory() as session:
+            persisted = await session.get(TaskRecord, task_id)
+            attempt = await session.scalar(
+                select(TaskAttempt).where(TaskAttempt.task_id == task_id)
+            )
+            assert persisted is not None
+            assert persisted.status == "pending"
+            assert attempt is not None
+            assert attempt.status == "abandoned"
+            assert attempt.error == "LEASE_EXPIRED"
     finally:
         await engine.dispose()
