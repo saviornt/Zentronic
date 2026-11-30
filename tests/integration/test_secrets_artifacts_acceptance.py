@@ -12,7 +12,11 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models_identity import Membership, Organization
-from zentronic.infrastructure.database.models_security import ArtifactRecord, SecretRecord, SubjectGrant
+from zentronic.infrastructure.database.models_security import (
+    ArtifactRecord,
+    SecretRecord,
+    SubjectGrant,
+)
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.subsystems.secrets.service import SecretService
 from zentronic.subsystems.authorization.policy import Principal
