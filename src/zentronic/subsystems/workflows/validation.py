@@ -2,7 +2,10 @@
 
 from collections import deque
 
-from zentronic.subsystems.workflows.definitions import WorkflowDefinitionDocument
+from zentronic.subsystems.workflows.definitions import (
+    WorkflowDefinitionDocument,
+    WorkflowTaskDefinition,
+)
 
 
 class WorkflowDefinitionValidationError(ValueError):
@@ -18,7 +21,7 @@ class WorkflowDefinitionValidator:
         The returned order is deterministic: independent tasks retain declaration order,
         and newly-ready dependents are considered in their declaration order.
         """
-        tasks_by_id = {}
+        tasks_by_id: dict[str, WorkflowTaskDefinition] = {}
         declaration_order: list[str] = []
 
         for task in definition.tasks:
@@ -45,8 +48,8 @@ class WorkflowDefinitionValidator:
                         f"{dependency_id}"
                     )
 
-        indegree = {task_id: 0 for task_id in declaration_order}
-        dependents = {task_id: [] for task_id in declaration_order}
+        indegree: dict[str, int] = {task_id: 0 for task_id in declaration_order}
+        dependents: dict[str, list[str]] = {task_id: [] for task_id in declaration_order}
         for task in definition.tasks:
             indegree[task.id] = len(task.depends_on)
             for dependency_id in task.depends_on:
