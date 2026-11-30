@@ -8,7 +8,7 @@ import secrets
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from urllib.parse import quote
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
@@ -563,6 +563,106 @@ async def disable_totp(
         raise HTTPException(status_code=400, detail="Invalid authentication code")
     clear_session_cookies(response, container)
     return {"enabled": False}
+
+
+@router.get("/sessions")
+async def list_sessions(
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+) -> list[dict[str, object]]:
+    """List the current user's active sessions without exposing bearer material."""
+    container = get_container(request)
+    context = await resolve_session(request, session, allow_mfa_setup=True)
+    now = datetime.now(UTC)
+    async with session.begin():
+        records = list(
+            (
+                await session.scalars(
+                    select(AuthSession)
+                    .where(
+                        AuthSession.user_id == context.user.id,
+                        AuthSession.revoked_at.is_(None),
+                        AuthSession.expires_at > now,
+                        AuthSession.idle_expires_at > now,
+                    )
+                    .order_by(AuthSession.created_at.desc())
+                )
+            ).all()
+        )
+    return [
+        {
+            "session_id": str(record.id),
+            "created_at": record.created_at.isoformat(),
+            "last_seen_at": (
+                record.last_seen_at.isoformat() if record.last_seen_at else None
+            ),
+            "expires_at": record.expires_at.isoformat(),
+            "current": record.id == context.record.id,
+        }
+        for record in records
+    ]
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_session_by_id(
+    session_id: UUID,
+    request: Request,
+    response: Response,
+    session: AsyncSession = Depends(get_database_session),
+) -> Response:
+    """Revoke one of the caller's sessions, clearing cookies when revoking itself."""
+    container = get_container(request)
+    context = await resolve_session(request, session, allow_mfa_setup=True)
+    require_csrf(request, context)
+    async with session.begin():
+        record = await session.scalar(
+            select(AuthSession)
+            .where(
+                AuthSession.id == session_id,
+                AuthSession.user_id == context.user.id,
+                AuthSession.revoked_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if record is None:
+            raise HTTPException(status_code=404, detail="Session not found")
+        record.revoked_at = datetime.now(UTC)
+        await container.audit.record(
+            session,
+            action="identity.session.revoked",
+            outcome="success",
+            principal_id=context.user.id,
+            request_id=getattr(request.state, "request_id", None),
+        )
+    if record.id == context.record.id:
+        clear_session_cookies(response, container)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.post("/sessions/revoke-others")
+async def revoke_other_sessions(
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+) -> dict[str, int]:
+    """Revoke all sessions except the currently authenticated session."""
+    container = get_container(request)
+    context = await resolve_session(request, session, allow_mfa_setup=True)
+    require_csrf(request, context)
+    token = request.cookies.get(container.settings.session_cookie_name, "")
+    async with session.begin():
+        revoked = await container.identity.revoke_other_sessions(
+            session, user_id=context.user.id, current_token=token
+        )
+        await container.audit.record(
+            session,
+            action="identity.sessions.revoked_others",
+            outcome="success",
+            principal_id=context.user.id,
+            request_id=getattr(request.state, "request_id", None),
+            detail=f"count={revoked}",
+        )
+    return {"revoked": revoked}
 
 
 @router.post("/session/rotate")
