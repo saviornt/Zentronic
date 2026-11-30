@@ -63,7 +63,7 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
                 json={"email": user.email, "password": "incorrect-password"},
             )
             assert invalid.status_code == 401
-            assert invalid.json() == {"detail": "Invalid credentials"}
+            assert invalid.json()["error"]["message"] == "Invalid credentials"
 
             login = await client.post(
                 "/api/v1/auth/login",
