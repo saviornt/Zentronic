@@ -232,6 +232,42 @@ class MFAService:
         await session.flush()
         return True
 
+    async def rotate_encryption_batch(
+        self,
+        session: AsyncSession,
+        *,
+        after_id: UUID | None = None,
+        limit: int = 100,
+    ) -> tuple[int, UUID | None]:
+        """Re-encrypt a bounded batch of TOTP factors with the active key."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("Rotation batch size must be between 1 and 1000")
+        query = select(MFAFactor)
+        if after_id is not None:
+            query = query.where(MFAFactor.id > after_id)
+        factors = list(
+            (
+                await session.scalars(
+                    query.order_by(MFAFactor.id)
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
+                )
+            ).all()
+        )
+        rotated = 0
+        for factor in factors:
+            if (
+                self._secrets.ciphertext_key_id(factor.secret_ciphertext)
+                == self._secrets.active_key_id
+            ):
+                continue
+            factor.secret_ciphertext = self._secrets.reencrypt(
+                factor.secret_ciphertext,
+                context=self._context(factor.user_id),
+            )
+            rotated += 1
+        return rotated, (factors[-1].id if factors else None)
+
     async def has_confirmed_totp(self, session: AsyncSession, *, user_id: UUID) -> bool:
         """Check whether a user has an active confirmed TOTP factor."""
         factor_id = await session.scalar(
