@@ -50,7 +50,9 @@ class ServiceIdentityService:
         credential_lifetime_days: int = 90,
     ) -> tuple[ServiceIdentity, str, str]:
         """Create a service identity and return one-time client credentials."""
-        if not name or len(name) > 160:
+        if self._token_policy is None:
+            raise RuntimeError("Service JWT signing is not configured")
+        if not name or len(name.strip()) > 160 or name != name.strip():
             raise ValueError("Service identity name is invalid")
         if not 1 <= credential_lifetime_days <= 365:
             raise ValueError("Credential lifetime must be between 1 and 365 days")
@@ -110,6 +112,8 @@ class ServiceIdentityService:
         credential_lifetime_days: int = 90,
     ) -> tuple[str, str]:
         """Revoke prior credentials and issue one replacement secret exactly once."""
+        if self._token_policy is None:
+            raise RuntimeError("Service JWT signing is not configured")
         if not 1 <= credential_lifetime_days <= 365:
             raise ValueError("Credential lifetime must be between 1 and 365 days")
         identity = await session.scalar(
@@ -140,17 +144,18 @@ class ServiceIdentityService:
                         ServiceCredential.service_identity_id == identity.id,
                         ServiceCredential.revoked_at.is_(None),
                     )
+                    .order_by(ServiceCredential.created_at.desc())
                     .with_for_update()
                 )
             ).all()
         )
+        if not credentials:
+            raise ValueError("No active credential scope set is available to rotate")
+        active_scopes = credentials[0].scopes
         for credential in credentials:
             credential.revoked_at = now
         client_id = f"zsvc_{secrets.token_urlsafe(18)}"
         client_secret = secrets.token_urlsafe(48)
-        active_scopes = credentials[-1].scopes if credentials else []
-        if not active_scopes:
-            raise ValueError("No active credential scope set is available to rotate")
         session.add(
             ServiceCredential(
                 service_identity_id=identity.id,
