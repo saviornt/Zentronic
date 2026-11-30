@@ -87,8 +87,11 @@ class TaskWorker:
             )
             if task is None:
                 return False
-            target_available = True
-            if task.execution_target != "platform":
+            target_available = (
+                task.execution_target == "platform"
+                or "harness:execute" in task.delegated_scopes
+            )
+            if target_available and task.execution_target != "platform":
                 prefix, separator, raw_id = task.execution_target.partition(":")
                 try:
                     harness_id = UUID(raw_id) if prefix == "harness" and separator else None
