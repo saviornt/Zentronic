@@ -37,7 +37,8 @@ async def create_artifact(
                 principal,
                 name=artifact_name,
                 chunks=request.stream(),
-                media_type=request.headers.get("content-type", "application/octet-stream").split(";")[0],
+                media_type=request.headers.get("content-type", "application/octet-stream")
+                .split(";")[0],
             )
             storage_key = version.storage_key
     except AuthorizationDenied as exc:
