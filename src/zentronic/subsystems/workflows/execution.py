@@ -129,6 +129,7 @@ class WorkflowExecutionStateMachine:
         Raises:
             WorkflowExecutionTransitionError: If the transition is not in the
                 authoritative workflow lifecycle graph.
+
         """
         if target not in cls._TRANSITIONS[current]:
             raise WorkflowExecutionTransitionError(
