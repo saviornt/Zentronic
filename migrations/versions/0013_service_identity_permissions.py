@@ -63,7 +63,10 @@ def downgrade() -> None:
     op.execute(
         """
         DELETE FROM security_permissions AS permission
-        WHERE permission.permission_key IN ('service_identity:create', 'service_identity:read', 'service_identity:rotate', 'service_identity:revoke')
+        WHERE permission.permission_key IN (
+            'service_identity:create', 'service_identity:read',
+            'service_identity:rotate', 'service_identity:revoke'
+        )
           AND NOT EXISTS (
               SELECT 1 FROM security_role_permissions AS link
               WHERE link.permission_id = permission.id
