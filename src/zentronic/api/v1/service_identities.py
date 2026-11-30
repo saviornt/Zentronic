@@ -61,7 +61,9 @@ async def create_service_identity(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Invalid service identity request") from exc
         except RuntimeError as exc:
-            raise HTTPException(status_code=503, detail="Service token issuance is unavailable") from exc
+            raise HTTPException(
+                status_code=503, detail="Service token issuance is unavailable"
+            ) from exc
     return {
         "service_identity_id": str(identity.id),
         "client_id": client_id,
