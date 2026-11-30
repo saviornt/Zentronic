@@ -5,11 +5,19 @@ import logging
 import signal
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.events.outbox import Outbox
+from zentronic.infrastructure.database.models_identity import AuthSession
+from zentronic.infrastructure.database.models_security import (
+    AuthenticationThrottle,
+    MFARecoveryCode,
+    PasswordResetToken,
+    ServiceCredential,
+)
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 
 
@@ -40,11 +48,61 @@ async def _run() -> None:
                     processed_before=now - timedelta(days=settings.inbox_retention_days),
                     limit=5000,
                 )
+                failed_outbox = await outbox.purge_failed(
+                    session,
+                    failed_before=now - timedelta(days=settings.outbox_retention_days),
+                    limit=1000,
+                )
+                retention_cutoff = now - timedelta(days=30)
+                throttle_ids = select(AuthenticationThrottle.identifier_digest).where(
+                    AuthenticationThrottle.updated_at < retention_cutoff
+                ).limit(1000)
+                throttles = await session.execute(
+                    delete(AuthenticationThrottle).where(
+                        AuthenticationThrottle.identifier_digest.in_(throttle_ids)
+                    )
+                )
+                session_ids = select(AuthSession.id).where(
+                    (AuthSession.revoked_at < retention_cutoff)
+                    | (AuthSession.expires_at < retention_cutoff)
+                ).limit(1000)
+                sessions = await session.execute(
+                    delete(AuthSession).where(AuthSession.id.in_(session_ids))
+                )
+                reset_ids = select(PasswordResetToken.id).where(
+                    (PasswordResetToken.used_at < retention_cutoff)
+                    | (PasswordResetToken.expires_at < retention_cutoff)
+                ).limit(1000)
+                reset_tokens = await session.execute(
+                    delete(PasswordResetToken).where(PasswordResetToken.id.in_(reset_ids))
+                )
+                credential_ids = select(ServiceCredential.id).where(
+                    (ServiceCredential.revoked_at < retention_cutoff)
+                    | (ServiceCredential.expires_at < retention_cutoff)
+                ).limit(1000)
+                credentials = await session.execute(
+                    delete(ServiceCredential).where(ServiceCredential.id.in_(credential_ids))
+                )
+                recovery_ids = select(MFARecoveryCode.id).where(
+                    MFARecoveryCode.used_at < retention_cutoff
+                ).limit(1000)
+                recovery_codes = await session.execute(
+                    delete(MFARecoveryCode).where(MFARecoveryCode.id.in_(recovery_ids))
+                )
             logging.getLogger("zentronic.maintenance").info(
-                "maintenance_batch recovered_tasks=%d purged_outbox=%d purged_inbox=%d",
+                "maintenance_batch recovered_tasks=%d purged_outbox=%d "
+                "purged_failed_outbox=%d purged_inbox=%d purged_throttles=%d "
+                "purged_sessions=%d purged_reset_tokens=%d "
+                "purged_service_credentials=%d purged_recovery_codes=%d",
                 recovered,
                 delivered,
+                failed_outbox,
                 processed,
+                throttles.rowcount or 0,
+                sessions.rowcount or 0,
+                reset_tokens.rowcount or 0,
+                credentials.rowcount or 0,
+                recovery_codes.rowcount or 0,
             )
             try:
                 await asyncio.wait_for(stop_event.wait(), timeout=3600)
