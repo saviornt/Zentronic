@@ -1,5 +1,6 @@
 """Acceptance tests for provider-neutral infrastructure adapter contracts."""
 
+import base64
 from collections.abc import AsyncIterable, AsyncIterator
 from types import SimpleNamespace
 from typing import cast
@@ -10,10 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from zentronic.bootstrap.modules import ArtifactStorageSubsystem
 from zentronic.infrastructure.database.models import TaskRecord
 from zentronic.infrastructure.events.outbox import EventTransport
+from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.infrastructure.runtime.interfaces import ContainerRuntime, RuntimeInstance
 from zentronic.infrastructure.secrets.interfaces import SecretEncryption
+from zentronic.infrastructure.storage.filesystem import FilesystemStorage
 from zentronic.infrastructure.storage.interfaces import ArtifactStorage
 from zentronic.infrastructure.tasks.interfaces import TaskQueue
+from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.infrastructure.tasks.worker import TaskWorker
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
@@ -168,10 +172,14 @@ class StubEventTransport:
         return None
 
 
-def test_infrastructure_adapters_satisfy_their_provider_neutral_contracts() -> None:
+def test_infrastructure_adapters_satisfy_their_provider_neutral_contracts(tmp_path) -> None:
     """Filesystem, local crypto, PostgreSQL, OCI, and event adapters are substitutable."""
+    key = base64.urlsafe_b64encode(b"k" * 32).decode("ascii")
+    assert isinstance(FilesystemStorage(tmp_path), ArtifactStorage)
     assert isinstance(InMemoryArtifactStorage(), ArtifactStorage)
+    assert isinstance(LocalEncryptedSecrets(key), SecretEncryption)
     assert isinstance(StubSecretEncryption(), SecretEncryption)
+    assert isinstance(PostgresTaskQueue(), TaskQueue)
     assert isinstance(StubTaskQueue(), TaskQueue)
     assert isinstance(StubRuntime(), ContainerRuntime)
     assert isinstance(StubEventTransport(), EventTransport)
