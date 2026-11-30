@@ -53,12 +53,18 @@ async def test_handler_registration_declares_required_scopes_and_targets() -> No
     registration = TaskHandlerRegistration(
         handler=handler,
         required_scopes=("artifact:read",),
-        allowed_execution_targets=("platform", "harness"),
+        allowed_execution_targets=("platform",),
     )
     assert registration.required_scopes == ("artifact:read",)
-    assert "harness" in registration.allowed_execution_targets
+    assert registration.allowed_execution_targets == ("platform",)
     with pytest.raises(ValueError):
         TaskHandlerRegistration(
             handler=handler,
             required_scopes=("not-a-scope",),
+        )
+    with pytest.raises(ValueError):
+        TaskHandlerRegistration(
+            handler=handler,
+            required_scopes=("artifact:read",),
+            allowed_execution_targets=("harness",),
         )
