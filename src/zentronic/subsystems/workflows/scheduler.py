@@ -17,7 +17,6 @@ from zentronic.subsystems.tasks.service import TaskSubmissionService
 from zentronic.subsystems.workflows.coordinator import WorkflowExecutionCoordinator
 from zentronic.subsystems.workflows.definitions import (
     WorkflowDefinitionDocument,
-    WorkflowTaskType,
 )
 from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
 from zentronic.subsystems.workflows.planner import WorkflowExecutionPlanner

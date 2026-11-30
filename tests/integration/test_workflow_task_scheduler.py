@@ -153,9 +153,9 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
                     Principal(user.id, organization.id),
                     execution_id=execution.execution_id,
                 )
-            assert (
-                await session.get(WorkflowExecutionRecord, execution.execution_id)
-            ).status == "created"
+            queued_state = await session.get(WorkflowExecutionRecord, execution.execution_id)
+            assert queued_state is not None
+            assert queued_state.status == "created"
             first_task.task_type = "transform"
 
             result = await scheduler.schedule_ready_tasks(
