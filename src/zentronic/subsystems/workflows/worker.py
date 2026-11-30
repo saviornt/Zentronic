@@ -1,6 +1,7 @@
 """Durable queue adapter for Workflow-owned task execution."""
 
 import asyncio
+import json
 from typing import Any
 from uuid import UUID
 
@@ -194,6 +195,12 @@ class WorkflowTaskQueueHandler:
                 raise RuntimeError(
                     "Workflow task recovery did not reconcile the interrupted attempt"
                 )
+            try:
+                serialized_output = json.dumps(result.output_data, allow_nan=False)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Workflow task output must be finite JSON data") from exc
+            if len(serialized_output.encode("utf-8")) > 1_048_576:
+                raise ValueError("Workflow task output exceeds the 1 MiB limit")
         except asyncio.CancelledError:
             if attempt_claimed:
                 async with self._session_factory() as session, session.begin():
