@@ -117,7 +117,9 @@ async def test_reference_prometheus_scrapes_and_evaluates_alert(tmp_path: Path) 
                 "--log.level=warn",
             )
             await run_docker("cp", str(config), f"{container_id}:/etc/prometheus/prometheus.yml")
-            await run_docker("cp", str(rules), f"{container_id}:/etc/prometheus/reference-rules.yml")
+            await run_docker(
+                "cp", str(rules), f"{container_id}:/etc/prometheus/reference-rules.yml"
+            )
             collector_socket.close()
             await run_docker("start", container_id)
             async with httpx.AsyncClient(
