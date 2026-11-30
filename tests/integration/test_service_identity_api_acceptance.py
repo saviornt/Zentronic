@@ -12,7 +12,7 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models import TaskRecord
-from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
 from zentronic.infrastructure.database.models_security import ServiceCredential, SubjectGrant
 from zentronic.infrastructure.security.tokens import verify_access_token
 
@@ -223,3 +223,34 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={"task_type": "service.after-revocation", "payload": {}},
             )
             assert rejected_after_revocation.status_code == 401
+
+
+        async with container.session_factory() as session:
+            audit_events = list(
+                (
+                    await session.scalars(
+                        select(AuditEvent).where(
+                            AuditEvent.organization_id == organization.id
+                        )
+                    )
+                ).all()
+            )
+            actions = {event.action for event in audit_events}
+            assert {
+                "identity.service.created",
+                "identity.service.token_issued",
+                "identity.service.credential_rotated",
+                "identity.service.revoked",
+            }.issubset(actions)
+            sensitive_values = (
+                client_secret,
+                credentials["client_secret"],
+                limited_credentials["client_secret"],
+                token,
+                limited_token,
+                new_credentials["client_secret"],
+                new_token,
+            )
+            for event in audit_events:
+                detail = event.detail or ""
+                assert all(value not in detail for value in sensitive_values)
