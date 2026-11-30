@@ -433,9 +433,7 @@ async def test_concurrent_workers_claim_a_task_only_once() -> None:
             persisted = await session.get(TaskRecord, task_id)
             attempts = list(
                 (
-                    await session.scalars(
-                        select(TaskAttempt).where(TaskAttempt.task_id == task_id)
-                    )
+                    await session.scalars(select(TaskAttempt).where(TaskAttempt.task_id == task_id))
                 ).all()
             )
             assert persisted is not None
