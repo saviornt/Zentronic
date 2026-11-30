@@ -74,7 +74,7 @@ These are non-negotiable while closing the findings:
 3. Removed direct API persistence access and enforced subsystem table ownership, dependency direction, and caller-owned transaction boundaries.
 4. Added provider-neutral storage, encryption, task, event, and runtime contracts with replacement-adapter acceptance.
 5. Added a local secrets key-management runbook and PostgreSQL-backed historical-key restore/re-encryption acceptance.
-6. Reconciled the acceptance register and deployment-owned checklist; the remaining gate is sequential PR merge, final main CI, and a clean post-merge audit.
+6. Reconciled the acceptance register and deployment-owned checklist; the implementation stack is merged, and fresh current-main CI plus a clean post-merge audit remain.
 
 ## 5. Completion rule
 
