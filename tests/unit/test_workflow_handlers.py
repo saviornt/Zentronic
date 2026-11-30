@@ -1,21 +1,19 @@
 """Unit coverage for explicit Workflow task-handler registration and validation."""
 
 import pytest
+from uuid import UUID
 
 from zentronic.subsystems.workflows.definitions import (
     WorkflowDefinitionDocument,
     WorkflowTaskDefinition,
-    WorkflowTaskDefinition,
     WorkflowTaskType,
 )
-from uuid import UUID
-
 from zentronic.subsystems.workflows.handlers import (
-    WorkflowTaskHandlerRegistry,
     WorkflowTaskExecutionContext,
+    WorkflowTaskHandlerRegistry,
     WorkflowTaskHandlerUnavailable,
-    WorkflowTaskValidationContext,
     WorkflowTaskResult,
+    WorkflowTaskValidationContext,
 )
 
 
@@ -62,6 +60,11 @@ def test_registry_rejects_unregistered_task_types() -> None:
 
     with pytest.raises(WorkflowTaskHandlerUnavailable, match="no registered handler"):
         registry.get(WorkflowTaskType.TRANSFORM)
+
+    with pytest.raises(WorkflowTaskHandlerUnavailable, match="no registered handler"):
+        import asyncio
+
+        asyncio.run(registry.validate_definition(_definition(WorkflowTaskType.TRANSFORM)))
 
 
 @pytest.mark.asyncio

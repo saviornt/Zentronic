@@ -21,7 +21,6 @@ from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.workflows.definitions import (
-    WorkflowTaskDefinition,
     WorkflowDefinitionDocument,
     WorkflowTaskDefinition,
     WorkflowTaskType,
@@ -37,11 +36,14 @@ from zentronic.subsystems.workflows.validation import WorkflowDefinitionValidati
 
 
 
-
 class _TestWorkflowTaskHandler:
     """Explicit test double; never registered by production startup."""
 
-    async def validate(self, task_definition: WorkflowTaskDefinition, context: WorkflowTaskValidationContext) -> None:
+    async def validate(
+        self,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskValidationContext,
+    ) -> None:
         return None
 
     async def execute(
@@ -49,8 +51,6 @@ class _TestWorkflowTaskHandler:
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult:
-        from zentronic.subsystems.workflows.handlers import WorkflowTaskResult
-
         return WorkflowTaskResult(output_data={})
 
     async def cancel(self, task_execution_id: UUID) -> None:
