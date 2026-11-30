@@ -126,8 +126,6 @@ async def test_persisted_roles_and_grants_are_organization_scoped() -> None:
                         action=action,
                         resource_type=resource_type,
                     )
-                await transaction.rollback()
-                await session.close()
-            raise RuntimeError("rollback fixture cleanup")
+                raise RuntimeError("rollback fixture cleanup")
     finally:
         await engine.dispose()
