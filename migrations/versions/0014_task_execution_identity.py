@@ -45,23 +45,7 @@ def upgrade() -> None:
             OR (
                 execution_target ~
                 '^harness:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
-                '[0-9a-fA-F]{4}-[0-9a-fA-F]{12}
-
-
-def downgrade() -> None:
-    """Remove task execution identity metadata."""
-    op.execute(
-        "ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_delegated_scopes_array"
-    )
-    op.execute(
-        "ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_execution_target"
-    )
-    op.execute("ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_single_initiator")
-    op.execute("ALTER TABLE platform_tasks DROP COLUMN delegated_scopes")
-    op.execute("ALTER TABLE platform_tasks DROP COLUMN execution_target")
-    op.execute("ALTER TABLE platform_tasks DROP COLUMN submitted_by_service_identity_id")
-    op.execute("ALTER TABLE platform_tasks DROP COLUMN submitted_by_user_id")
-
+                '[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
                 AND delegated_scopes ? 'harness:execute'
             )
         )
@@ -78,7 +62,15 @@ def downgrade() -> None:
 
 def downgrade() -> None:
     """Remove task execution identity metadata."""
-    op.execute("ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_single_initiator")
+    op.execute(
+        "ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_delegated_scopes_array"
+    )
+    op.execute(
+        "ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_execution_target"
+    )
+    op.execute(
+        "ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_single_initiator"
+    )
     op.execute("ALTER TABLE platform_tasks DROP COLUMN delegated_scopes")
     op.execute("ALTER TABLE platform_tasks DROP COLUMN execution_target")
     op.execute("ALTER TABLE platform_tasks DROP COLUMN submitted_by_service_identity_id")
