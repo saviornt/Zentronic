@@ -21,8 +21,6 @@ from zentronic.subsystems.authorization.policy import (
     Principal,
 )
 
-
-
 _PERMISSION_KEY = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 
@@ -53,9 +51,7 @@ class GrantProjection:
 class PersistentAuthorizationService:
     """Evaluate membership, role permissions, and explicit contextual grants."""
 
-    async def require_organization_admin(
-        self, session: AsyncSession, principal: Principal
-    ) -> None:
+    async def require_organization_admin(self, session: AsyncSession, principal: Principal) -> None:
         """Require an administrator membership in the selected organization."""
         membership = await session.scalar(
             select(Membership.id).where(
@@ -67,9 +63,7 @@ class PersistentAuthorizationService:
         if membership is None:
             raise AuthorizationDenied("Organization administrator access required")
 
-    async def list_roles(
-        self, session: AsyncSession, principal: Principal
-    ) -> list[RoleProjection]:
+    async def list_roles(self, session: AsyncSession, principal: Principal) -> list[RoleProjection]:
         """List organization-owned roles and their registered permissions."""
         await self.require_organization_admin(session, principal)
         roles = list(
