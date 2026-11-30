@@ -35,9 +35,7 @@ async def test_platform_worker_executes_records_attempts_and_retries() -> None:
     calls = 0
     observed: list[tuple[int, dict[str, object]]] = []
 
-    async def handler(
-        context: TaskExecutionContext, payload: dict[str, object]
-    ) -> None:
+    async def handler(context: TaskExecutionContext, payload: dict[str, object]) -> None:
         nonlocal calls
         calls += 1
         observed.append((context.attempt_number, payload))
