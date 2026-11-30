@@ -99,7 +99,6 @@ def test_worker_handler_registration_is_platform_only() -> None:
 
 def test_task_persistence_requires_explicit_harness_delegation() -> None:
     """The database invariant requires harness execution to carry delegated scope."""
-    module = _module(TASK_MODEL_PATH)
     source = TASK_MODEL_PATH.read_text(encoding="utf-8")
     assert "ck_platform_tasks_execution_target" in source
     assert "harness:execute" in source
