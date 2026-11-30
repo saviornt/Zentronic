@@ -4,7 +4,7 @@
 **Source of truth:** current `main` branch.  
 **Last audited baseline:** `d0b3d21520e914836d4a17ba6865150f512d0914`.  
 **Current-main CI evidence:** [Run #46344163879](https://github.com/saviornt/Zentronic/actions/runs/46344163879) — passed.  
-**Post-merge remediation CI:** [Run #46351671047](https://github.com/saviornt/Zentronic/actions/runs/46351671047) — passed (55 tests). **Latest PR #10 acceptance CI:** [Run #46354182896](https://github.com/saviornt/Zentronic/actions/runs/46354182896) — passed (62 tests; one SQLAlchemy connection-cleanup warning remains under investigation).
+**Post-merge remediation CI:** [Run #46351671047](https://github.com/saviornt/Zentronic/actions/runs/46351671047) — passed (55 tests). **Latest PR #10 acceptance CI:** [Run #46354903374](https://github.com/saviornt/Zentronic/actions/runs/46354903374) — passed (65 tests; one SQLAlchemy connection-cleanup warning remains under investigation).
 
 This is an implementation and acceptance evidence register. It does not replace the authoritative requirements in `docs/development/01_Platform_Foundation.md`, the Architecture Baseline, or the owning specifications. A capability is not accepted merely because source code or a database schema exists. The detailed post-merge audit is recorded in `docs/development/PHASE_1_POST_MERGE_AUDIT.md`.
 
