@@ -94,44 +94,44 @@ jobs:
           export BACKUP_DIR="$PWD/var/backups"
           export PGPASSFILE="$RUNNER_TEMP/zentronic.pgpass"
           mkdir -p "$BACKUP_DIR"
-          printf 'localhost:5432:zentronic:zentronic:ci-only-password\\nlocalhost:5432:zentronic_restore:zentronic:ci-only-password\\n' > "$PGPASSFILE"
+          printf 'localhost:5432:zentronic:zentronic:ci-only-password\nlocalhost:5432:zentronic_restore:zentronic:ci-only-password\n' > "$PGPASSFILE"
           chmod 600 "$PGPASSFILE"
           marker_id="$(python -c 'import uuid; print(uuid.uuid4())')"
-          docker run --rm --network host \\
-            -v "$PGPASSFILE:/tmp/pgpass:ro" \\
-            postgres:18 psql --host=localhost --port=5432 --username=zentronic \\
-            --dbname=zentronic --set=ON_ERROR_STOP=1 \\
+          docker run --rm --network host \
+            -v "$PGPASSFILE:/tmp/pgpass:ro" \
+            postgres:18 psql --host=localhost --port=5432 --username=zentronic \
+            --dbname=zentronic --set=ON_ERROR_STOP=1 \
             --command="INSERT INTO organizations (id, name) VALUES ('$marker_id', 'backup-restore-acceptance');"
-          docker run --rm --network host \\
-            -v "$PWD:/workspace" -v "$PGPASSFILE:/tmp/pgpass:ro" \\
-            --workdir=/workspace \\
-            -e PGHOST=localhost -e PGPORT=5432 -e PGUSER=zentronic \\
-            -e PGDATABASE=zentronic -e PGPASSFILE=/tmp/pgpass \\
-            -e BACKUP_DIR=/workspace/var/backups \\
+          docker run --rm --network host \
+            -v "$PWD:/workspace" -v "$PGPASSFILE:/tmp/pgpass:ro" \
+            --workdir=/workspace \
+            -e PGHOST=localhost -e PGPORT=5432 -e PGUSER=zentronic \
+            -e PGDATABASE=zentronic -e PGPASSFILE=/tmp/pgpass \
+            -e BACKUP_DIR=/workspace/var/backups \
             postgres:18 bash scripts/backup_postgres.sh
           backup_file="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'zentronic-*.dump' -print -quit)"
           test -n "$backup_file"
           backup_relative="${backup_file#"$PWD"/}"
-          docker run --rm --network host \\
-            -v "$PWD:/workspace" -v "$PGPASSFILE:/tmp/pgpass:ro" \\
-            --workdir=/workspace \\
-            -e BACKUP_FILE="/workspace/$backup_relative" \\
+          docker run --rm --network host \
+            -v "$PWD:/workspace" -v "$PGPASSFILE:/tmp/pgpass:ro" \
+            --workdir=/workspace \
+            -e BACKUP_FILE="/workspace/$backup_relative" \
             postgres:18 bash scripts/verify_postgres_backup.sh
-          docker run --rm --network host \\
-            -v "$PGPASSFILE:/tmp/pgpass:ro" \\
-            -e PGPASSFILE=/tmp/pgpass \\
+          docker run --rm --network host \
+            -v "$PGPASSFILE:/tmp/pgpass:ro" \
+            -e PGPASSFILE=/tmp/pgpass \
             postgres:18 createdb --host=localhost --port=5432 --username=zentronic zentronic_restore
-          docker run --rm --network host \\
-            -v "$PWD:/workspace" -v "$PGPASSFILE:/tmp/pgpass:ro" \\
-            --workdir=/workspace \\
-            -e PGHOST=localhost -e PGPORT=5432 -e PGUSER=zentronic \\
-            -e PGDATABASE=zentronic_restore -e PGPASSFILE=/tmp/pgpass \\
-            -e BACKUP_FILE="/workspace/$backup_relative" -e CONFIRM_RESTORE=YES \\
+          docker run --rm --network host \
+            -v "$PWD:/workspace" -v "$PGPASSFILE:/tmp/pgpass:ro" \
+            --workdir=/workspace \
+            -e PGHOST=localhost -e PGPORT=5432 -e PGUSER=zentronic \
+            -e PGDATABASE=zentronic_restore -e PGPASSFILE=/tmp/pgpass \
+            -e BACKUP_FILE="/workspace/$backup_relative" -e CONFIRM_RESTORE=YES \
             postgres:18 bash scripts/restore_postgres.sh
-          restored_count="$(docker run --rm --network host \\
-            -v "$PGPASSFILE:/tmp/pgpass:ro" -e PGPASSFILE=/tmp/pgpass \\
-            postgres:18 psql --host=localhost --port=5432 --username=zentronic \\
-            --dbname=zentronic_restore --tuples-only --no-align \\
+          restored_count="$(docker run --rm --network host \
+            -v "$PGPASSFILE:/tmp/pgpass:ro" -e PGPASSFILE=/tmp/pgpass \
+            postgres:18 psql --host=localhost --port=5432 --username=zentronic \
+            --dbname=zentronic_restore --tuples-only --no-align \
             --command="SELECT count(*) FROM organizations WHERE id = '$marker_id';")"
           test "$restored_count" = "1"
       - name: Run tests
