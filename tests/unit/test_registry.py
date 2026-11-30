@@ -129,7 +129,6 @@ async def test_registry_health_reports_started_subsystem_health() -> None:
     await registry.stop()
 
 
-
 @pytest.mark.asyncio
 async def test_registry_continues_health_checks_after_one_subsystem_raises(caplog) -> None:
     """One failed probe is isolated and later subsystem checks still run."""
