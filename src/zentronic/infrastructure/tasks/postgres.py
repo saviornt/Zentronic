@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
+from zentronic.infrastructure.database.models_security import HarnessIdentity
 
 _SENSITIVE_KEYS = {
     "password",
