@@ -80,6 +80,16 @@ async def require_organization_admin(
             )
         )
     if membership is None:
+        container = get_container(request)
+        async with session.begin():
+            await container.audit.record(
+                session,
+                action="authorization.organization_admin",
+                outcome="denied",
+                organization_id=organization_id,
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
+            )
         raise HTTPException(status_code=403, detail="Organization administrator access required")
     return context
 
