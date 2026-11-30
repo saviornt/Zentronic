@@ -252,6 +252,11 @@ class Settings(BaseSettings):
                 )
         if len(self.auth_throttle_key.get_secret_value().encode("utf-8")) < 32:
             raise ValueError("Authentication throttle key must contain at least 32 bytes")
+        if (
+            self.metrics_auth_token is not None
+            and len(self.metrics_auth_token.get_secret_value().encode("utf-8")) < 32
+        ):
+            raise ValueError("Metrics bearer token must contain at least 32 bytes")
         if self.session_idle_timeout_seconds > self.session_absolute_timeout_seconds:
             raise ValueError("Session idle timeout cannot exceed absolute lifetime")
         return self
