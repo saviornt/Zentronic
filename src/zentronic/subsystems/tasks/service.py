@@ -136,6 +136,7 @@ class TaskSubmissionService:
                 ServiceIdentity.is_active.is_(True),
                 ServiceIdentity.revoked_at.is_(None),
             )
+            .with_for_update()
         )
         if identity is None:
             raise AuthorizationDenied("The service identity is no longer active")
