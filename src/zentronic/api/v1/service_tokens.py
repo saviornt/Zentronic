@@ -34,22 +34,16 @@ async def exchange_service_credentials(
     throttle_identifier = f"service:{payload.client_id}"
     issued: tuple[str, int] | None = None
     async with session.begin():
-        if not await container.throttle.is_locked(
-            session, identifier=throttle_identifier
-        ):
+        if not await container.throttle.is_locked(session, identifier=throttle_identifier):
             issued = await container.service_identity.issue_token(
                 session,
                 client_id=payload.client_id,
                 client_secret=payload.client_secret.get_secret_value(),
             )
             if issued is None:
-                await container.throttle.record_failure(
-                    session, identifier=throttle_identifier
-                )
+                await container.throttle.record_failure(session, identifier=throttle_identifier)
             else:
-                await container.throttle.clear(
-                    session, identifier=throttle_identifier
-                )
+                await container.throttle.clear(session, identifier=throttle_identifier)
 
     if issued is None:
         raise HTTPException(
