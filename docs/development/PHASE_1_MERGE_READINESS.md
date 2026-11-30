@@ -1,6 +1,6 @@
 # Phase 1 Merge Readiness
 
-**Status:** Implementation acceptance satisfied; pull-request stack ready for review and sequential merge.  
+**Status:** Implementation acceptance satisfied; sequential merge readiness is pending the final PR #28 documentation CI.  
 **Scope:** Phase 1 only. This is not authorization to merge any pull request.
 
 ## Acceptance reconciliation
@@ -12,16 +12,16 @@ The current PR stack implements and validates those requirements. PR #29 supplie
 | Acceptance area | PR evidence | Latest successful CI |
 |---|---|---|
 | Reproducible package, toolchain, CI and security scans | #9 | [#46361812965](https://github.com/saviornt/Zentronic/actions/runs/46361812965) |
-| Identity, secrets, recovery and authentication | #10, #24, #25 | [#46379765729](https://github.com/saviornt/Zentronic/actions/runs/46379765729) |
+| Identity, secrets, recovery and authentication | #10, #24, #25 | [#46380947707](https://github.com/saviornt/Zentronic/actions/runs/46380947707) |
 | Append-only audit history and signed offline export | #11, #21 | [#46374390670](https://github.com/saviornt/Zentronic/actions/runs/46374390670) |
 | Artifact upload, versioning, tenant boundaries and storage cleanup | #12 | [#46365918560](https://github.com/saviornt/Zentronic/actions/runs/46365918560) |
-| Authorization and service-principal tenant/resource boundaries | #13, #20, #24 | [#46379758291](https://github.com/saviornt/Zentronic/actions/runs/46379758291) |
+| Authorization and service-principal tenant/resource boundaries | #13, #20, #24 | [#46380926722](https://github.com/saviornt/Zentronic/actions/runs/46380926722) |
 | Durable task execution, worker recovery and platform/harness queue isolation | #14, #22 | [#46379746040](https://github.com/saviornt/Zentronic/actions/runs/46379746040) |
-| Authenticated metrics and OTLP lifecycle/export behavior | #15, #16 | [#46368352077](https://github.com/saviornt/Zentronic/actions/runs/46368352077) |
-| Secret recovery evidence and migration rollback/retry | #17, #18 | [#46369032529](https://github.com/saviornt/Zentronic/actions/runs/46369032529) |
+| Authenticated metrics and OTLP lifecycle/export behavior | #15, #16 | [#46368167138](https://github.com/saviornt/Zentronic/actions/runs/46368167138) |
+| Secret recovery evidence and migration rollback/retry | #17, #18 | [#46368787474](https://github.com/saviornt/Zentronic/actions/runs/46368787474) |
 | Real subsystem health and bounded shutdown observability | #19 | [#46372719374](https://github.com/saviornt/Zentronic/actions/runs/46372719374) |
-| API-to-subsystem service boundaries and typed projections | #23, #24, #25 | [#46379765729](https://github.com/saviornt/Zentronic/actions/runs/46379765729) |
-| Database table ownership and cross-subsystem dependency enforcement | #26 | [#46379762873](https://github.com/saviornt/Zentronic/actions/runs/46379762873) |
+| API-to-subsystem service boundaries and typed projections | #23, #24, #25 | [#46380947707](https://github.com/saviornt/Zentronic/actions/runs/46380947707) |
+| Database table ownership and cross-subsystem dependency enforcement | #26 | [#46381047040](https://github.com/saviornt/Zentronic/actions/runs/46381047040) |
 | Cross-worker MFA replay, recovery-code and shared-throttle state | #27 | [#46381466578](https://github.com/saviornt/Zentronic/actions/runs/46381466578) |
 | Replaceable storage, encryption, and task adapter contracts | #29 | [#46383150938](https://github.com/saviornt/Zentronic/actions/runs/46383150938) |
 | Local secrets key management and PostgreSQL-backed historical-key recovery | #30 | [#46383995124](https://github.com/saviornt/Zentronic/actions/runs/46383995124) |
@@ -60,6 +60,6 @@ These are deployment-owned activities; CI does not prove an external provider, p
 
 ## Completion decision
 
-**Phase 1 implementation acceptance is satisfied and the PR stack is ready for sequential review and merge.** Phase 1 is not declared fully complete until the stack has been merged into main, final main-branch CI passes, and the post-merge acceptance audit confirms the merged repository still satisfies the original criteria.
+**Phase 1 implementation acceptance is satisfied. The stack will be ready for sequential review and merge when PR #28's current-head CI passes.** Phase 1 is not declared fully complete until the stack has been merged into main, final main-branch CI passes, and the post-merge acceptance audit confirms the merged repository still satisfies the original criteria.
 
 No Phase 2 work is authorized by this document.
