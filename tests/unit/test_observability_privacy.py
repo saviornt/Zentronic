@@ -29,7 +29,7 @@ async def test_request_logs_and_spans_exclude_credentials_and_payloads(
 
     @app.post("/sensitive")
     async def sensitive_endpoint(payload: dict[str, str]) -> dict[str, bool]:
-        assert payload["password"] == "sensitive-password-secret"
+        assert payload["password"] == "sensitive-password-secret"  # noqa: S105 - test sentinel
         return {"accepted": True}
 
     caplog.set_level(logging.INFO, logger="zentronic.api")
