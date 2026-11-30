@@ -152,6 +152,29 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 assert task.submitted_by_service_identity_id == UUID(service_identity_id)
                 assert task.submitted_by_user_id is None
 
+            limited_identity = await client.post(
+                "/api/v1/service-identities",
+                headers=admin_headers,
+                json={"name": "acceptance-read-only", "scopes": ["artifact:read"]},
+            )
+            assert limited_identity.status_code == 201
+            limited_credentials = limited_identity.json()
+            limited_exchange = await client.post(
+                "/api/v1/auth/service-token",
+                json={
+                    "client_id": limited_credentials["client_id"],
+                    "client_secret": limited_credentials["client_secret"],
+                },
+            )
+            assert limited_exchange.status_code == 200
+            limited_token = limited_exchange.json()["access_token"]
+            wrong_scope = await client.post(
+                "/api/v1/tasks",
+                headers={"Authorization": f"Bearer {limited_token}"},
+                json={"task_type": "service.wrong-scope", "payload": {}},
+            )
+            assert wrong_scope.status_code == 403
+
             rotated = await client.post(
                 f"/api/v1/service-identities/{service_identity_id}/credentials/rotate",
                 headers=admin_headers,
