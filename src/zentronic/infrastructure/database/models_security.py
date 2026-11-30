@@ -110,6 +110,9 @@ class SubjectGrant(Base):
     resource_id: Mapped[str | None] = mapped_column(String(160))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class MFAFactor(Base):
