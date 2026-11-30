@@ -1,7 +1,9 @@
 """HTTP acceptance for encrypted password-reset delivery and one-time consumption."""
 
 import base64
+import hashlib
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
@@ -12,6 +14,7 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models import OutboxEvent
+from zentronic.infrastructure.database.models_identity import AuthSession
 from zentronic.infrastructure.email.outbox import PASSWORD_RESET_EVENT, SMTPOutboxTransport
 
 
@@ -68,6 +71,28 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(t
                 json={"email": email, "password": old_password},
             )
             assert login.status_code == 200
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://zentronic.test",
+            ) as expired_client:
+                expired_login = await expired_client.post(
+                    "/api/v1/auth/login",
+                    json={"email": email, "password": old_password},
+                )
+                assert expired_login.status_code == 200
+                expired_token = expired_client.cookies.get(settings.session_cookie_name)
+                assert expired_token is not None
+                token_digest = hashlib.sha256(expired_token.encode("utf-8")).hexdigest()
+                async with container.session_factory() as session, session.begin():
+                    expired_session = await session.scalar(
+                        select(AuthSession).where(AuthSession.token_digest == token_digest)
+                    )
+                    assert expired_session is not None
+                    expired_session.idle_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+                    await session.flush()
+                expired_response = await expired_client.get("/api/v1/auth/me")
+                assert expired_response.status_code == 401
 
             requested = await client.post(
                 "/api/v1/auth/password-reset/request",
