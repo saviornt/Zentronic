@@ -142,8 +142,8 @@ class Settings(BaseSettings):
                 raise ValueError("CORS origins must be explicit HTTP(S) origins without paths")
         if any(not host or any(char.isspace() for char in host) for host in self.trusted_hosts):
             raise ValueError("Trusted hosts must be non-empty host patterns")
-        if not self.session_cookie_name or len(self.session_cookie_name) > 64 or any(char.isspace() for char in self.session_cookie_name):
-            raise ValueError("Session cookie name must be a bounded token")
+        if not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}", self.session_cookie_name):
+            raise ValueError("Session cookie name must be a valid cookie token")
         if not self.jwt_issuer or not self.jwt_audience or not self.jwt_active_key_id:
             raise ValueError("JWT issuer, audience, and active key ID are required")
         if (
