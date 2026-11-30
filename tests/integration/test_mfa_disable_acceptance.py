@@ -83,7 +83,7 @@ async def test_member_can_disable_totp_only_with_fresh_credentials(tmp_path) -> 
                 },
                 headers={"X-CSRF-Token": csrf},
             )
-            assert disabled.status_code == 200
+            assert disabled.status_code == 200, disabled.text
             assert disabled.json() == {"enabled": False}
 
             revoked_session = await client.get("/api/v1/auth/me")
