@@ -78,6 +78,7 @@ class TaskWorker:
         worker_id: str,
         lease_seconds: int = 60,
         cancellation_grace_seconds: int = 10,
+        shutdown_grace_seconds: int = 30,
     ) -> None:
         if not worker_id or len(worker_id) > 128:
             raise ValueError("Invalid worker identity")
@@ -85,11 +86,14 @@ class TaskWorker:
             raise ValueError("lease_seconds must be between 15 and 3600")
         if not 0 <= cancellation_grace_seconds <= 60:
             raise ValueError("cancellation grace must be between 0 and 60 seconds")
+        if not 1 <= shutdown_grace_seconds <= 300:
+            raise ValueError("shutdown grace must be between 1 and 300 seconds")
         self._factory = factory
         self._handlers = handlers
         self._worker_id = worker_id
         self._lease_seconds = lease_seconds
         self._cancellation_grace_seconds = cancellation_grace_seconds
+        self._shutdown_grace_seconds = shutdown_grace_seconds
         self._queue = PostgresTaskQueue()
 
     async def _heartbeat(
@@ -235,6 +239,9 @@ class TaskWorker:
                     except Exception as exc:
                         error_code = type(exc).__name__
         finally:
+            if handler_task is not None and not handler_task.done():
+                handler_task.cancel()
+                await asyncio.gather(handler_task, return_exceptions=True)
             stopped.set()
             if not heartbeat.done():
                 try:
@@ -295,11 +302,32 @@ class TaskWorker:
         *,
         poll_interval_seconds: float = 1.0,
     ) -> None:
-        """Run until signalled; finish the current task before stopping claims."""
+        """Stop claiming work on signal and bound the grace period for active work."""
         if not 0.1 <= poll_interval_seconds <= 60:
             raise ValueError("Poll interval must be between 0.1 and 60 seconds")
         while not stop_event.is_set():
-            processed = await self.run_once()
+            run_task = asyncio.create_task(self.run_once())
+            stop_task = asyncio.create_task(stop_event.wait())
+            done, _ = await asyncio.wait(
+                {run_task, stop_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if stop_task in done and not run_task.done():
+                try:
+                    await asyncio.wait_for(
+                        run_task, timeout=self._shutdown_grace_seconds
+                    )
+                except TimeoutError:
+                    run_task.cancel()
+                    await asyncio.gather(run_task, return_exceptions=True)
+                finally:
+                    if not stop_task.done():
+                        stop_task.cancel()
+                    await asyncio.gather(stop_task, return_exceptions=True)
+                break
+            stop_task.cancel()
+            await asyncio.gather(stop_task, return_exceptions=True)
+            processed = run_task.result()
             if not processed:
                 try:
                     await asyncio.wait_for(
