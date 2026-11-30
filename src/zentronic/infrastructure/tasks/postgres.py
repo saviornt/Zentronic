@@ -296,19 +296,22 @@ class PostgresTaskQueue:
         await session.flush()
         return task
 
-    async def recover_expired(self, session: AsyncSession) -> int:
-        """Requeue expired leases and mark their unfinished attempts abandoned."""
+    async def recover_expired(
+        self, session: AsyncSession, *, organization_id: UUID | None = None
+    ) -> int:
+        """Requeue expired platform leases and mark unfinished attempts abandoned."""
         now = datetime.now(UTC)
+        statement = select(TaskRecord.id).where(
+            TaskRecord.status == "leased",
+            TaskRecord.execution_target == "platform",
+            TaskRecord.lease_expires_at < now,
+        )
+        if organization_id is not None:
+            statement = statement.where(TaskRecord.organization_id == organization_id)
         expired_ids = list(
             (
                 await session.scalars(
-                    select(TaskRecord.id)
-                    .where(
-                        TaskRecord.status == "leased",
-                        TaskRecord.execution_target == "platform",
-                        TaskRecord.lease_expires_at < now,
-                    )
-                    .order_by(TaskRecord.lease_expires_at)
+                    statement.order_by(TaskRecord.lease_expires_at)
                     .with_for_update(skip_locked=True)
                     .limit(500)
                 )

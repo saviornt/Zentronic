@@ -2,6 +2,7 @@
 
 import base64
 import os
+import time
 from uuid import uuid4
 
 import httpx
@@ -65,6 +66,8 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
             )
             assert invalid.status_code == 401
             assert invalid.json()["error"]["message"] == "Invalid credentials"
+            invalid_request_id = invalid.headers.get("x-request-id")
+            assert invalid_request_id is not None
 
             login = await client.post(
                 "/api/v1/auth/login",
@@ -104,11 +107,10 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
                 headers={"X-CSRF-Token": csrf},
             )
             assert confirmation.status_code == 200
-            recovery_codes = confirmation.json()["recovery_codes"]
-            assert len(recovery_codes) == 10
-
             csrf = client.cookies.get("zentronic_csrf")
             assert csrf is not None
+            recovery_codes = confirmation.json()["recovery_codes"]
+            assert len(recovery_codes) == 10
             admin_disable = await client.post(
                 "/api/v1/auth/mfa/totp/disable",
                 json={
@@ -135,14 +137,43 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
 
             csrf = client.cookies.get("zentronic_csrf")
             assert csrf is not None
+            await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
+
+            missing_factor = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                },
+            )
+            assert missing_factor.status_code == 401
+
+            next_step_timestamp = ((int(time.time()) // 30) + 1) * 30
+            challenge_code = totp_code(secret, timestamp=next_step_timestamp)
+            challenged_login = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                    "totp_code": challenge_code,
+                },
+            )
+            assert challenged_login.status_code == 200
             rejected_logout = await client.post("/api/v1/auth/logout")
             assert rejected_logout.status_code == 403
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
 
-            logout = await client.post(
-                "/api/v1/auth/logout",
-                headers={"X-CSRF-Token": csrf},
+            replayed_factor = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                    "totp_code": challenge_code,
+                },
             )
-            assert logout.status_code == 204
+            assert replayed_factor.status_code == 401
 
             recovery_login = await client.post(
                 "/api/v1/auth/login",
@@ -167,3 +198,34 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
                 },
             )
             assert reused_recovery_code.status_code == 401
+
+        async with container.session_factory() as session:
+            events = list(
+                (
+                    await session.scalars(
+                        select(AuditEvent).where(AuditEvent.principal_id == user.id)
+                    )
+                ).all()
+            )
+            assert any(
+                event.action == "identity.login" and event.outcome == "success" for event in events
+            )
+            failed_login_event = await session.scalar(
+                select(AuditEvent).where(AuditEvent.request_id == invalid_request_id)
+            )
+            assert failed_login_event is not None
+            assert failed_login_event.action == "identity.login"
+            assert failed_login_event.outcome == "failure"
+            assert failed_login_event.principal_id is None
+            assert any(
+                event.action == "identity.mfa_challenge" and event.outcome == "failure"
+                for event in events
+            )
+            sensitive_values = (
+                "Correct-Horse-Battery-Staple-2026!",
+                secret,
+                recovery_codes[0],
+            )
+            for event in [*events, failed_login_event]:
+                detail = event.detail or ""
+                assert all(value not in detail for value in sensitive_values)

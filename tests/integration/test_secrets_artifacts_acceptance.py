@@ -263,6 +263,22 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 )
             )
             assert purge_audit is not None
+            audit_events = list(
+                (
+                    await session.scalars(
+                        select(AuditEvent).where(
+                            AuditEvent.organization_id == organization.id,
+                            AuditEvent.principal_id == user.id,
+                        )
+                    )
+                ).all()
+            )
+            for event in audit_events:
+                detail = event.detail or ""
+                assert "secret-value-not-stored-in-plaintext" not in detail
+                assert "rotated-secret-value" not in detail
+                assert "first-version" not in detail
+                assert "second-version" not in detail
 
 
 @pytest.mark.asyncio
