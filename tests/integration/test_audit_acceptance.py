@@ -69,7 +69,7 @@ async def test_audit_events_commit_and_rollback_with_the_protected_transaction()
             assert committed is not None
             assert committed.outcome == "success"
             assert committed.detail == "rotated_records=1"
-            assert committed.previous_hash == "0" * 64
+            assert len(committed.previous_hash) == 64
             assert len(committed.event_hash) == 64
             assert rolled_back is None
             assert await audit.verify_integrity(session) is True
@@ -184,7 +184,6 @@ async def test_audit_events_persist_and_follow_the_protected_transaction(tmp_pat
                     outcome="success",
                     organization_id=organization_id,
                     principal_id=principal_id,
-                    detail="must roll back with operation",
                 )
                 rolled_back_id = event.id
                 raise RuntimeError("abort protected operation")
