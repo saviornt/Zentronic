@@ -106,3 +106,12 @@ def test_missing_historical_encryption_key_fails_closed_without_mutating_ciphert
         LocalEncryptedSecrets(old_key, key_id="v1").decrypt(original, context=b"missing-key:test")
         == b"preserve-me"
     )
+
+
+
+@pytest.mark.asyncio
+async def test_filesystem_storage_health_check_tracks_root_availability(tmp_path) -> None:
+    """Storage readiness reflects the actual configured directory."""
+    storage = FilesystemStorage(tmp_path)
+    assert await storage.health_check() is True
+    assert tmp_path.is_dir()
