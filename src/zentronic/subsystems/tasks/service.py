@@ -83,6 +83,12 @@ class TaskSubmissionService:
                 action=action,
                 resource_type=resource_type,
             )
+        if execution_target != "platform":
+            if "harness:execute" not in scopes:
+                raise AuthorizationDenied("Harness execution requires explicit delegation")
+            await self._authorization.authorize(
+                session, principal, action="execute", resource_type="harness"
+            )
         await self._validate_target(
             session,
             organization_id=principal.organization_id,
@@ -136,6 +142,10 @@ class TaskSubmissionService:
         scopes = sorted(set(delegated_scopes or []))
         if any(scope not in principal.scopes for scope in scopes):
             raise AuthorizationDenied("Task delegation exceeds the service token scopes")
+        if execution_target != "platform" and (
+            "harness:execute" not in scopes or "harness:execute" not in principal.scopes
+        ):
+            raise AuthorizationDenied("Harness execution requires explicit delegation")
         await self._validate_target(
             session,
             organization_id=principal.organization_id,
