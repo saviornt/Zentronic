@@ -62,10 +62,7 @@ async def _run() -> None:
                         session,
                         action="platform.encryption_key_rotation",
                         outcome="success",
-                        detail=(
-                            f"secrets={secret_count};mfa_factors={mfa_count};"
-                            f"outbox_tokens={outbox_count}"
-                        ),
+                        detail=f"rotated_records={secret_count + mfa_count + outbox_count}",
                     )
             if secret_cursor is None and mfa_cursor is None and outbox_cursor is None:
                 break
