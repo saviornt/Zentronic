@@ -111,10 +111,21 @@ class AuthenticationThrottleService:
 
 
 class MFAService:
-    """Manage encrypted TOTP factors and one-time recovery credentials."""
+    """Manage encrypted TOTP factors and one-time recovery credentials.
+
+    Callers authorize the operation and resolve the target user before invoking
+    this service. The supplied session owns transaction commit and rollback.
+    Keep enrollment material and returned recovery codes out of logs.
+
+    """
 
     def __init__(self, secrets: SecretEncryption) -> None:
-        """Use the supplied encryption provider to protect persistent MFA factors."""
+        """Use the supplied encryption provider to protect persistent MFA factors.
+
+        Args:
+            secrets: Provider holding the active key and any required historical keys.
+
+        """
 
         self._secrets = secrets
 
@@ -123,7 +134,21 @@ class MFAService:
         return f"zentronic:mfa:totp:{user_id}".encode("ascii")
 
     async def begin_totp_enrollment(self, session: AsyncSession, *, user_id: UUID) -> str:
-        """Create a pending encrypted factor and return its secret once to the caller."""
+        """Create a pending encrypted factor and return its secret once to the caller.
+
+        Lock the user to serialize enrollment and replace an unconfirmed factor.
+
+        Args:
+            session: Active session in the caller's enrollment transaction.
+            user_id: Account selected by the authorized caller.
+
+        Returns:
+            The plaintext seed for the authenticator setup, which must be kept private.
+
+        Raises:
+            ValueError: If the user does not exist or already has a confirmed factor.
+
+        """
         user = await session.scalar(select(User.id).where(User.id == user_id).with_for_update())
         if user is None:
             raise ValueError("User not found")
@@ -153,7 +178,23 @@ class MFAService:
     async def confirm_totp_enrollment(
         self, session: AsyncSession, *, user_id: UUID, code: str
     ) -> tuple[str, ...]:
-        """Confirm possession and replace recovery codes; codes are returned only once."""
+        """Confirm possession and replace recovery codes; codes are returned only once.
+
+        Lock the pending factor and store digests of the new recovery codes.
+        The caller commits confirmation, replay protection, and replacement codes together.
+
+        Args:
+            session: Active session in the caller's confirmation transaction.
+            user_id: Account with the pending factor.
+            code: Current authenticator code.
+
+        Returns:
+            Plaintext recovery codes for one-time display to the authenticated user.
+
+        Raises:
+            ValueError: If the factor is absent or the code is invalid.
+
+        """
         factor = await session.scalar(
             select(MFAFactor)
             .where(
@@ -185,7 +226,17 @@ class MFAService:
     async def verify_totp_challenge(
         self, session: AsyncSession, *, user_id: UUID, code: str
     ) -> bool:
-        """Verify and consume a TOTP time step under a row lock to prevent replay."""
+        """Verify and consume a TOTP time step under a row lock to prevent replay.
+
+        Args:
+            session: Active session in the caller's verification transaction.
+            user_id: Account whose confirmed factor supplies the seed.
+            code: Authenticator code to verify.
+
+        Returns:
+            True if the code is fresh and its time step was recorded, otherwise False.
+
+        """
         factor = await session.scalar(
             select(MFAFactor)
             .where(
@@ -212,7 +263,17 @@ class MFAService:
     async def consume_recovery_code(
         self, session: AsyncSession, *, user_id: UUID, code: str
     ) -> bool:
-        """Atomically consume a matching unused recovery code exactly once."""
+        """Atomically consume a matching unused recovery code exactly once.
+
+        Args:
+            session: Active session in the caller's verification transaction.
+            user_id: Account owning the recovery code.
+            code: Plaintext recovery code supplied by the user.
+
+        Returns:
+            True when the unused code was marked consumed, otherwise False.
+
+        """
         digest = recovery_code_digest(code)
         result = await session.execute(
             update(MFARecoveryCode)
@@ -227,7 +288,19 @@ class MFAService:
         return result.scalar_one_or_none() is not None
 
     async def disable_totp(self, session: AsyncSession, *, user_id: UUID, code: str) -> bool:
-        """Disable TOTP only after a fresh, non-replayed code is verified."""
+        """Disable TOTP only after a fresh, non-replayed code is verified.
+
+        Delete the factor and all recovery code digests in the same transaction.
+
+        Args:
+            session: Active session in the caller's MFA management transaction.
+            user_id: Account authorized to disable the factor.
+            code: Fresh authenticator code required for proof of possession.
+
+        Returns:
+            True when the factor was disabled, otherwise False.
+
+        """
         if not await self.verify_totp_challenge(session, user_id=user_id, code=code):
             return False
         await session.execute(
@@ -247,7 +320,23 @@ class MFAService:
         after_id: UUID | None = None,
         limit: int = 100,
     ) -> tuple[int, UUID | None]:
-        """Re-encrypt a bounded batch of TOTP factors with the active key."""
+        """Re-encrypt a bounded batch of TOTP factors with the active key.
+
+        Use available row locks and preserve confirmation and replay state. The
+        caller commits the batch and retains access to historical decryption keys.
+
+        Args:
+            session: Active session in the caller's key-rotation transaction.
+            after_id: Exclusive cursor from the preceding batch, if any.
+            limit: Maximum number of available factor rows to inspect.
+
+        Returns:
+            The number of records re-encrypted and the last inspected row ID, if any.
+
+        Raises:
+            ValueError: If the limit is outside 1–1000 or ciphertext cannot be opened.
+
+        """
         if not 1 <= limit <= 1000:
             raise ValueError("Rotation batch size must be between 1 and 1000")
         query = select(MFAFactor)
@@ -275,7 +364,16 @@ class MFAService:
         return rotated, (factors[-1].id if factors else None)
 
     async def has_confirmed_totp(self, session: AsyncSession, *, user_id: UUID) -> bool:
-        """Check whether a user has an active confirmed TOTP factor."""
+        """Check whether a user has an active confirmed TOTP factor.
+
+        Args:
+            session: Active session used to read factor state.
+            user_id: Account whose factor status is requested.
+
+        Returns:
+            True when an enrolled TOTP factor has been confirmed.
+
+        """
         factor_id = await session.scalar(
             select(MFAFactor.id).where(
                 MFAFactor.user_id == user_id,
@@ -288,5 +386,15 @@ class MFAService:
     async def verify_recovery_code(
         self, session: AsyncSession, *, user_id: UUID, code: str
     ) -> bool:
-        """Compatibility wrapper that delegates to atomic one-time consumption."""
+        """Compatibility wrapper that delegates to atomic one-time consumption.
+
+        Args:
+            session: Active session in the caller's verification transaction.
+            user_id: Account owning the recovery code.
+            code: Plaintext recovery code supplied by the user.
+
+        Returns:
+            True when the code was consumed, otherwise False.
+
+        """
         return await self.consume_recovery_code(session, user_id=user_id, code=code)
