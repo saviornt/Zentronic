@@ -137,6 +137,9 @@ class Settings(BaseSettings):
                 or parsed_origin.path
                 or parsed_origin.query
                 or parsed_origin.fragment
+                or parsed_origin.username is not None
+                or parsed_origin.password is not None
+                or "*" in parsed_origin.netloc
                 or origin == "*"
             ):
                 raise ValueError("CORS origins must be explicit HTTP(S) origins without paths")
@@ -151,12 +154,15 @@ class Settings(BaseSettings):
             or any(not (char.isalnum() or char in "_-") for char in self.jwt_active_key_id)
         ):
             raise ValueError("JWT active key ID is invalid")
-        if (
-            self.jwt_algorithm.startswith("HS")
-            and self.jwt_signing_key is not None
-            and len(self.jwt_signing_key.get_secret_value().encode("utf-8")) < 32
-        ):
-            raise ValueError("HMAC JWT signing keys must contain at least 32 bytes")
+        if self.jwt_signing_key is not None and self.jwt_algorithm.startswith("HS"):
+            minimum_key_length = {"HS256": 32, "HS384": 48, "HS512": 64}[
+                self.jwt_algorithm
+            ]
+            if len(self.jwt_signing_key.get_secret_value().encode("utf-8")) < minimum_key_length:
+                raise ValueError(
+                    f"{self.jwt_algorithm} signing keys must contain at least "
+                    f"{minimum_key_length} bytes"
+                )
         if (
             self.jwt_algorithm.startswith(("RS", "ES"))
             and self.jwt_signing_key is not None
@@ -166,8 +172,15 @@ class Settings(BaseSettings):
 
         if self.jwt_signing_key is not None and self.jwt_algorithm.startswith("HS"):
             active_verification_key = self.jwt_verification_keys.get(self.jwt_active_key_id)
-            if active_verification_key is not None and active_verification_key.get_secret_value() != self.jwt_signing_key.get_secret_value():
+            if (
+                active_verification_key is not None
+                and active_verification_key.get_secret_value()
+                != self.jwt_signing_key.get_secret_value()
+            ):
                 raise ValueError("Active HMAC verification key must match the signing key")
+            for key in self.jwt_verification_keys.values():
+                if len(key.get_secret_value().encode("utf-8")) < minimum_key_length:
+                    raise ValueError("JWT HMAC verification key is too short")
         if self.jwt_signing_key is not None and self.jwt_algorithm.startswith(("RS", "ES")):
             if self.jwt_active_key_id not in self.jwt_verification_keys:
                 raise ValueError("Active asymmetric JWT public key is required")
@@ -178,8 +191,14 @@ class Settings(BaseSettings):
                 raise ValueError("JWT verification key ID is invalid")
         if self.otlp_endpoint is not None:
             parsed_otlp = urlsplit(self.otlp_endpoint)
-            if parsed_otlp.scheme not in {"http", "https"} or not parsed_otlp.netloc:
-                raise ValueError("OTLP endpoint must be an HTTP(S) URL")
+            if (
+                parsed_otlp.scheme not in {"http", "https"}
+                or not parsed_otlp.netloc
+                or parsed_otlp.username is not None
+                or parsed_otlp.password is not None
+                or parsed_otlp.fragment
+            ):
+                raise ValueError("OTLP endpoint must be a credential-free HTTP(S) URL")
         if self.otlp_headers is not None and self.otlp_endpoint is None:
             raise ValueError("OTLP headers require an OTLP endpoint")
         if self.smtp_host is not None:
@@ -191,8 +210,17 @@ class Settings(BaseSettings):
                 raise ValueError("SMTP username and password must be configured together")
         if self.environment in {"staging", "production"}:
             base_url = urlsplit(self.public_base_url)
-            if base_url.scheme != "https" or not base_url.netloc:
-                raise ValueError("Public base URL must be HTTPS outside development")
+            if (
+                base_url.scheme != "https"
+                or not base_url.netloc
+                or base_url.username is not None
+                or base_url.password is not None
+                or base_url.query
+                or base_url.fragment
+            ):
+                raise ValueError(
+                    "Public base URL must be a credential-free HTTPS URL outside development"
+                )
             if self.smtp_host is None or self.smtp_sender is None:
                 raise ValueError("SMTP delivery is required for account recovery outside development")
         if len(self.auth_throttle_key.get_secret_value().encode("utf-8")) < 32:
