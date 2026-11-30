@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
+import httpx
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
@@ -40,6 +41,16 @@ async def test_application_startup_shutdown_and_database_persistence(tmp_path) -
     async with first_app.router.lifespan_context(first_app):
         first_container = first_app.state.container
         assert first_container.ready is True
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=first_app),
+            base_url="http://zentronic.test",
+        ) as client:
+            live = await client.get("/health/live")
+            ready = await client.get("/health/ready")
+            assert live.status_code == 200
+            assert live.json() == {"status": "alive"}
+            assert ready.status_code == 200
+            assert ready.json()["checks"]["database"] == "available"
         async with first_container.session_factory() as session, session.begin():
             await first_container.identity.create_user(
                 session,
