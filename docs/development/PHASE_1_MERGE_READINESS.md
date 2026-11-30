@@ -27,7 +27,7 @@ The current PR stack implements and validates those requirements. PR #29 supplie
 | Local secrets key management and PostgreSQL-backed historical-key recovery | #30 | [#46383995124](https://github.com/saviornt/Zentronic/actions/runs/46383995124) |
 | Final acceptance reconciliation, merge order, and deployment checklist | #28 | [#46385396811](https://github.com/saviornt/Zentronic/actions/runs/46385396811) |
 
-Every current code PR head in #9–#27 and #29–#30 has a successful CI workflow. PR #28 is the final documentation-only acceptance reconciliation PR; push CI #46385388952 and PR-event CI #46385396811 both passed on head `320525e096cf6f4980176fa95d5f85bd5be5dd74`. The workflow validates Python 3.14, PostgreSQL integration, Ruff formatting and lint, strict typing, migration upgrade and rollback/retry, PostgreSQL backup/restore, tests, Bandit, dependency audit, secret detection, dependency review, and Trivy repository security analysis.
+Historical validation: the code PR heads #9–#27 and #29–#30 and final reconciliation PR #28 each recorded successful CI runs in their PR history. Those results establish the recorded PR-head validation at the time; they do not replace a fresh run against the current merged `main` commit. The configured workflow includes Python 3.14, PostgreSQL integration, Ruff formatting and lint, strict typing, migration upgrade and rollback/retry, PostgreSQL backup/restore, tests, Bandit, dependency audit, secret detection, dependency review, and Trivy repository security analysis.
 
 ## Merge sequence
 
@@ -42,7 +42,7 @@ For each PR:
 4. Inspect the updated diff against main for duplicate, missing, or unrelated changes.
 5. Merge only after checks pass and review is complete.
 
-Do not merge a child PR while its prerequisite changes are unmerged. Do not bypass branch protection or required checks. PR #28 is the final documentation-only PR and is based on PR #30. No PR is merged by this readiness assessment.
+Historical stack merge order: PRs #9–#27, followed by #29, #30, and finally #28, after each child was retargeted/revalidated against its merged prerequisites. The stack has since been merged into `main`. Do not bypass branch protection or required checks; the remaining gate is fresh current-main CI and a clean post-merge audit. This document records readiness evidence and does not authorize any additional merge.
 
 ## Remaining deployment acceptance
 
