@@ -229,9 +229,7 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
             audit_events = list(
                 (
                     await session.scalars(
-                        select(AuditEvent).where(
-                            AuditEvent.organization_id == organization.id
-                        )
+                        select(AuditEvent).where(AuditEvent.organization_id == organization.id)
                     )
                 ).all()
             )
