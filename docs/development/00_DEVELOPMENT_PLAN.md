@@ -85,7 +85,7 @@ The platform will be developed through six major phases. The phases describe the
 
 ### Phase 1 — Platform Foundation
 
-**Status:** Repository implementation acceptance complete on `f2a31c983c580d4710c9590f1300956ab11b177e`; full CI #1294 passed. Production deployment acceptance remains a separate environment-specific gate in `docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md`.
+**Status:** Repository implementation acceptance complete on `f2a31c983c580d4710c9590f1300956ab11b177e`; full CI #1294 passed. Production deployment acceptance remains a separate environment-specific gate tracked under [Phase 1 deployment acceptance in the Milestones Task List](Milestones%20Task%20List.md#phase-1-deployment-acceptance--per-environment).
 
 **Objective:** Establish the runnable, secure, modular application foundation on which all other platform capabilities depend.
 
@@ -277,6 +277,7 @@ The intended document sequence is:
 | Document | Intended purpose |
 |---|---|
 | `00 - DEVELOPMENT_PLAN.md` | Overall development strategy, phases, dependencies, and governance |
+| `Milestones Task List.md` | Central rolling checklist for tasks, features, milestones, phase acceptance, and evidence; the only progress checkbox register |
 | `01_Platform_Foundation.md` | Detailed Phase 1 scope, work breakdown, dependencies, acceptance criteria, and PR sequence |
 | `02_Durable_Execution_and_Workflow.md` | Detailed Phase 2 native workflow implementation plan |
 | `03_Universal_Components_and_Data_Plane.md` | Detailed Phase 3 implementation plan |
@@ -285,6 +286,8 @@ The intended document sequence is:
 | `06_Distributed_Architecture_and_Ecosystem_Expansion.md` | Detailed Phase 6 implementation plan |
 
 These filenames describe the intended planning structure. A phase-specific document should be created when that phase is ready for detailed planning; the presence of a planned filename in this table does not mean the document already exists.
+
+The [Milestones Task List](Milestones%20Task%20List.md) is the single progress-tracking checklist across all phases. Phase plans and specifications define requirements and acceptance criteria; their acceptance criteria are written as requirements, not maintained as a second progress checklist. Update the central task list as work advances, and revise it whenever scope, dependencies, or implementation findings change.
 
 A phase-specific plan should define, at minimum:
 
@@ -385,7 +388,7 @@ This plan must be reviewed when:
 - A new specification introduces a capability or contract that changes the roadmap.
 - Implementation experience identifies a material risk or a better sequence.
 
-Roadmap revisions must preserve the purpose of the document: a concise, authoritative overview of how Zentronic development is organized. Detailed task lists and implementation-specific decisions belong in the phase plans, specifications, or linked decision records.
+Roadmap revisions must preserve the purpose of the document: a concise, authoritative overview of how Zentronic development is organized. Detailed requirements and implementation-specific decisions belong in the phase plans, specifications, or linked decision records. The Milestones Task List is intentionally a rolling document, not a fixed baseline: keep it synchronized with the current roadmap and phase plans, and update it as tasks, dependencies, priorities, and acceptance evidence evolve.
 
 ---
 
