@@ -102,6 +102,15 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             assert secret_value == b"secret-value-not-stored-in-plaintext"
             with pytest.raises(KeyError):
                 await container.secret_service.read(session, other_principal, secret_id=secret.id)
+            denied_secret_audit = await session.scalar(
+                select(AuditEvent.id).where(
+                    AuditEvent.action == "secret.read",
+                    AuditEvent.outcome == "denied",
+                    AuditEvent.organization_id == other_organization.id,
+                    AuditEvent.principal_id == user.id,
+                )
+            )
+            assert denied_secret_audit is not None
 
             updated_secret = await container.secret_service.update(
                 session,
