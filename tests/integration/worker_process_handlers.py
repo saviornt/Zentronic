@@ -10,9 +10,7 @@ from zentronic.infrastructure.tasks.worker import (
 )
 
 
-async def _process_handler(
-    context: TaskExecutionContext, payload: dict[str, Any]
-) -> None:
+async def _process_handler(context: TaskExecutionContext, payload: dict[str, Any]) -> None:
     """Block on first launch or complete after a supervised restart."""
     marker = Path(str(payload["marker"]))
     if payload["mode"] == "block":
