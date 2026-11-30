@@ -42,7 +42,7 @@ The main CI workflow runs the same command on a disposable database.
 | Combined database, artifact and key recovery | Codex Cloud, Docker PostgreSQL 18, November 30, 2026. Application baseline `07b8d65777fb28a8f3442a7616d8fd6f26a08ee2`. | Restored revision `0020_audit_integrity`, matched the restored artifact to its database digest and size, and decrypted the restored secret using the separately restored key. |
 | Combined audit and historical-key recovery | Codex Cloud disposable Docker PostgreSQL 18, November 30, 2026. Application base `59d16d2`. Command: `bash scripts/reference_postgres_recovery.sh`. | Backup, restore, restored MFA proof, and offline audit verification took 2,168 ms together. Both exports verified against the restored public key and contained identical nonempty histories. Rotation changed one secret and one MFA factor. The second pass changed zero, and verification with only the new key succeeded. |
 
-## Additional reference evidence (individual PR heads; combined acceptance pending)
+## Additional reference evidence (individual PR heads and merged validation)
 
 | Scope | Reviewed source and CI | Recorded result |
 | --- | --- | --- |
@@ -60,10 +60,13 @@ ZENTRONIC_REFERENCE_INGRESS=1 uv run --locked pytest -q tests/integration/test_a
 uv run --locked pytest -q tests/integration/test_task_worker_acceptance.py tests/unit/test_tracing.py
 ```
 
-## Evidence still required
+## Merged reference validation
 
-- Validate the combined candidate [#122](https://github.com/saviornt/Zentronic/pull/122) and its eventual merged revision; individual PR success is not combined acceptance.
-- Reference metrics collection and alert evaluation require separate evidence; target-environment alert delivery and configuration remain under #105.
+Combined candidate [#122](https://github.com/saviornt/Zentronic/pull/122) merged at `4c9492a20d7ceb9b8154dffc71b75601b66f9c27`. Subsequent governance PR #124 merged at `16dc821b84cd15cac19bb6737206b79d0f074823`. [Full main CI](https://github.com/saviornt/Zentronic/actions/runs/46538329257) passed on that revision. The [Python and PostgreSQL job](https://github.com/saviornt/Zentronic/actions/runs/46538329257/job/142270098385) passed the combined reference recovery drill and reported 144 tests passed, three warnings, no skips. Both `ZENTRONIC_REFERENCE_INGRESS` and `ZENTRONIC_REFERENCE_METRICS` were enabled.
+
+The merged `tests/integration/test_metrics_security_acceptance.py` exercises a disposable Prometheus v3.5.0 collector against loopback HTTP: authenticated scrape up, unauthenticated scrape down, only the denied target alert firing, actual application metric samples collected, and generated credential absent from the inspected collector responses. Reproduce with `ZENTRONIC_REFERENCE_METRICS=1 uv run --locked pytest -q tests/integration/test_metrics_security_acceptance.py` on a Docker-capable Linux reference environment. This does not establish production TLS, dashboard configuration or external alert delivery.
+
+## Target-environment evidence still required
 - [Target-environment operational acceptance](https://github.com/saviornt/Zentronic/issues/105) carries the full deployment checklist forward. Record actual deployment evidence and approval there.
 - Each deployment needs an approved RPO/RTO, measured full recovery, tested
   off-host backups and audit retention, and evidence of key custody and recovery.
