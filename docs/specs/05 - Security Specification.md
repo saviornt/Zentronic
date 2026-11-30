@@ -1721,6 +1721,10 @@ This section resolves the initial implementation choices for the platform founda
 - A JWT's embedded roles or permissions MUST NOT be treated as authoritative beyond its explicitly documented lifetime and revocation model. High-risk operations MUST resolve current authorization state.
 - API credentials MUST be stored as digests, scoped, revocable, and auditable.
 
+- A newly generated long-lived service client secret MAY be disclosed exactly once in the authorized creation or rotation response. Only its one-way digest MUST be persisted; the secret MUST NOT be retrievable through later API reads or logs.
+- Service client credentials MUST be exchanged only through a dedicated authentication endpoint for short-lived, explicitly scoped access tokens. Token responses MUST be non-cacheable, issuance MUST be throttled, and the service identity's current active/revocation state MUST be checked when the token is used.
+- Credential rotation MUST revoke the replaced client credential. Service identity revocation MUST immediately prevent further use of tokens associated with that identity.
+
 ### 16.3 OAuth and delegated access
 
 - The platform MUST NOT implement the OAuth 2.0 Resource Owner Password Credentials grant.
