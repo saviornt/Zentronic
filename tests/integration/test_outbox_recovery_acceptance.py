@@ -115,7 +115,6 @@ async def test_expired_outbox_lease_is_reclaimed_and_stale_dispatcher_is_fenced(
         await engine.dispose()
 
 
-
 class FailingTransport:
     """Transport that deterministically exhausts the configured retry budget."""
 
@@ -193,15 +192,9 @@ async def test_outbox_terminal_failure_and_retention_cleanup() -> None:
         cutoff = datetime.now(UTC) - timedelta(days=1)
         async with factory() as session, session.begin():
             outbox = Outbox()
-            assert await outbox.purge_failed(
-                session, failed_before=cutoff, limit=100
-            ) == 1
-            assert await outbox.purge_delivered(
-                session, delivered_before=cutoff, limit=100
-            ) == 1
-            assert await outbox.purge_processed(
-                session, processed_before=cutoff, limit=100
-            ) == 1
+            assert await outbox.purge_failed(session, failed_before=cutoff, limit=100) == 1
+            assert await outbox.purge_delivered(session, delivered_before=cutoff, limit=100) == 1
+            assert await outbox.purge_processed(session, processed_before=cutoff, limit=100) == 1
 
         async with factory() as session:
             assert await session.get(OutboxEvent, failed_id) is None
