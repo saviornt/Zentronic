@@ -1,13 +1,23 @@
 """HTTP acceptance for encrypted password-reset delivery and one-time consumption."""
 
+import asyncio
 import base64
 import hashlib
 import os
+import ssl
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pydantic import SecretStr
 from sqlalchemy import select
 
@@ -16,6 +26,7 @@ from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models import OutboxEvent
 from zentronic.infrastructure.database.models_identity import AuthSession
 from zentronic.infrastructure.email.outbox import PASSWORD_RESET_EVENT, SMTPOutboxTransport
+from zentronic.infrastructure.email.smtp import SMTPEmailSender
 
 
 pytestmark = pytest.mark.skipif(
@@ -24,23 +35,90 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-class CaptureEmailSender:
-    """Capture the rendered recovery email without contacting an SMTP server."""
+@pytest.fixture
+async def reference_smtp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[tuple[SMTPEmailSender, list[EmailMessage]]]:
+    """Provide an isolated TLS SMTP receiver that stores messages only in memory."""
+    cert = tmp_path / "smtp-cert.pem"
+    key = tmp_path / "smtp-key.pem"
+    private_key = Ed25519PrivateKey.generate()
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(UTC)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(private_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=1))
+        .not_valid_after(now + timedelta(minutes=5))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False)
+        .sign(private_key, algorithm=None)
+    )
+    cert.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    key.write_bytes(
+        private_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    key.chmod(0o600)
+    monkeypatch.setenv("SSL_CERT_FILE", str(cert))
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    messages: list[EmailMessage] = []
+    parser = BytesParser(policy=policy.default)
 
-    def __init__(self) -> None:
-        """Start with an empty captured-email list."""
+    async def receive(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            writer.write(b"220 reference-smtp ESMTP\r\n")
+            await writer.drain()
+            while command := await reader.readline():
+                verb = command.split(maxsplit=1)[0].upper()
+                if verb == b"DATA":
+                    writer.write(b"354 End with a single dot\r\n")
+                    await writer.drain()
+                    lines = []
+                    while (line := await reader.readline()) not in (b".\r\n", b""):
+                        lines.append(line[1:] if line.startswith(b"..") else line)
+                    if not line:
+                        return
+                    messages.append(parser.parsebytes(b"".join(lines)))
+                    writer.write(b"250 Accepted\r\n")
+                elif verb == b"QUIT":
+                    writer.write(b"221 Closing\r\n")
+                    await writer.drain()
+                    return
+                elif verb in {b"EHLO", b"MAIL", b"RCPT"}:
+                    writer.write(b"250 reference-smtp\r\n")
+                else:
+                    writer.write(b"502 Unsupported command\r\n")
+                await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
 
-        self.messages: list[dict[str, str]] = []
-
-    async def send(self, *, recipient: str, subject: str, body: str) -> None:
-        """Capture the message without contacting an SMTP server."""
-
-        self.messages.append({"recipient": recipient, "subject": subject, "body": body})
+    async with await asyncio.start_server(receive, "127.0.0.1", 0, ssl=tls) as server:
+        smtp = SMTPEmailSender(
+            host="localhost",
+            port=server.sockets[0].getsockname()[1],
+            sender="reset@example.test",
+            starttls=False,
+            implicit_tls=True,
+        )
+        yield smtp, messages
 
 
 @pytest.mark.asyncio
-async def test_password_reset_http_delivery_consumption_and_session_revocation(tmp_path) -> None:
+async def test_password_reset_http_delivery_consumption_and_session_revocation(
+    tmp_path: Path,
+    reference_smtp: tuple[SMTPEmailSender, list[EmailMessage]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """The HTTP flow delivers an encrypted outbox token and consumes it exactly once."""
+    caplog.set_level("INFO")
     settings = Settings(
         environment="test",
         database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
@@ -125,7 +203,7 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(t
             )
             encoded = event.payload["encrypted_token"]
             assert isinstance(encoded, str)
-            sender = CaptureEmailSender()
+            sender, messages = reference_smtp
             assert container.secrets is not None
             transport = SMTPOutboxTransport(sender, container.secrets)
             await transport.publish(
@@ -133,17 +211,17 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(t
                 event_type=event.event_type,
                 payload=dict(event.payload),
             )
-            assert len(sender.messages) == 1
-            message = sender.messages[0]
-            assert message["recipient"] == email
-            assert message["subject"] == "Zentronic account password reset"
-            raw_token = message["body"].split("One-time token: ", 1)[1].splitlines()[0]
+            assert len(messages) == 1
+            message = messages[0]
+            assert message["To"] == email
+            assert message["From"] == "reset@example.test"
+            assert message["Subject"] == "Zentronic account password reset"
+            body = message.get_content()
+            assert isinstance(body, str)
+            raw_token = body.split("One-time token: ", 1)[1].splitlines()[0]
             assert raw_token
             assert raw_token not in str(event.payload)
-            assert (
-                f"POST {settings.public_base_url}/api/v1/auth/password-reset/complete"
-                in message["body"]
-            )
+            assert f"POST {settings.public_base_url}/api/v1/auth/password-reset/complete" in body
 
             completed = await client.post(
                 "/api/v1/auth/password-reset/complete",
@@ -179,3 +257,4 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(t
             )
             assert unknown.status_code == requested.status_code
             assert unknown.json() == requested.json()
+            assert raw_token not in caplog.text
