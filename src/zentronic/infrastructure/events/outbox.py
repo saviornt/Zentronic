@@ -114,8 +114,10 @@ class Outbox:
         )
         if not ids:
             return 0
-        result = await session.execute(delete(OutboxEvent).where(OutboxEvent.id.in_(ids)))
-        return int(result.rowcount or 0)
+        result = await session.execute(
+            delete(OutboxEvent).where(OutboxEvent.id.in_(ids)).returning(OutboxEvent.id)
+        )
+        return len(result.scalars().all())
 
     async def rotate_encrypted_payloads(
         self,
