@@ -88,7 +88,9 @@ class WorkflowRegistryService:
         )
 
     @staticmethod
-    def _canonical_definition(definition: WorkflowDefinitionDocument) -> tuple[dict[str, object], str]:
+    def _canonical_definition(
+        definition: WorkflowDefinitionDocument,
+    ) -> tuple[dict[str, object], str]:
         """Serialize the validated document canonically and return its SHA-256 digest."""
         document = definition.model_dump(mode="json")
         canonical = json.dumps(
@@ -113,7 +115,9 @@ class WorkflowRegistryService:
         if not name or name != name.strip() or len(name) > 160:
             raise ValueError("Workflow name must be 1-160 trimmed characters")
         if not _SLUG.fullmatch(slug) or len(slug) > 160:
-            raise ValueError("Workflow slug must be lowercase alphanumeric words separated by hyphens")
+            raise ValueError(
+                "Workflow slug must be lowercase alphanumeric words separated by hyphens"
+            )
         if len(description) > 2000:
             raise ValueError("Workflow description exceeds 2000 characters")
 
