@@ -5,6 +5,8 @@
 **Phase plans:** [Phase 1](01_Platform_Foundation.md) · [Phase 2](02_Durable_Execution_and_Workflow.md) · [Phase 3](03_Universal_Components_and_Data_Plane.md) · [Phase 4](04_Model_Infrastructure.md) · [Phase 5](05_Harness_Runtime_and_Operational_Maturity.md) · [Phase 6](06_Distributed_Architecture_and_Ecosystem_Expansion.md)
 **Status:** Rolling document — maintained throughout development; not a frozen or exhaustive specification.
 **GitHub tracking:** [Open milestone and phase issues](https://github.com/saviornt/Zentronic/issues?q=is%3Aissue+is%3Aopen) coordinate work; this document remains the roadmap-level progress register.
+**Checkpoint plan:** [Development Checkpoints](DEVELOPMENT_CHECKPOINTS.md) defines active checkpoint scope and sequence; this list remains the canonical acceptance register.
+**Persistent development state:** [Autonomous Development Journal (#123)](https://github.com/saviornt/Zentronic/issues/123) records execution state, session handoffs, and checkpoint evidence, not roadmap acceptance.
 
 ---
 
@@ -30,7 +32,7 @@ This document is the **single progress-tracking checklist** for Zentronic's deve
 - **In progress** may be noted beside an unchecked item with its active PR/branch; it does not change checkbox semantics.
 - **Deferred / conditional** work remains unchecked and must state its dependency or reason. If it is intentionally outside a phase's approved scope, identify the owning later phase.
 
-This list does not replace GitHub issues, pull requests, formal GitHub milestones, specifications, or architecture decision records. GitHub PRs remain the reviewable delivery mechanism; this document is the consolidated roadmap-level progress view.
+This list does not replace GitHub issues, pull requests, formal GitHub milestones, specifications, or architecture decision records. The permanently open development journal (#123) complements this list; its entries never change checkbox semantics. GitHub PRs remain the reviewable delivery mechanism; this document is the consolidated roadmap-level progress view.
 
 ---
 
@@ -38,7 +40,9 @@ This list does not replace GitHub issues, pull requests, formal GitHub milestone
 
 These responsibilities apply continuously and must be completed for each affected feature or phase.
 
+- [ ] Read the latest relevant journal entries in [#123](https://github.com/saviornt/Zentronic/issues/123), reconcile with live GitHub state, and resume the next eligible task.
 - [ ] Inspect current `main`, relevant specifications, phase plans, existing implementations, dependencies, open PRs, and CI before implementation.
+- [ ] Append meaningful progress, actual validation, blockers, checkpoint reports, and actionable handoffs to #123 during execution; preserve history, redact sensitive data, and coordinate overlapping workstreams. Journal entries do not authorize changes or establish acceptance.
 - [ ] Confirm subsystem ownership and preserve the platform-level versus harness-level orchestration boundary.
 - [ ] Define explicit interfaces, authorization context, data ownership, lifecycle, failure behavior, and compatibility impact before adding cross-subsystem behavior.
 - [ ] Use focused branches and pull requests; never commit directly to `main`.
