@@ -276,7 +276,7 @@ The intended document sequence is:
 
 | Document | Intended purpose |
 |---|---|
-| `00 - DEVELOPMENT_PLAN.md` | Overall development strategy, phases, dependencies, and governance |
+| `00_DEVELOPMENT_PLAN.md` | Overall development strategy, phases, dependencies, and governance |
 | `Milestones Task List.md` | Central rolling checklist for tasks, features, milestones, phase acceptance, and evidence; the only progress checkbox register |
 | `01_Platform_Foundation.md` | Detailed Phase 1 scope, work breakdown, dependencies, acceptance criteria, and PR sequence |
 | `02_Durable_Execution_and_Workflow.md` | Detailed Phase 2 native workflow implementation plan |
