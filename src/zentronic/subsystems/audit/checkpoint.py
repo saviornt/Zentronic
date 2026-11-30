@@ -100,10 +100,12 @@ def verify_signed_export(document: dict[str, Any], public_key_pem: bytes) -> tup
         raise ValueError("Audit checkpoint verification key must be Ed25519")
     if document.get("format") != _FORMAT or document.get("signature_algorithm") != "Ed25519":
         return False, "Unsupported audit export format or signature algorithm"
+    checkpoint = document.get("checkpoint")
+    if not isinstance(checkpoint, dict) or checkpoint.get("version") != 1:
+        return False, "Unsupported audit checkpoint version"
     if document.get("public_key_fingerprint") != _public_key_fingerprint(public_key):
         return False, "Audit checkpoint public-key fingerprint mismatch"
 
-    checkpoint = document.get("checkpoint")
     events = document.get("events")
     signature_text = document.get("signature")
     if not isinstance(checkpoint, dict) or not isinstance(events, list):
@@ -113,7 +115,7 @@ def verify_signed_export(document: dict[str, Any], public_key_pem: bytes) -> tup
     try:
         signature = base64.b64decode(signature_text, validate=True)
         public_key.verify(signature, _canonical_json(checkpoint))
-    except ValueError, TypeError, InvalidSignature:
+    except (ValueError, TypeError, InvalidSignature):
         return False, "Audit checkpoint signature is invalid"
 
     previous_hash = _GENESIS_HASH
@@ -125,6 +127,8 @@ def verify_signed_export(document: dict[str, Any], public_key_pem: bytes) -> tup
             organization_id = UUID(item["organization_id"]) if item["organization_id"] else None
             principal_id = UUID(item["principal_id"]) if item["principal_id"] else None
             created_at = datetime.fromisoformat(item["created_at"])
+            previous_event_hash = item["previous_hash"]
+            event_hash = item["event_hash"]
             expected = _event_digest(
                 event_id=event_id,
                 organization_id=organization_id,
@@ -134,13 +138,13 @@ def verify_signed_export(document: dict[str, Any], public_key_pem: bytes) -> tup
                 request_id=item["request_id"],
                 detail=item["detail"],
                 created_at=created_at,
-                previous_hash=item["previous_hash"],
+                previous_hash=previous_event_hash,
             )
-        except KeyError, TypeError, ValueError:
+        except (KeyError, TypeError, ValueError):
             return False, "Audit export contains a malformed event"
-        if item["previous_hash"] != previous_hash or item["event_hash"] != expected:
+        if previous_event_hash != previous_hash or event_hash != expected:
             return False, "Exported audit event chain is invalid"
-        previous_hash = item["event_hash"]
+        previous_hash = event_hash
 
     expected_count = checkpoint.get("event_count")
     expected_first = events[0]["id"] if events else None
