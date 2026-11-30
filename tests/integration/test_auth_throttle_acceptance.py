@@ -42,7 +42,7 @@ async def test_repeated_login_failures_lock_email_and_ip_identifiers(tmp_path) -
             )
 
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app),
+            transport=httpx.ASGITransport(app=app, client=("192.0.2.77", 12345)),
             base_url="http://zentronic.test",
         ) as client:
             statuses = []
