@@ -43,7 +43,7 @@ async def test_audit_events_commit_and_rollback_with_the_protected_transaction()
                 outcome="success",
                 organization_id=organization.id,
                 principal_id=user.id,
-                detail="non-sensitive acceptance event",
+                detail="rotated_records=1",
             )
 
         with pytest.raises(RuntimeError, match="rollback"):
@@ -65,7 +65,7 @@ async def test_audit_events_commit_and_rollback_with_the_protected_transaction()
             )
             assert committed is not None
             assert committed.outcome == "success"
-            assert committed.detail == "non-sensitive acceptance event"
+            assert committed.detail == "rotated_records=1"
             assert rolled_back is None
     finally:
         await engine.dispose()
