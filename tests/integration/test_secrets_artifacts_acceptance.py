@@ -137,6 +137,33 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             assert updated_secret.deleted_at is not None
             assert updated_secret.ciphertext == b""
 
+            secret_audit_actions = set(
+                (
+                    await session.scalars(
+                        select(AuditEvent.action).where(
+                            AuditEvent.organization_id == organization.id,
+                            AuditEvent.principal_id == user.id,
+                            AuditEvent.action.in_(
+                                (
+                                    "secret.created",
+                                    "secret.read",
+                                    "secret.updated",
+                                    "secret.deleted",
+                                    "secret.encryption_key_rotated",
+                                )
+                            ),
+                        )
+                    )
+                ).all()
+            )
+            assert secret_audit_actions == {
+                "secret.created",
+                "secret.read",
+                "secret.updated",
+                "secret.deleted",
+                "secret.encryption_key_rotated",
+            }
+
             artifact, first_version = await container.artifact_service.create(
                 session,
                 principal,
