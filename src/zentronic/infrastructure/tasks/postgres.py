@@ -1,6 +1,7 @@
 """PostgreSQL task queue primitives using row-level locking."""
 
 from datetime import UTC, datetime, timedelta
+import json
 import re
 from uuid import UUID
 
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 
+_SENSITIVE_KEYS = {"password", "passwd", "secret", "client_secret", "access_token", "refresh_token", "api_key", "authorization", "credential", "credentials"}
 _SCOPE = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 
@@ -33,6 +35,26 @@ class PostgresTaskQueue:
 
         if not task_type or len(task_type) > 160:
             raise ValueError("Invalid task type")
+        try:
+            serialized_payload = json.dumps(payload, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Task payload must be JSON-serializable") from exc
+        if len(serialized_payload.encode("utf-8")) > 1_048_576:
+            raise ValueError("Task payload exceeds the 1 MiB limit")
+
+        def contains_sensitive_key(value: object) -> bool:
+            if isinstance(value, dict):
+                return any(
+                    str(key).casefold() in _SENSITIVE_KEYS
+                    or contains_sensitive_key(child)
+                    for key, child in value.items()
+                )
+            if isinstance(value, list):
+                return any(contains_sensitive_key(child) for child in value)
+            return False
+
+        if contains_sensitive_key(payload):
+            raise ValueError("Task payload must reference secrets, not embed credentials")
         if not 1 <= max_attempts <= 20:
             raise ValueError("max_attempts must be between 1 and 20")
         if idempotency_key is not None and not 1 <= len(idempotency_key) <= 255:
@@ -110,7 +132,9 @@ class PostgresTaskQueue:
                         TaskRecord.status == "leased",
                         TaskRecord.lease_expires_at < now,
                     )
+                    .order_by(TaskRecord.lease_expires_at)
                     .with_for_update(skip_locked=True)
+                    .limit(500)
                 )
             ).all()
         )
