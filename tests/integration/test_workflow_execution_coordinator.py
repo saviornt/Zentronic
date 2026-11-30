@@ -31,10 +31,32 @@ from zentronic.subsystems.workflows.coordinator import (
     WorkflowExecutionCoordinator,
     WorkflowExecutionIdempotencyConflict,
 )
+from zentronic.subsystems.workflows.definitions import WorkflowTaskType
+from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
 from zentronic.subsystems.workflows.execution import (
     WorkflowExecutionStatus,
     WorkflowExecutionTransitionError,
 )
+
+
+
+
+class _TestWorkflowTaskHandler:
+    """Explicit test double; never registered by production startup."""
+
+    async def validate(self, task_definition, context) -> None:
+        return None
+
+    async def execute(self, task_definition, context):
+        from zentronic.subsystems.workflows.handlers import WorkflowTaskResult
+
+        return WorkflowTaskResult(output_data={})
+
+    async def cancel(self, task_execution_id) -> None:
+        return None
+
+    async def recover(self, task_execution_id, context):
+        return None
 
 
 pytestmark = pytest.mark.skipif(
@@ -101,6 +123,12 @@ async def test_coordinator_creates_idempotent_execution_and_serializes_transitio
             coordinator = WorkflowExecutionCoordinator(
                 PersistentAuthorizationService(),
                 AuditService(),
+                handler_registry=WorkflowTaskHandlerRegistry(
+                    {
+                        WorkflowTaskType.TRANSFORM: _TestWorkflowTaskHandler(),
+                        WorkflowTaskType.CONDITION: _TestWorkflowTaskHandler(),
+                    }
+                ),
             )
             key = f"request-{uuid4()}"
             execution = await coordinator.create_execution(

@@ -25,8 +25,29 @@ from zentronic.subsystems.workflows.definitions import (
     WorkflowTaskDefinition,
     WorkflowTaskType,
 )
+from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
 from zentronic.subsystems.workflows.service import WorkflowRegistryService
 from zentronic.subsystems.workflows.validation import WorkflowDefinitionValidationError
+
+
+
+
+class _TestWorkflowTaskHandler:
+    """Explicit test double; never registered by production startup."""
+
+    async def validate(self, task_definition, context) -> None:
+        return None
+
+    async def execute(self, task_definition, context):
+        from zentronic.subsystems.workflows.handlers import WorkflowTaskResult
+
+        return WorkflowTaskResult(output_data={})
+
+    async def cancel(self, task_execution_id) -> None:
+        return None
+
+    async def recover(self, task_execution_id, context):
+        return None
 
 
 pytestmark = pytest.mark.skipif(
@@ -65,6 +86,12 @@ async def test_registry_creates_validated_versions_and_publishes_immutably() -> 
             service = WorkflowRegistryService(
                 PersistentAuthorizationService(),
                 AuditService(),
+                handler_registry=WorkflowTaskHandlerRegistry(
+                    {
+                        WorkflowTaskType.TRANSFORM: _TestWorkflowTaskHandler(),
+                        WorkflowTaskType.APPROVAL: _TestWorkflowTaskHandler(),
+                    }
+                ),
             )
             workflow = await service.create_workflow(
                 session,

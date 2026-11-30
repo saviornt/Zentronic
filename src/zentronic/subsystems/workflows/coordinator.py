@@ -19,6 +19,7 @@ from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.workflows.definitions import WorkflowDefinitionDocument
+from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
 from zentronic.subsystems.workflows.execution import (
     WorkflowExecutionStateMachine,
     WorkflowExecutionStatus,
@@ -55,10 +56,12 @@ class WorkflowExecutionCoordinator:
         authorization: PersistentAuthorizationService,
         audit: AuditService,
         validator: WorkflowDefinitionValidator | None = None,
+        handler_registry: WorkflowTaskHandlerRegistry | None = None,
     ) -> None:
         self._authorization = authorization
         self._audit = audit
         self._validator = validator or WorkflowDefinitionValidator()
+        self._handler_registry = handler_registry or WorkflowTaskHandlerRegistry()
 
     @staticmethod
     def _validate_json_object(name: str, value: dict[str, object]) -> None:
@@ -201,6 +204,7 @@ class WorkflowExecutionCoordinator:
 
         definition = WorkflowDefinitionDocument.model_validate(version.definition)
         self._validator.validate(definition)
+        await self._handler_registry.validate_definition(definition)
         execution = WorkflowExecutionRecord(
             organization_id=principal.organization_id,
             workflow_id=workflow.id,
