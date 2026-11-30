@@ -18,7 +18,7 @@ The current PR stack implements and validates those requirements. PR #29 supplie
 | Authorization and service-principal tenant/resource boundaries | #13, #20, #24 | [#46380926722](https://github.com/saviornt/Zentronic/actions/runs/46380926722) |
 | Durable task execution, worker recovery and platform/harness queue isolation | #14, #22 | [#46379746040](https://github.com/saviornt/Zentronic/actions/runs/46379746040) |
 | Authenticated metrics and OTLP lifecycle/export behavior | #15, #16 | [#46368167138](https://github.com/saviornt/Zentronic/actions/runs/46368167138) |
-| Secret recovery evidence and migration rollback/retry | #17, #18 | [#46368787474](https://github.com/saviornt/Zentronic/actions/runs/46368787474) |
+| Secret recovery evidence and migration rollback/retry | #17, #18 | [#46369032529](https://github.com/saviornt/Zentronic/actions/runs/46369032529) |
 | Real subsystem health and bounded shutdown observability | #19 | [#46372719374](https://github.com/saviornt/Zentronic/actions/runs/46372719374) |
 | API-to-subsystem service boundaries and typed projections | #23, #24, #25 | [#46380947707](https://github.com/saviornt/Zentronic/actions/runs/46380947707) |
 | Database table ownership and cross-subsystem dependency enforcement | #26 | [#46381047040](https://github.com/saviornt/Zentronic/actions/runs/46381047040) |
