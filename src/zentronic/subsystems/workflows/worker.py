@@ -16,11 +16,12 @@ from zentronic.infrastructure.database.models_workflows import (
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.infrastructure.tasks.worker import TaskExecutionContext, TaskHandlerRegistration
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.tasks.service import TaskSubmissionService
 from zentronic.subsystems.workflows.coordinator import (
     WorkflowExecutionCoordinator,
+    WorkflowTaskCancellationNotRequested,
     WorkflowTaskWorkerClaim,
 )
 from zentronic.subsystems.workflows.definitions import WorkflowDefinitionDocument
@@ -232,10 +233,20 @@ class WorkflowTaskQueueHandler:
             if len(serialized_output.encode("utf-8")) > 1_048_576:
                 raise ValueError("Workflow task output exceeds the 1 MiB limit")
         except asyncio.CancelledError:
-            # The platform worker uses cancellation for both lease loss and queue
-            # cancellation. Neither proves that Workflow cancellation was requested;
-            # leave the logical attempt running so a new lease owner can recover it.
-            # Workflow-owned cancellation orchestration is implemented separately.
+            if attempt_claimed and worker_context.cancellation_requested.is_set():
+                try:
+                    async with self._session_factory() as session, session.begin():
+                        await self._coordinator.fail_task_attempt(
+                            session,
+                            claim,
+                            execution_id=execution_id,
+                            task_execution_id=task_execution_id,
+                            error_code="TASK_CANCELLED",
+                            cancelled=True,
+                        )
+                except AuthorizationDenied, WorkflowTaskCancellationNotRequested:
+                    # A lost lease or a queue-only signal cannot settle Workflow state.
+                    pass
             raise
         except Exception as exc:
             if not attempt_claimed:

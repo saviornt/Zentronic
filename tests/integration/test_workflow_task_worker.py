@@ -1,6 +1,8 @@
 """PostgreSQL acceptance for Workflow task execution through the durable platform worker."""
 
+import asyncio
 import os
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -22,9 +24,9 @@ from zentronic.infrastructure.database.models_workflows import (
     WorkflowTaskExecutionRecord,
     WorkflowVersionRecord,
 )
-from zentronic.infrastructure.tasks.worker import TaskWorker
+from zentronic.infrastructure.tasks.worker import TaskExecutionContext, TaskWorker
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.tasks.service import TaskSubmissionService
 from zentronic.subsystems.workflows.coordinator import (
@@ -334,6 +336,13 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 delegated_scopes=tuple(queued.delegated_scopes),
                 attempt_number=1,
             )
+            with pytest.raises(AuthorizationDenied, match="persisted task delegation"):
+                await coordinator.start_task_attempt(
+                    session,
+                    replace(claim, submitted_by_user_id=uuid4()),
+                    execution_id=cancellation_id,
+                    task_execution_id=task_execution_id,
+                )
             await coordinator.start_task_attempt(
                 session, claim, execution_id=cancellation_id, task_execution_id=task_execution_id
             )
@@ -369,11 +378,33 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 session, claim, **cancellation_args, error_code="TASK_CANCELLED", cancelled=True
             )
             await transaction.rollback()
-        async with factory() as session, session.begin():
+        async with factory() as session:
             row = await session.get(WorkflowExecutionRecord, cancellation_id)
             assert row is not None and row.status == "cancelling"
             stored_task = await session.get(WorkflowTaskExecutionRecord, task_execution_id)
             assert stored_task is not None and stored_task.status == "running"
+
+        context = TaskExecutionContext(
+            task_id=claim.queue_task_id,
+            organization_id=organization_id,
+            worker_id=worker_id,
+            execution_target="platform",
+            submitted_by_user_id=user_id,
+            submitted_by_service_identity_id=None,
+            delegated_scopes=claim.delegated_scopes,
+            attempt_number=1,
+            cancellation_requested=asyncio.Event(),
+        )
+        handler = build_workflow_task_handlers(factory)["workflow.task.execute"].handler
+        await handler(
+            context,
+            {
+                "execution_id": str(cancellation_id),
+                "task_execution_id": str(task_execution_id),
+                "attempt_number": 1,
+            },
+        )
+        async with factory() as session, session.begin():
             for _ in range(2):
                 await coordinator.fail_task_attempt(
                     session, claim, **cancellation_args, error_code="TASK_CANCELLED", cancelled=True

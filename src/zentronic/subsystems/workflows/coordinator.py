@@ -34,6 +34,10 @@ from zentronic.subsystems.workflows.execution import (
 from zentronic.subsystems.workflows.validation import WorkflowDefinitionValidator
 
 
+class WorkflowTaskCancellationNotRequested(WorkflowExecutionTransitionError):
+    """A worker attempted to acknowledge cancellation without both durable requests."""
+
+
 class WorkflowExecutionIdempotencyConflict(ValueError):
     """Raised when an idempotency key is reused for a different execution request."""
 
@@ -531,7 +535,7 @@ class WorkflowExecutionCoordinator:
             ValueError: If the persisted task and immutable workflow definition disagree.
 
         """
-        _, execution, task, attempt, principal = await self._load_worker_task_claim(
+        queue_task, execution, task, attempt, principal = await self._load_worker_task_claim(
             session,
             claim,
             execution_id=execution_id,
@@ -550,6 +554,20 @@ class WorkflowExecutionCoordinator:
                 f"Workflow task cannot start from task={task.status}, attempt={attempt.status}"
             )
         status = WorkflowExecutionStatus(execution.status)
+        if (
+            status == WorkflowExecutionStatus.CANCELLING
+            and execution.cancel_requested_at is not None
+            and queue_task.cancel_requested_at is not None
+        ):
+            await self.fail_task_attempt(
+                session,
+                claim,
+                execution_id=execution_id,
+                task_execution_id=task_execution_id,
+                error_code="TASK_CANCELLED",
+                cancelled=True,
+            )
+            return WorkflowTaskStartResult(recovery_required=False, already_terminal=True)
         if status == WorkflowExecutionStatus.QUEUED:
             WorkflowExecutionStateMachine.transition(status, WorkflowExecutionStatus.RUNNING)
             execution.status = WorkflowExecutionStatus.RUNNING.value
@@ -721,6 +739,10 @@ class WorkflowExecutionCoordinator:
     ) -> None:
         """Persist a failed or cancelled attempt and transition its Workflow execution.
 
+        For cancellation, record each acknowledgement while the execution is
+        locked. Emit the terminal execution event only after all queued and
+        running tasks have settled.
+
         Args:
             session: Active database session and caller-owned transaction.
             claim: Queue-verified worker identity and delegated authority.
@@ -757,7 +779,7 @@ class WorkflowExecutionCoordinator:
             or execution.cancel_requested_at is None
             or queue_task.cancel_requested_at is None
         ):
-            raise WorkflowExecutionTransitionError(
+            raise WorkflowTaskCancellationNotRequested(
                 "Workflow task cancellation requires execution and queue cancellation requests"
             )
         target = WorkflowExecutionStatus.CANCELLED if cancelled else WorkflowExecutionStatus.FAILED
@@ -770,9 +792,6 @@ class WorkflowExecutionCoordinator:
         attempt.status = task_status
         attempt.finished_at = now
         attempt.error_code = error_code
-        execution.status = target.value
-        execution.failure_code = None if cancelled else error_code
-        execution.completed_at = now
         await session.flush()
         await self._append_event(
             session,
@@ -786,6 +805,25 @@ class WorkflowExecutionCoordinator:
                 "error_code": error_code,
             },
         )
+        await self._audit.record(
+            session,
+            action="workflow.task.cancelled" if cancelled else "workflow.task.failed",
+            outcome="success",
+            organization_id=claim.organization_id,
+            principal_id=principal.user_id,
+        )
+        if cancelled:
+            active_tasks = await session.scalar(
+                select(func.count(WorkflowTaskExecutionRecord.id)).where(
+                    WorkflowTaskExecutionRecord.execution_id == execution.id,
+                    WorkflowTaskExecutionRecord.status.in_(("queued", "running")),
+                )
+            )
+            if active_tasks:
+                return
+        execution.status = target.value
+        execution.failure_code = None if cancelled else error_code
+        execution.completed_at = now
         await self._append_event(
             session,
             execution,
@@ -796,13 +834,6 @@ class WorkflowExecutionCoordinator:
                 "to_status": target.value,
                 "failure_code": None if cancelled else error_code,
             },
-        )
-        await self._audit.record(
-            session,
-            action="workflow.task.cancelled" if cancelled else "workflow.task.failed",
-            outcome="success",
-            organization_id=claim.organization_id,
-            principal_id=principal.user_id,
         )
         await self._audit.record(
             session,
