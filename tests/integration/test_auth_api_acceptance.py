@@ -66,6 +66,8 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
             )
             assert invalid.status_code == 401
             assert invalid.json()["error"]["message"] == "Invalid credentials"
+            invalid_request_id = invalid.headers.get("x-request-id")
+            assert invalid_request_id is not None
 
             login = await client.post(
                 "/api/v1/auth/login",
@@ -105,6 +107,8 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
                 headers={"X-CSRF-Token": csrf},
             )
             assert confirmation.status_code == 200
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
             recovery_codes = confirmation.json()["recovery_codes"]
             assert len(recovery_codes) == 10
             admin_disable = await client.post(
@@ -196,9 +200,13 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
             assert any(
                 event.action == "identity.login" and event.outcome == "success" for event in events
             )
-            assert any(
-                event.action == "identity.login" and event.outcome == "failure" for event in events
+            failed_login_event = await session.scalar(
+                select(AuditEvent).where(AuditEvent.request_id == invalid_request_id)
             )
+            assert failed_login_event is not None
+            assert failed_login_event.action == "identity.login"
+            assert failed_login_event.outcome == "failure"
+            assert failed_login_event.principal_id is None
             assert any(
                 event.action == "identity.mfa_challenge" and event.outcome == "failure"
                 for event in events
@@ -208,6 +216,6 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
                 secret,
                 recovery_codes[0],
             )
-            for event in events:
+            for event in [*events, failed_login_event]:
                 detail = event.detail or ""
                 assert all(value not in detail for value in sensitive_values)
