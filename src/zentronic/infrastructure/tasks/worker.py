@@ -77,15 +77,19 @@ class TaskWorker:
         *,
         worker_id: str,
         lease_seconds: int = 60,
+        cancellation_grace_seconds: int = 10,
     ) -> None:
         if not worker_id or len(worker_id) > 128:
             raise ValueError("Invalid worker identity")
         if not 15 <= lease_seconds <= 3600:
             raise ValueError("lease_seconds must be between 15 and 3600")
+        if not 0 <= cancellation_grace_seconds <= 60:
+            raise ValueError("cancellation grace must be between 0 and 60 seconds")
         self._factory = factory
         self._handlers = handlers
         self._worker_id = worker_id
         self._lease_seconds = lease_seconds
+        self._cancellation_grace_seconds = cancellation_grace_seconds
         self._queue = PostgresTaskQueue()
 
     async def _heartbeat(
@@ -93,21 +97,21 @@ class TaskWorker:
         task_id: UUID,
         stopped: asyncio.Event,
         cancellation_requested: asyncio.Event,
-    ) -> None:
-        """Renew an owned lease until execution completes or ownership is lost."""
+    ) -> str | None:
+        """Renew an owned lease; return the reason when execution should stop."""
 
         interval = max(5, self._lease_seconds // 3)
         while True:
             try:
                 await asyncio.wait_for(stopped.wait(), timeout=interval)
-                return
+                return None
             except TimeoutError:
                 async with self._factory() as session, session.begin():
                     if await self._queue.cancellation_requested(
                         session, task_id=task_id, worker_id=self._worker_id
                     ):
                         cancellation_requested.set()
-                        return
+                        return "cancelled"
                     renewed = await self._queue.renew(
                         session,
                         task_id=task_id,
@@ -116,7 +120,7 @@ class TaskWorker:
                     )
                 if not renewed:
                     cancellation_requested.set()
-                    return
+                    return "lease_lost"
 
     async def run_once(self) -> bool:
         """Execute one available task; return False when the queue is empty."""
@@ -175,6 +179,8 @@ class TaskWorker:
         heartbeat = asyncio.create_task(
             self._heartbeat(task_id, stopped, cancellation_requested)
         )
+        error_code = ""
+        handler_task: asyncio.Task[None] | None = None
         try:
             registration = self._handlers.get(task_type)
             target_type = task.execution_target.partition(":")[0]
@@ -190,20 +196,51 @@ class TaskWorker:
             ):
                 error_code = "TASK_DELEGATION_INSUFFICIENT"
             else:
-                try:
-                    await registration.handler(execution_context, payload)
-                except asyncio.CancelledError:
-                    error_code = "TASK_CANCELLED"
-                except Exception as exc:
-                    error_code = type(exc).__name__
+                handler_task = asyncio.create_task(
+                    registration.handler(execution_context, payload)
+                )
+                done, _ = await asyncio.wait(
+                    {handler_task, heartbeat},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if heartbeat in done and not stopped.is_set():
+                    try:
+                        heartbeat_reason = heartbeat.result()
+                    except Exception:
+                        heartbeat_reason = "lease_lost"
+                    if heartbeat_reason == "cancelled":
+                        try:
+                            await asyncio.wait_for(
+                                handler_task,
+                                timeout=self._cancellation_grace_seconds,
+                            )
+                        except Exception:
+                            if not handler_task.done():
+                                handler_task.cancel()
+                                await asyncio.gather(
+                                    handler_task, return_exceptions=True
+                                )
+                        except asyncio.CancelledError:
+                            pass
+                        error_code = "TASK_CANCELLED"
+                    else:
+                        handler_task.cancel()
+                        await asyncio.gather(handler_task, return_exceptions=True)
+                        error_code = "LEASE_LOST"
                 else:
-                    error_code = ""
+                    try:
+                        await handler_task
+                    except asyncio.CancelledError:
+                        error_code = "TASK_CANCELLED"
+                    except Exception as exc:
+                        error_code = type(exc).__name__
         finally:
             stopped.set()
-            try:
-                await heartbeat
-            except Exception:
-                error_code = "HEARTBEAT_FAILED"
+            if not heartbeat.done():
+                try:
+                    await heartbeat
+                except Exception:
+                    error_code = "HEARTBEAT_FAILED"
 
         async with self._factory() as session, session.begin():
             if error_code:
