@@ -49,6 +49,7 @@ class SMTPEmailSender:
         message["Subject"] = subject
         message.set_content(body)
         context = ssl.create_default_context()
+        client: smtplib.SMTP | smtplib.SMTP_SSL
         if self._implicit_tls:
             client = smtplib.SMTP_SSL(
                 self._host, self._port, timeout=self._timeout, context=context
