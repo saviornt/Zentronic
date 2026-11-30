@@ -68,6 +68,10 @@ async def main() -> None:
                 "task:read",
                 "task:cancel",
                 "outbox:read",
+                "service_identity:create",
+                "service_identity:read",
+                "service_identity:rotate",
+                "service_identity:revoke",
             )
             for permission_key in permission_keys:
                 permission = await session.scalar(
