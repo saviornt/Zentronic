@@ -91,6 +91,7 @@ class TaskWorker:
                         lease_seconds=self._lease_seconds,
                     )
                 if not renewed:
+                    cancellation_requested.set()
                     return
 
     async def run_once(self) -> bool:
