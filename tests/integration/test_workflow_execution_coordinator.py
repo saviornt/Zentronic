@@ -1,6 +1,7 @@
 """PostgreSQL acceptance for Workflow execution creation and lifecycle coordination."""
 
 import os
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -88,7 +89,7 @@ async def test_coordinator_creates_idempotent_execution_and_serializes_transitio
                 },
                 definition_hash="c" * 64,
                 created_by_user_id=user.id,
-                published_at=__import__("datetime").datetime.now(__import__("datetime").UTC),
+                published_at=datetime.now(UTC),
             )
             session.add(workflow)
             await session.flush()
@@ -240,7 +241,7 @@ async def test_coordinator_rejects_unauthorized_execution_creation() -> None:
                 },
                 definition_hash="d" * 64,
                 created_by_user_id=user.id,
-                published_at=__import__("datetime").datetime.now(__import__("datetime").UTC),
+                published_at=datetime.now(UTC),
             )
             session.add(workflow)
             await session.flush()
