@@ -35,7 +35,7 @@ def _public_key_fingerprint(key: Ed25519PublicKey) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def create_signed_export(events: list[Any], private_key_pem: bytes) -> dict[str, object]:
+def create_signed_export(events: list[Any], private_key_pem: bytes) -> dict[str, Any]:
     """Build a complete event export anchored by an Ed25519-signed chain checkpoint."""
     private_key = serialization.load_pem_private_key(private_key_pem, password=None)
     if not isinstance(private_key, Ed25519PrivateKey):
