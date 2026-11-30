@@ -86,3 +86,29 @@ async def test_registry_stops_all_modules_when_one_shutdown_fails() -> None:
         "dependency": {"state": "registered", "healthy": False},
         "failing": {"state": "registered", "healthy": False},
     }
+
+
+@pytest.mark.asyncio
+async def test_registry_preserves_startup_and_shutdown_errors() -> None:
+    """Rollback failures are reported without hiding the original startup error."""
+
+    class FailingStartAndStopModule(Module):
+        async def start(self) -> None:
+            self.events.append("start")
+            raise RuntimeError("startup failed")
+
+        async def stop(self) -> None:
+            self.events.append("stop")
+            raise RuntimeError("shutdown failed")
+
+    dependency = Module("dependency")
+    failing = FailingStartAndStopModule("failing", ("dependency",))
+    registry = SubsystemRegistry([dependency, failing])
+
+    with pytest.raises(BaseExceptionGroup) as captured:
+        await registry.initialize_and_start(object())
+
+    assert "startup failed" in str(captured.value)
+    assert "shutdown failed" in str(captured.value)
+    assert dependency.events == ["initialize", "start", "stop"]
+    assert failing.events == ["initialize", "start", "stop"]
