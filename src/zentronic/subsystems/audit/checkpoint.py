@@ -117,7 +117,7 @@ def verify_signed_export(document: dict[str, Any], public_key_pem: bytes) -> tup
     try:
         signature = base64.b64decode(signature_text, validate=True)
         public_key.verify(signature, _canonical_json(checkpoint))
-    except (ValueError, TypeError, InvalidSignature):
+    except ValueError, TypeError, InvalidSignature:
         return False, "Audit checkpoint signature is invalid"
 
     previous_hash = _GENESIS_HASH
@@ -142,7 +142,7 @@ def verify_signed_export(document: dict[str, Any], public_key_pem: bytes) -> tup
                 created_at=created_at,
                 previous_hash=previous_event_hash,
             )
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return False, "Audit export contains a malformed event"
         if previous_event_hash != previous_hash or event_hash != expected:
             return False, "Exported audit event chain is invalid"
