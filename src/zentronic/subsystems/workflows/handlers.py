@@ -67,6 +67,7 @@ class WorkflowTaskHandler(Protocol):
     async def recover(
         self,
         task_execution_id: UUID,
+        task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult | None:
         """Reconcile an interrupted attempt without blindly repeating side effects."""
@@ -175,12 +176,11 @@ class WorkflowTransformTaskHandler:
     async def recover(
         self,
         task_execution_id: UUID,
+        task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult:
         """Re-evaluate the deterministic mapping; it has no external side effects."""
-        return await self.execute(
-            WorkflowTaskDefinition(id="recovery", type=WorkflowTaskType.TRANSFORM), context
-        )
+        return await self.execute(task_definition, context)
 
 
 class WorkflowTaskHandlerRegistry:

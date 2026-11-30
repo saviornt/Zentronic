@@ -41,7 +41,10 @@ class _Handler:
         return None
 
     async def recover(
-        self, task_execution_id: UUID, context: WorkflowTaskExecutionContext
+        self,
+        task_execution_id: UUID,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult | None:
         return None
 
@@ -152,7 +155,7 @@ async def test_transform_handler_projects_inputs_and_direct_dependency_outputs()
 
     assert result.output_data == {"customer_name": "Ada", "previous_id": "record-17"}
     assert (
-        await handler.recover(uuid4(), execution_context)
+        await handler.recover(uuid4(), task, execution_context)
     ).output_data == result.output_data
 
 
