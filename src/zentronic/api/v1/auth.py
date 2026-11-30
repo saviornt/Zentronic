@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from urllib.parse import quote
 from uuid import UUID, uuid4
+from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
@@ -88,7 +89,7 @@ def get_container(request: Request) -> ApplicationContainer:
     container = getattr(request.app.state, "container", None)
     if container is None or not container.ready:
         raise HTTPException(status_code=503, detail="Service unavailable")
-    return container
+    return cast(ApplicationContainer, container)
 
 
 async def resolve_session(
@@ -167,24 +168,23 @@ def set_session_cookies(
 ) -> None:
     """Set the opaque HttpOnly session cookie and readable CSRF cookie."""
     settings = container.settings
-    common = {
-        "secure": settings.session_cookie_secure,
-        "samesite": settings.session_cookie_samesite,
-        "path": "/api/v1",
-    }
     response.set_cookie(
         settings.session_cookie_name,
         session_token,
         max_age=settings.session_absolute_timeout_seconds,
+        path="/api/v1",
+        secure=settings.session_cookie_secure,
         httponly=True,
-        **common,
+        samesite=settings.session_cookie_samesite,
     )
     response.set_cookie(
         "zentronic_csrf",
         csrf_token,
         max_age=settings.session_absolute_timeout_seconds,
+        path="/api/v1",
+        secure=settings.session_cookie_secure,
         httponly=False,
-        **common,
+        samesite=settings.session_cookie_samesite,
     )
 
 
