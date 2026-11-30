@@ -12,6 +12,16 @@ class FilesystemStorage:
     """Store opaque artifact identifiers beneath a dedicated private root."""
 
     def __init__(self, root: str | Path, *, max_artifact_bytes: int = 1_073_741_824) -> None:
+        """Initialize a private filesystem root and enforce an artifact-size limit.
+
+        Args:
+            root: Directory dedicated to Zentronic artifact storage.
+            max_artifact_bytes: Maximum accepted artifact size, from 1 byte to 10 GiB.
+
+        Raises:
+            ValueError: If the configured artifact-size limit is outside the supported range.
+            OSError: If the storage root cannot be created or secured.
+        """
         if not 1 <= max_artifact_bytes <= 10_737_418_240:
             raise ValueError("Artifact size limit must be between 1 byte and 10 GiB")
         self._root = Path(root).expanduser().resolve()
