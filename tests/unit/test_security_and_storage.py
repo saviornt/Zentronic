@@ -108,7 +108,6 @@ def test_missing_historical_encryption_key_fails_closed_without_mutating_ciphert
     )
 
 
-
 @pytest.mark.asyncio
 async def test_filesystem_storage_health_check_tracks_root_availability(tmp_path) -> None:
     """Storage readiness reflects the actual configured directory."""
