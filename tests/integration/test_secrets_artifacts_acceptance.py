@@ -98,9 +98,7 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             assert secret_record.version == 1
             assert secret_value == b"secret-value-not-stored-in-plaintext"
             with pytest.raises(KeyError):
-                await container.secret_service.read(
-                    session, other_principal, secret_id=secret.id
-                )
+                await container.secret_service.read(session, other_principal, secret_id=secret.id)
 
             updated_secret = await container.secret_service.update(
                 session,
@@ -139,7 +137,10 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             assert latest_artifact.id == artifact.id
             assert latest_version.id == second_version.id
             second_content = b"".join(
-                [chunk async for chunk in container.storage.get_stream(str(second_version.storage_key))]
+                [
+                    chunk
+                    async for chunk in container.storage.get_stream(str(second_version.storage_key))
+                ]
             )
             assert second_content == b"second-version"
 
@@ -148,9 +149,7 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                     session, other_principal, artifact_id=artifact.id
                 )
 
-            await container.artifact_service.delete(
-                session, principal, artifact_id=artifact.id
-            )
+            await container.artifact_service.delete(session, principal, artifact_id=artifact.id)
             with pytest.raises(KeyError):
                 await container.artifact_service.latest_version(
                     session, principal, artifact_id=artifact.id
