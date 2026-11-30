@@ -77,9 +77,7 @@ async def require_organization_admin(
                 request_id=getattr(request.state, "request_id", None),
             )
     if denied:
-        raise HTTPException(
-            status_code=403, detail="Organization administrator access required"
-        )
+        raise HTTPException(status_code=403, detail="Organization administrator access required")
     return context
 
 
