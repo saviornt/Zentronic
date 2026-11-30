@@ -1,0 +1,208 @@
+"""PostgreSQL acceptance for Workflow task execution through the durable platform worker."""
+
+import os
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from zentronic.core.config import get_settings
+from zentronic.infrastructure.database.engine import create_database_engine
+from zentronic.infrastructure.database.models_identity import Membership, Organization, User
+from zentronic.infrastructure.database.models_security import SubjectGrant
+from zentronic.infrastructure.database.models_workflows import (
+    WorkflowExecutionEventRecord,
+    WorkflowExecutionRecord,
+    WorkflowTaskAttemptRecord,
+    WorkflowTaskExecutionRecord,
+    WorkflowVersionRecord,
+)
+from zentronic.infrastructure.tasks.worker import TaskWorker
+from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.tasks.service import TaskSubmissionService
+from zentronic.subsystems.workflows.coordinator import WorkflowExecutionCoordinator
+from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
+from zentronic.subsystems.workflows.scheduler import WorkflowTaskScheduler
+from zentronic.subsystems.workflows.worker import build_workflow_task_handlers
+from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
+
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("ZENTRONIC_DATABASE_URL"),
+    reason="Workflow task worker acceptance requires PostgreSQL",
+)
+
+
+@pytest.mark.asyncio
+async def test_worker_executes_sequential_transforms_and_completes_workflow() -> None:
+    """A completed predecessor unlocks its successor and finalizes the execution."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        async with factory() as session, session.begin():
+            organization = Organization(name=f"workflow-worker-{uuid4()}")
+            user = User(
+                email=f"workflow-worker-{uuid4()}@example.test",
+                password_hash="test-only-password-hash",
+            )
+            session.add_all([organization, user])
+            await session.flush()
+            session.add(
+                Membership(organization_id=organization.id, user_id=user.id, role="member")
+            )
+            session.add(
+                SubjectGrant(
+                    organization_id=organization.id,
+                    subject_id=user.id,
+                    action="execute",
+                    resource_type="workflow",
+                )
+            )
+            await session.flush()
+
+            workflow = WorkflowRecord(
+                organization_id=organization.id,
+                name="Worker sequential flow",
+                slug=f"worker-sequential-{uuid4().hex[:8]}",
+                created_by_user_id=user.id,
+            )
+            session.add(workflow)
+            await session.flush()
+            version = WorkflowVersionRecord(
+                workflow_id=workflow.id,
+                version_number=1,
+                definition={
+                    "schema_version": "1.0",
+                    "name": "Worker sequential flow",
+                    "tasks": [
+                        {
+                            "id": "first",
+                            "type": "transform",
+                            "parameters": {"assign": {"value": "input.value"}},
+                        },
+                        {
+                            "id": "second",
+                            "type": "transform",
+                            "depends_on": ["first"],
+                            "parameters": {
+                                "assign": {"previous_value": "tasks.first.output.value"}
+                            },
+                        },
+                    ],
+                },
+                definition_hash="f" * 64,
+                created_by_user_id=user.id,
+                published_at=datetime.now(UTC),
+            )
+            session.add(version)
+            await session.flush()
+
+            authorization = PersistentAuthorizationService()
+            audit = AuditService()
+            registry = WorkflowTaskHandlerRegistry()
+            coordinator = WorkflowExecutionCoordinator(
+                authorization, audit, handler_registry=registry
+            )
+            execution = await coordinator.create_execution(
+                session,
+                Principal(user.id, organization.id),
+                workflow_id=workflow.id,
+                workflow_version_id=version.id,
+                input_data={"value": "durable"},
+            )
+            scheduler = WorkflowTaskScheduler(
+                TaskSubmissionService(PostgresTaskQueue(), authorization, audit),
+                coordinator,
+                registry,
+            )
+            scheduled = await scheduler.schedule_ready_tasks(
+                session,
+                Principal(user.id, organization.id),
+                execution_id=execution.execution_id,
+            )
+            assert len(scheduled.queued_task_execution_ids) == 1
+            execution_id = execution.execution_id
+            organization_id = organization.id
+            user_id = user.id
+
+        worker = TaskWorker(
+            factory,
+            build_workflow_task_handlers(factory),
+            worker_id=f"workflow-worker-{uuid4()}",
+            organization_id=organization_id,
+        )
+        assert await worker.run_once() is True
+
+        async with factory() as session:
+            execution = await session.get(WorkflowExecutionRecord, execution_id)
+            assert execution is not None
+            assert execution.status == "running"
+            first = await session.scalar(
+                select(WorkflowTaskExecutionRecord).where(
+                    WorkflowTaskExecutionRecord.execution_id == execution_id,
+                    WorkflowTaskExecutionRecord.task_id == "first",
+                )
+            )
+            second = await session.scalar(
+                select(WorkflowTaskExecutionRecord).where(
+                    WorkflowTaskExecutionRecord.execution_id == execution_id,
+                    WorkflowTaskExecutionRecord.task_id == "second",
+                )
+            )
+            assert first is not None and first.status == "succeeded"
+            assert first.output_data == {"value": "durable"}
+            assert second is not None and second.status == "queued"
+            assert second.queue_task_id is not None
+
+        assert await worker.run_once() is True
+
+        async with factory() as session:
+            execution = await session.get(WorkflowExecutionRecord, execution_id)
+            assert execution is not None
+            assert execution.status == "completed"
+            assert execution.output_data == {
+                "first": {"value": "durable"},
+                "second": {"previous_value": "durable"},
+            }
+            tasks = list(
+                (
+                    await session.scalars(
+                        select(WorkflowTaskExecutionRecord)
+                        .where(WorkflowTaskExecutionRecord.execution_id == execution_id)
+                        .order_by(WorkflowTaskExecutionRecord.task_id)
+                    )
+                ).all()
+            )
+            assert [task.status for task in tasks] == ["succeeded", "succeeded"]
+            attempts = list(
+                (
+                    await session.scalars(
+                        select(WorkflowTaskAttemptRecord)
+                        .where(WorkflowTaskAttemptRecord.task_execution_id.in_([task.id for task in tasks]))
+                        .order_by(WorkflowTaskAttemptRecord.created_at)
+                    )
+                ).all()
+            )
+            assert len(attempts) == 2
+            assert [attempt.status for attempt in attempts] == ["succeeded", "succeeded"]
+            assert all(attempt.worker_identity is not None for attempt in attempts)
+            events = list(
+                (
+                    await session.scalars(
+                        select(WorkflowExecutionEventRecord)
+                        .where(WorkflowExecutionEventRecord.execution_id == execution_id)
+                        .order_by(WorkflowExecutionEventRecord.sequence_number)
+                    )
+                ).all()
+            )
+            event_types = [event.event_type for event in events]
+            assert event_types.count("task.started") == 2
+            assert event_types.count("task.succeeded") == 2
+            assert event_types[-1] == "execution.completed"
+            assert all(event.actor_user_id == user_id for event in events)
+    finally:
+        await engine.dispose()
