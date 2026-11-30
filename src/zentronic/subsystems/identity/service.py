@@ -117,8 +117,9 @@ class IdentityService:
                 AuthSession.revoked_at.is_(None),
             )
             .values(revoked_at=datetime.now(UTC))
+            .returning(AuthSession.id)
         )
-        return result.rowcount == 1
+        return result.scalar_one_or_none() is not None
 
     async def revoke_all_sessions(self, session: AsyncSession, *, user_id: UUID) -> int:
         """Revoke every active session for a user, including sessions on other devices."""
@@ -126,8 +127,9 @@ class IdentityService:
             update(AuthSession)
             .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
             .values(revoked_at=datetime.now(UTC))
+            .returning(AuthSession.id)
         )
-        return int(result.rowcount or 0)
+        return len(result.scalars().all())
 
     async def revoke_other_sessions(
         self, session: AsyncSession, *, user_id: UUID, current_token: str
@@ -142,8 +144,9 @@ class IdentityService:
                 AuthSession.revoked_at.is_(None),
             )
             .values(revoked_at=datetime.now(UTC))
+            .returning(AuthSession.id)
         )
-        return int(result.rowcount or 0)
+        return len(result.scalars().all())
 
     async def rotate_session(
         self, session: AsyncSession, *, token: str, csrf_token: str, mfa_verified: bool
