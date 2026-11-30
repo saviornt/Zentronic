@@ -107,7 +107,9 @@ async def test_execution_state_and_attempt_history_are_persisted() -> None:
                 event_metadata={"status": "queued"},
                 actor_user_id=user.id,
             )
-            session.add_all([task_execution, attempt, event])
+            session.add(task_execution)
+            await session.flush()
+            session.add_all([attempt, event])
             await session.flush()
 
         async with factory() as session:
