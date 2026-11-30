@@ -6,7 +6,20 @@ from zentronic.core.config import Settings
 
 
 def configure_tracing(settings: Settings) -> Callable[[], None] | None:
-    """Configure OTLP export only when explicitly enabled by operator settings."""
+    """Configure OTLP export only when explicitly enabled by operator settings.
+
+    Args:
+        settings: Operator configuration including endpoint and optional secret headers.
+
+    Returns:
+        Provider shutdown callback, or None when tracing is disabled. The caller
+        owns shutdown and must invoke the callback to flush pending spans.
+
+    Raises:
+        RuntimeError: If optional observability dependencies are unavailable.
+        ValueError: If configured exporter headers are malformed.
+
+    """
     if settings.otlp_endpoint is None:
         return None
     try:
