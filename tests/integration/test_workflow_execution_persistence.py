@@ -77,7 +77,9 @@ async def test_execution_state_and_attempt_history_are_persisted() -> None:
                 context_data={"tenant": str(organization.id)},
                 created_by_user_id=user.id,
             )
-            session.add_all([workflow, version, execution])
+            session.add_all([workflow, version])
+            await session.flush()
+            session.add(execution)
             await session.flush()
 
             task_execution = WorkflowTaskExecutionRecord(
