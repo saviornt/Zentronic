@@ -84,6 +84,15 @@ class WorkflowExecutionCoordinator:
         handler_registry: WorkflowTaskHandlerRegistry | None = None,
         task_submission_service: TaskSubmissionService | None = None,
     ) -> None:
+        """Initialize execution coordination with explicit platform service owners.
+
+        Args:
+            authorization: Persistent authorization service for workflow operations.
+            audit: Audit writer used within the caller's transaction.
+            validator: Optional canonical definition validator.
+            handler_registry: Optional allow-list of installed task handlers.
+            task_submission_service: Tasks-owned queue contract used to verify worker claims.
+        """
         self._authorization = authorization
         self._audit = audit
         self._validator = validator or WorkflowDefinitionValidator()
@@ -92,7 +101,15 @@ class WorkflowExecutionCoordinator:
 
     @staticmethod
     def _validate_json_object(name: str, value: dict[str, object]) -> None:
-        """Reject non-object or non-portable JSON values before persistence."""
+        """Reject non-object or non-portable JSON values before persistence.
+
+        Args:
+            name: Field name included in validation errors.
+            value: JSON object to validate.
+
+        Raises:
+            ValueError: If the value is not an object or contains non-finite/non-JSON data.
+        """
         if not isinstance(value, dict):
             raise ValueError(f"{name} must be a JSON object")
         try:
@@ -102,6 +119,14 @@ class WorkflowExecutionCoordinator:
 
     @staticmethod
     def _projection(execution: WorkflowExecutionRecord) -> WorkflowExecutionProjection:
+        """Map a persistence record to its stable execution projection.
+
+        Args:
+            execution: Workflow execution persistence record.
+
+        Returns:
+            Safe execution identity and lifecycle metadata.
+        """
         return WorkflowExecutionProjection(
             execution_id=execution.id,
             organization_id=execution.organization_id,
@@ -123,7 +148,15 @@ class WorkflowExecutionCoordinator:
         actor_user_id: UUID | None,
         metadata: dict[str, object],
     ) -> None:
-        """Append an event while the caller holds the execution row lock."""
+        """Append an event while the caller holds the execution row lock.
+
+        Args:
+            session: Active database session and caller-owned transaction.
+            execution: Locked execution record receiving the event.
+            event_type: Canonical lifecycle event identifier.
+            actor_user_id: Initiating user responsible for the transition, if present.
+            metadata: Non-secret JSON-compatible event metadata.
+        """
         latest_sequence = await session.scalar(
             select(func.max(WorkflowExecutionEventRecord.sequence_number)).where(
                 WorkflowExecutionEventRecord.execution_id == execution.id
@@ -155,10 +188,32 @@ class WorkflowExecutionCoordinator:
         correlation_id: str | None = None,
         deadline_at: datetime | None = None,
     ) -> WorkflowExecutionProjection:
-        """Create an execution against an exact published version.
+        """Create an execution against an exact published workflow version.
 
-        Input/context values must contain only non-secret data and authorized resource
+        Input and context values may contain only non-secret data and authorized resource
         references. Secret material belongs in the Secrets subsystem, never execution state.
+
+        Args:
+            session: Active database session; transaction ownership remains with caller.
+            principal: Authenticated initiating principal.
+            workflow_id: Workflow identity to execute.
+            workflow_version_id: Exact published version pinned to this execution.
+            input_data: JSON object validated against the workflow input contract.
+            context_data: Optional non-secret execution context.
+            trigger_type: Supported source that initiated the execution.
+            trigger_reference: Optional bounded reference to the triggering event or schedule.
+            idempotency_key: Optional tenant-scoped key for duplicate-safe invocation.
+            correlation_id: Optional external correlation identifier.
+            deadline_at: Optional timezone-aware execution deadline.
+
+        Returns:
+            Stable execution projection, including the pinned workflow version.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot execute the workflow.
+            KeyError: If the workflow or published version is unavailable.
+            ValueError: If input, context, metadata, or deadline values are invalid.
+            WorkflowExecutionIdempotencyConflict: If the key is reused for a different request.
         """
         trigger_type = WorkflowTriggerType(trigger_type)
         self._validate_json_object("input_data", input_data)
@@ -287,7 +342,21 @@ class WorkflowExecutionCoordinator:
         *,
         execution_id: UUID,
     ) -> WorkflowExecutionProjection:
-        """Authorize and move a newly created execution into the durable queue state."""
+        """Authorize and move a newly created execution into the durable queue state.
+
+        Args:
+            session: Active database session; transaction ownership remains with caller.
+            principal: Initiating principal authorized to execute the workflow.
+            execution_id: Newly created execution to queue.
+
+        Returns:
+            Stable execution projection after the queue transition.
+
+        Raises:
+            AuthorizationDenied: If the execution does not belong to the initiating user.
+            KeyError: If the execution is unavailable in the principal's organization.
+            WorkflowExecutionTransitionError: If its current state cannot be queued.
+        """
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
             .where(
@@ -346,7 +415,22 @@ class WorkflowExecutionCoordinator:
         WorkflowTaskAttemptRecord,
         Principal,
     ]:
-        """Verify the queue lease through the Tasks service and load owned Workflow state."""
+        """Verify the queue lease through Tasks and load coordinator-owned Workflow state.
+
+        Args:
+            session: Active database session and caller-owned transaction.
+            claim: Queue-verified worker identity and delegated authority.
+            execution_id: Workflow execution associated with the queue task.
+            task_execution_id: Logical Workflow task execution being claimed.
+
+        Returns:
+            Verified queue claim, locked execution/task/attempt records, and initiating principal.
+
+        Raises:
+            AuthorizationDenied: If the worker claim lacks valid delegated identity.
+            RuntimeError: If the Tasks service integration is unavailable.
+            ValueError: If queue payload, task linkage, or attempt identity is inconsistent.
+        """
         if (
             not claim.worker_id
             or claim.attempt_number < 1
@@ -423,7 +507,22 @@ class WorkflowExecutionCoordinator:
         execution_id: UUID,
         task_execution_id: UUID,
     ) -> WorkflowTaskStartResult:
-        """Start or recover a leased task attempt without duplicating completed work."""
+        """Start or recover a leased task attempt without duplicating completed work.
+
+        Args:
+            session: Active database session and caller-owned transaction.
+            claim: Queue-verified worker identity and delegated authority.
+            execution_id: Workflow execution containing the task.
+            task_execution_id: Logical task execution whose attempt is started.
+
+        Returns:
+            Result indicating whether recovery is required or the task is already terminal.
+
+        Raises:
+            AuthorizationDenied: If the queue claim or initiating principal is invalid.
+            WorkflowExecutionTransitionError: If execution, task, or attempt state is illegal.
+            ValueError: If the persisted task and immutable workflow definition disagree.
+        """
         _, execution, task, attempt, principal = await self._load_worker_task_claim(
             session,
             claim,
@@ -502,7 +601,23 @@ class WorkflowExecutionCoordinator:
         task_execution_id: UUID,
         output_data: dict[str, object],
     ) -> bool:
-        """Persist a successful result and complete the Workflow when all tasks finish."""
+        """Persist a successful result and complete the Workflow when all tasks finish.
+
+        Args:
+            session: Active database session and caller-owned transaction.
+            claim: Queue-verified worker identity and delegated authority.
+            execution_id: Workflow execution containing the task.
+            task_execution_id: Logical task execution being completed.
+            output_data: JSON-compatible task output, excluding secret material.
+
+        Returns:
+            True when this result completes the entire Workflow execution.
+
+        Raises:
+            AuthorizationDenied: If the queue claim or initiating principal is invalid.
+            ValueError: If output data is not a finite JSON object.
+            WorkflowExecutionTransitionError: If the task attempt is not running.
+        """
         self._validate_json_object("workflow task output", output_data)
         _, execution, task, attempt, principal = await self._load_worker_task_claim(
             session,
@@ -595,7 +710,21 @@ class WorkflowExecutionCoordinator:
         error_code: str,
         cancelled: bool = False,
     ) -> None:
-        """Persist a failed/cancelled attempt and fail or cancel its Workflow execution."""
+        """Persist a failed or cancelled attempt and transition its Workflow execution.
+
+        Args:
+            session: Active database session and caller-owned transaction.
+            claim: Queue-verified worker identity and delegated authority.
+            execution_id: Workflow execution containing the task.
+            task_execution_id: Logical task execution whose attempt failed.
+            error_code: Bounded, non-secret error category.
+            cancelled: Whether the worker observed an explicit cancellation request.
+
+        Raises:
+            AuthorizationDenied: If the queue claim or initiating principal is invalid.
+            ValueError: If the error code is empty or exceeds the supported length.
+            WorkflowExecutionTransitionError: If the task attempt cannot fail from its state.
+        """
         if not error_code or len(error_code) > 100:
             raise ValueError("Workflow task error code must contain 1-100 characters")
         _, execution, task, attempt, principal = await self._load_worker_task_claim(
@@ -687,7 +816,25 @@ class WorkflowExecutionCoordinator:
         target_status: WorkflowExecutionStatus,
         metadata: dict[str, object] | None = None,
     ) -> WorkflowExecutionProjection:
-        """Apply one authorized, row-locked execution transition and append history."""
+        """Apply one authorized, row-locked execution transition and append history.
+
+        Args:
+            session: Active database session and caller-owned transaction.
+            principal: Principal authorized to manage the execution.
+            execution_id: Execution whose state is changing.
+            target_status: Requested lifecycle state.
+            metadata: Optional non-secret JSON object recorded with the transition.
+
+        Returns:
+            Stable execution projection after the transition.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot manage the execution.
+            KeyError: If the execution is not available in the principal's organization.
+            ValueError: If transition metadata is not a finite JSON object.
+            WorkflowExecutionTransitionError: If the transition violates the lifecycle graph
+                or unfinished task executions prevent completion.
+        """
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
             .where(
