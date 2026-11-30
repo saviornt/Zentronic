@@ -5,7 +5,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
@@ -26,7 +27,14 @@ from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.tasks.service import TaskSubmissionService
-from zentronic.subsystems.workflows.coordinator import WorkflowExecutionCoordinator
+from zentronic.subsystems.workflows.coordinator import (
+    WorkflowExecutionCoordinator,
+    WorkflowTaskWorkerClaim,
+)
+from zentronic.subsystems.workflows.execution import (
+    WorkflowExecutionStatus,
+    WorkflowExecutionTransitionError,
+)
 from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
 from zentronic.subsystems.workflows.scheduler import WorkflowTaskScheduler
 from zentronic.subsystems.workflows.worker import build_workflow_task_handlers
@@ -59,6 +67,14 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                     organization_id=organization.id,
                     subject_id=user.id,
                     action="execute",
+                    resource_type="workflow",
+                )
+            )
+            session.add(
+                SubjectGrant(
+                    organization_id=organization.id,
+                    subject_id=user.id,
+                    action="manage_execution",
                     resource_type="workflow",
                 )
             )
@@ -104,8 +120,10 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             authorization = PersistentAuthorizationService()
             audit = AuditService()
             registry = WorkflowTaskHandlerRegistry()
+            queue = PostgresTaskQueue()
+            tasks = TaskSubmissionService(queue, authorization, audit)
             coordinator = WorkflowExecutionCoordinator(
-                authorization, audit, handler_registry=registry
+                authorization, audit, handler_registry=registry, task_submission_service=tasks
             )
             execution = await coordinator.create_execution(
                 session,
@@ -115,7 +133,7 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 input_data={"value": "durable"},
             )
             scheduler = WorkflowTaskScheduler(
-                TaskSubmissionService(PostgresTaskQueue(), authorization, audit),
+                tasks,
                 coordinator,
                 registry,
             )
@@ -283,7 +301,118 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                     )
                 ).all()
             )
-            assert "task.failed" in failed_event_types
-            assert "execution.failed" in failed_event_types
+            assert failed_event_types[-2:] == ["task.failed", "execution.failed"]
+            assert failed_event_types.count("execution.failed") == 1
+
+        principal = Principal(user_id, organization_id)
+        worker_id = f"workflow-cancel-{uuid4()}"
+        async with factory() as session, session.begin():
+            cancellation = await coordinator.create_execution(
+                session,
+                principal,
+                workflow_id=workflow.id,
+                workflow_version_id=version.id,
+                input_data={"value": "durable"},
+            )
+            cancellation_id = cancellation.execution_id
+            schedule = await scheduler.schedule_ready_tasks(
+                session, principal, execution_id=cancellation_id
+            )
+            (task_execution_id,) = schedule.queued_task_execution_ids
+            queued = await queue.claim(
+                session,
+                worker_id=worker_id,
+                organization_id=organization_id,
+                task_types=("workflow.task.execute",),
+            )
+            assert queued is not None
+            claim = WorkflowTaskWorkerClaim(
+                queue_task_id=queued.id,
+                worker_id=worker_id,
+                organization_id=organization_id,
+                submitted_by_user_id=user_id,
+                delegated_scopes=tuple(queued.delegated_scopes),
+                attempt_number=1,
+            )
+            await coordinator.start_task_attempt(
+                session, claim, execution_id=cancellation_id, task_execution_id=task_execution_id
+            )
+            await coordinator.transition_execution(
+                session,
+                principal,
+                execution_id=cancellation_id,
+                target_status=WorkflowExecutionStatus.CANCELLING,
+            )
+            with pytest.raises(WorkflowExecutionTransitionError, match="queue cancellation"):
+                await coordinator.fail_task_attempt(
+                    session,
+                    claim,
+                    execution_id=cancellation_id,
+                    task_execution_id=task_execution_id,
+                    error_code="TASK_CANCELLED",
+                    cancelled=True,
+                )
+            assert (
+                await queue.request_cancel(
+                    session, task_id=queued.id, organization_id=organization_id
+                )
+                == "requested"
+            )
+
+        cancellation_args = {
+            "execution_id": cancellation_id,
+            "task_execution_id": task_execution_id,
+        }
+        async with factory() as session, session.begin():
+            transaction = await session.begin_nested()
+            await coordinator.fail_task_attempt(
+                session, claim, **cancellation_args, error_code="TASK_CANCELLED", cancelled=True
+            )
+            await transaction.rollback()
+        async with factory() as session, session.begin():
+            row = await session.get(WorkflowExecutionRecord, cancellation_id)
+            assert row is not None and row.status == "cancelling"
+            stored_task = await session.get(WorkflowTaskExecutionRecord, task_execution_id)
+            assert stored_task is not None and stored_task.status == "running"
+            for _ in range(2):
+                await coordinator.fail_task_attempt(
+                    session, claim, **cancellation_args, error_code="TASK_CANCELLED", cancelled=True
+                )
+
+        async with factory() as session:
+            row = await session.get(WorkflowExecutionRecord, cancellation_id)
+            assert row is not None and row.status == "cancelled" and row.failure_code is None
+            stored_task = await session.get(WorkflowTaskExecutionRecord, task_execution_id)
+            assert stored_task is not None and stored_task.status == "cancelled"
+            stored_attempt = await session.scalar(
+                select(WorkflowTaskAttemptRecord).where(
+                    WorkflowTaskAttemptRecord.task_execution_id == task_execution_id
+                )
+            )
+            assert stored_attempt is not None and stored_attempt.status == "cancelled"
+            events = (
+                await session.scalars(
+                    select(WorkflowExecutionEventRecord)
+                    .where(WorkflowExecutionEventRecord.execution_id == cancellation_id)
+                    .order_by(WorkflowExecutionEventRecord.sequence_number)
+                )
+            ).all()
+            assert [event.event_type for event in events[-2:]] == [
+                "task.cancelled",
+                "execution.cancelled",
+            ]
+            assert sum(event.event_type == "execution.cancelled" for event in events) == 1
+            assert events[-1].sequence_number == events[-2].sequence_number + 1
+            with pytest.raises(DBAPIError, match="append-only"):
+                async with session.begin_nested():
+                    await session.execute(
+                        update(WorkflowExecutionEventRecord)
+                        .where(
+                            WorkflowExecutionEventRecord.execution_id == cancellation_id,
+                            WorkflowExecutionEventRecord.sequence_number
+                            == events[-1].sequence_number,
+                        )
+                        .values(event_type="execution.failed")
+                    )
     finally:
         await engine.dispose()

@@ -727,7 +727,7 @@ class WorkflowExecutionCoordinator:
             execution_id: Workflow execution containing the task.
             task_execution_id: Logical task execution whose attempt failed.
             error_code: Bounded, non-secret error category.
-            cancelled: Whether the worker observed an explicit cancellation request.
+            cancelled: Whether the worker is acknowledging Workflow-owned cancellation.
 
         Raises:
             AuthorizationDenied: If the queue claim or initiating principal is invalid.
@@ -737,7 +737,7 @@ class WorkflowExecutionCoordinator:
         """
         if not error_code or len(error_code) > 100:
             raise ValueError("Workflow task error code must contain 1-100 characters")
-        _, execution, task, attempt, principal = await self._load_worker_task_claim(
+        queue_task, execution, task, attempt, principal = await self._load_worker_task_claim(
             session,
             claim,
             execution_id=execution_id,
@@ -752,19 +752,18 @@ class WorkflowExecutionCoordinator:
         if not valid_state:
             raise WorkflowExecutionTransitionError("Only a queued or running task attempt can fail")
         current = WorkflowExecutionStatus(execution.status)
-        effective_cancelled = (
-            cancelled
-            and current == WorkflowExecutionStatus.CANCELLING
-            and execution.cancel_requested_at is not None
-        )
-        target = (
-            WorkflowExecutionStatus.CANCELLED
-            if effective_cancelled
-            else WorkflowExecutionStatus.FAILED
-        )
+        if cancelled and (
+            current != WorkflowExecutionStatus.CANCELLING
+            or execution.cancel_requested_at is None
+            or queue_task.cancel_requested_at is None
+        ):
+            raise WorkflowExecutionTransitionError(
+                "Workflow task cancellation requires execution and queue cancellation requests"
+            )
+        target = WorkflowExecutionStatus.CANCELLED if cancelled else WorkflowExecutionStatus.FAILED
         WorkflowExecutionStateMachine.transition(current, target)
         now = datetime.now(UTC)
-        task_status = "cancelled" if effective_cancelled else "failed"
+        task_status = "cancelled" if cancelled else "failed"
         task.status = task_status
         task.finished_at = now
         task.last_error_code = error_code
@@ -772,13 +771,13 @@ class WorkflowExecutionCoordinator:
         attempt.finished_at = now
         attempt.error_code = error_code
         execution.status = target.value
-        execution.failure_code = None if effective_cancelled else error_code
+        execution.failure_code = None if cancelled else error_code
         execution.completed_at = now
         await session.flush()
         await self._append_event(
             session,
             execution,
-            event_type="task.cancelled" if effective_cancelled else "task.failed",
+            event_type="task.cancelled" if cancelled else "task.failed",
             actor_user_id=principal.user_id,
             metadata={
                 "task_id": task.task_id,
@@ -790,28 +789,24 @@ class WorkflowExecutionCoordinator:
         await self._append_event(
             session,
             execution,
-            event_type="execution.cancelled" if effective_cancelled else "execution.failed",
+            event_type="execution.cancelled" if cancelled else "execution.failed",
             actor_user_id=principal.user_id,
             metadata={
                 "from_status": current.value,
                 "to_status": target.value,
-                "failure_code": None if effective_cancelled else error_code,
+                "failure_code": None if cancelled else error_code,
             },
         )
         await self._audit.record(
             session,
-            action="workflow.task.cancelled" if effective_cancelled else "workflow.task.failed",
+            action="workflow.task.cancelled" if cancelled else "workflow.task.failed",
             outcome="success",
             organization_id=claim.organization_id,
             principal_id=principal.user_id,
         )
         await self._audit.record(
             session,
-            action=(
-                "workflow.execution.cancelled"
-                if effective_cancelled
-                else "workflow.execution.failed"
-            ),
+            action=("workflow.execution.cancelled" if cancelled else "workflow.execution.failed"),
             outcome="success",
             organization_id=claim.organization_id,
             principal_id=principal.user_id,
