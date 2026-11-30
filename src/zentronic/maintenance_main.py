@@ -93,11 +93,12 @@ async def _run() -> None:
                     .where(AuthenticationThrottle.updated_at < retention_cutoff)
                     .limit(1000)
                 )
-                throttles = await session.execute(
-                    delete(AuthenticationThrottle).where(
-                        AuthenticationThrottle.identifier_digest.in_(throttle_ids)
-                    )
+                throttles = await session.scalars(
+                    delete(AuthenticationThrottle)
+                    .where(AuthenticationThrottle.identifier_digest.in_(throttle_ids))
+                    .returning(AuthenticationThrottle.identifier_digest)
                 )
+                throttle_count = len(throttles.all())
                 session_ids = (
                     select(AuthSession.id)
                     .where(
@@ -106,9 +107,10 @@ async def _run() -> None:
                     )
                     .limit(1000)
                 )
-                sessions = await session.execute(
-                    delete(AuthSession).where(AuthSession.id.in_(session_ids))
+                sessions = await session.scalars(
+                    delete(AuthSession).where(AuthSession.id.in_(session_ids)).returning(AuthSession.id)
                 )
+                session_count = len(sessions.all())
                 reset_ids = (
                     select(PasswordResetToken.id)
                     .where(
@@ -117,9 +119,12 @@ async def _run() -> None:
                     )
                     .limit(1000)
                 )
-                reset_tokens = await session.execute(
-                    delete(PasswordResetToken).where(PasswordResetToken.id.in_(reset_ids))
+                reset_tokens = await session.scalars(
+                    delete(PasswordResetToken)
+                    .where(PasswordResetToken.id.in_(reset_ids))
+                    .returning(PasswordResetToken.id)
                 )
+                reset_token_count = len(reset_tokens.all())
                 credential_ids = (
                     select(ServiceCredential.id)
                     .where(
@@ -128,17 +133,23 @@ async def _run() -> None:
                     )
                     .limit(1000)
                 )
-                credentials = await session.execute(
-                    delete(ServiceCredential).where(ServiceCredential.id.in_(credential_ids))
+                credentials = await session.scalars(
+                    delete(ServiceCredential)
+                    .where(ServiceCredential.id.in_(credential_ids))
+                    .returning(ServiceCredential.id)
                 )
+                credential_count = len(credentials.all())
                 recovery_ids = (
                     select(MFARecoveryCode.id)
                     .where(MFARecoveryCode.used_at < retention_cutoff)
                     .limit(1000)
                 )
-                recovery_codes = await session.execute(
-                    delete(MFARecoveryCode).where(MFARecoveryCode.id.in_(recovery_ids))
+                recovery_codes = await session.scalars(
+                    delete(MFARecoveryCode)
+                    .where(MFARecoveryCode.id.in_(recovery_ids))
+                    .returning(MFARecoveryCode.id)
                 )
+                recovery_code_count = len(recovery_codes.all())
             logging.getLogger("zentronic.maintenance").info(
                 "maintenance_batch recovered_tasks=%d purged_outbox=%d "
                 "purged_failed_outbox=%d purged_inbox=%d purged_throttles=%d "
@@ -149,11 +160,11 @@ async def _run() -> None:
                 delivered,
                 failed_outbox,
                 processed,
-                throttles.rowcount or 0,
-                sessions.rowcount or 0,
-                reset_tokens.rowcount or 0,
-                credentials.rowcount or 0,
-                recovery_codes.rowcount or 0,
+                throttle_count,
+                session_count,
+                reset_token_count,
+                credential_count,
+                recovery_code_count,
                 purged_artifacts,
                 len(deleted_secrets),
             )
