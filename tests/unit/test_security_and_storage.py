@@ -102,6 +102,7 @@ def test_missing_historical_encryption_key_fails_closed_without_mutating_ciphert
     with pytest.raises(ValueError, match="restore the required key"):
         active_only.reencrypt(original, context=b"missing-key:test")
 
-    assert LocalEncryptedSecrets(old_key, key_id="v1").decrypt(
-        original, context=b"missing-key:test"
-    ) == b"preserve-me"
+    assert (
+        LocalEncryptedSecrets(old_key, key_id="v1").decrypt(original, context=b"missing-key:test")
+        == b"preserve-me"
+    )
