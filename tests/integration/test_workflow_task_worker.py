@@ -258,9 +258,7 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
         # Workflow task and execution without marking the generic queue delivery failed.
         assert await worker.run_once() is True
         async with factory() as session:
-            failed_execution = await session.get(
-                WorkflowExecutionRecord, failing_execution_id
-            )
+            failed_execution = await session.get(WorkflowExecutionRecord, failing_execution_id)
             assert failed_execution is not None
             assert failed_execution.status == "failed"
             assert failed_execution.failure_code == "ValueError"
@@ -280,9 +278,7 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 (
                     await session.scalars(
                         select(WorkflowExecutionEventRecord.event_type)
-                        .where(
-                            WorkflowExecutionEventRecord.execution_id == failing_execution_id
-                        )
+                        .where(WorkflowExecutionEventRecord.execution_id == failing_execution_id)
                         .order_by(WorkflowExecutionEventRecord.sequence_number)
                     )
                 ).all()
