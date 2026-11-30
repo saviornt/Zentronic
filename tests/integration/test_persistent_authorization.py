@@ -27,14 +27,35 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+async def _assert_denied(
+    service: PersistentAuthorizationService,
+    session,
+    principal: Principal,
+    *,
+    action: str,
+    resource_type: str,
+) -> None:
+    """Assert denial without retaining a pytest exception traceback and session."""
+    try:
+        await service.authorize(
+            session,
+            principal,
+            action=action,
+            resource_type=resource_type,
+        )
+    except AuthorizationDenied:
+        return
+    pytest.fail("Expected authorization to be denied")
+
+
 @pytest.mark.asyncio
 async def test_persisted_roles_and_grants_are_organization_scoped() -> None:
     """Role membership and direct grants cannot authorize a different tenant."""
     engine = create_database_engine(get_settings())
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     try:
-        with pytest.raises(RuntimeError, match="rollback fixture cleanup"):
-            async with factory() as session, session.begin():
+        async with factory() as session:
+            await session.begin()
                 organization_a = Organization(name=f"authz-a-{uuid4()}")
                 organization_b = Organization(name=f"authz-b-{uuid4()}")
                 user = User(
@@ -81,13 +102,13 @@ async def test_persisted_roles_and_grants_are_organization_scoped() -> None:
                     action=action,
                     resource_type=resource_type,
                 )
-                with pytest.raises(AuthorizationDenied):
-                    await service.authorize(
-                        session,
-                        principal_b,
-                        action=action,
-                        resource_type=resource_type,
-                    )
+                await _assert_denied(
+                    service,
+                    session,
+                    principal_b,
+                    action=action,
+                    resource_type=resource_type,
+                )
                 assignment = await session.scalar(
                     select(MembershipRole).where(
                         MembershipRole.membership_id == membership_a.id,
@@ -97,13 +118,13 @@ async def test_persisted_roles_and_grants_are_organization_scoped() -> None:
                 assert assignment is not None
                 await session.delete(assignment)
                 await session.flush()
-                with pytest.raises(AuthorizationDenied):
-                    await service.authorize(
-                        session,
-                        principal_a,
-                        action=action,
-                        resource_type=resource_type,
-                    )
+                await _assert_denied(
+                    service,
+                    session,
+                    principal_a,
+                    action=action,
+                    resource_type=resource_type,
+                )
                 session.add(
                     SubjectGrant(
                         organization_id=organization_b.id,
@@ -119,13 +140,13 @@ async def test_persisted_roles_and_grants_are_organization_scoped() -> None:
                     action=action,
                     resource_type=resource_type,
                 )
-                with pytest.raises(AuthorizationDenied):
-                    await service.authorize(
-                        session,
-                        principal_a,
-                        action=action,
-                        resource_type=resource_type,
-                    )
-                raise RuntimeError("rollback fixture cleanup")
+                await _assert_denied(
+                    service,
+                    session,
+                    principal_a,
+                    action=action,
+                    resource_type=resource_type,
+                )
+            await session.rollback()
     finally:
         await engine.dispose()
