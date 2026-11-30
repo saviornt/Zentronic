@@ -44,8 +44,7 @@ class WorkflowDefinitionValidator:
             for dependency_id in task.depends_on:
                 if dependency_id not in tasks_by_id:
                     raise WorkflowDefinitionValidationError(
-                        f"Workflow task {task.id} references unknown dependency "
-                        f"{dependency_id}"
+                        f"Workflow task {task.id} references unknown dependency {dependency_id}"
                     )
 
         indegree: dict[str, int] = {task_id: 0 for task_id in declaration_order}
@@ -66,9 +65,7 @@ class WorkflowDefinitionValidator:
                     ready.append(dependent_id)
 
         if len(ordered) != len(declaration_order):
-            cyclic_or_blocked = [
-                task_id for task_id in declaration_order if indegree[task_id] > 0
-            ]
+            cyclic_or_blocked = [task_id for task_id in declaration_order if indegree[task_id] > 0]
             raise WorkflowDefinitionValidationError(
                 "Workflow dependency graph contains a cycle involving: "
                 + ", ".join(cyclic_or_blocked)
