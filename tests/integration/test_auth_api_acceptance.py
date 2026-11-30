@@ -55,7 +55,9 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
             )
 
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://zentronic.test") as client:
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://zentronic.test"
+        ) as client:
             invalid = await client.post(
                 "/api/v1/auth/login",
                 json={"email": user.email, "password": "incorrect-password"},
@@ -74,8 +76,12 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
             assert login.json()["mfa_setup_required"] is True
             session_cookie = settings.session_cookie_name
             cookie_headers = login.headers.get_list("set-cookie")
-            session_header = next(value for value in cookie_headers if value.startswith(session_cookie))
-            csrf_header = next(value for value in cookie_headers if value.startswith("zentronic_csrf="))
+            session_header = next(
+                value for value in cookie_headers if value.startswith(session_cookie)
+            )
+            csrf_header = next(
+                value for value in cookie_headers if value.startswith("zentronic_csrf=")
+            )
             assert "httponly" in session_header.casefold()
             assert "httponly" not in csrf_header.casefold()
 
