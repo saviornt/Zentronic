@@ -208,7 +208,10 @@ async def test_password_reset_completion_throttle_and_window_expiry(tmp_path) ->
             for _ in range(3):
                 response = await client.post(
                     "/api/v1/auth/password-reset/complete",
-                    json={"token": invalid_token, "new_password": "New-Correct-Horse-Battery-2026!"},
+                    json={
+                        "token": invalid_token,
+                        "new_password": "New-Correct-Horse-Battery-2026!",
+                    },
                 )
                 failures.append(response.status_code)
             locked = await client.post(
