@@ -10,8 +10,10 @@ from sqlalchemy import select
 
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
-from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
 from zentronic.infrastructure.database.models_security import SecretRecord, SubjectGrant
+from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.subsystems.secrets.service import SecretService
 from zentronic.subsystems.authorization.policy import Principal
 
 
@@ -107,6 +109,31 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 value=b"rotated-secret-value",
             )
             assert updated_secret.version == 2
+
+            old_key = settings.secrets_master_key.get_secret_value()
+            new_key = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
+            rotated_encryption = LocalEncryptedSecrets(
+                new_key,
+                key_id="v2",
+                decryption_keys={settings.secrets_master_key_id: old_key},
+            )
+            rotated_service = SecretService(
+                rotated_encryption,
+                container.authorization,
+                container.audit,
+            )
+            rotated_count, _ = await rotated_service.rotate_encryption_batch(session, limit=100)
+            assert rotated_count >= 1
+            assert rotated_encryption.ciphertext_key_id(updated_secret.ciphertext) == "v2"
+            _, rotated_value = await rotated_service.read(
+                session, principal, secret_id=secret.id
+            )
+            assert rotated_value == b"rotated-secret-value"
+            rotation_audit = await session.scalar(
+                select(AuditEvent.id).where(AuditEvent.action == "secret.encryption_key_rotated")
+            )
+            assert rotation_audit is not None
+
             await container.secret_service.delete(session, principal, secret_id=secret.id)
             assert updated_secret.deleted_at is not None
             assert updated_secret.ciphertext == b""
