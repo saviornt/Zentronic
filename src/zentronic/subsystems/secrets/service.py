@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models_security import SecretRecord
-from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
@@ -32,7 +32,7 @@ class SecretService:
 
     def __init__(
         self,
-        encryption: LocalEncryptedSecrets,
+        encryption: SecretEncryption,
         authorization: PersistentAuthorizationService,
         audit: AuditService,
     ) -> None:
