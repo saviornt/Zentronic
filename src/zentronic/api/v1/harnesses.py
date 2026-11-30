@@ -50,7 +50,6 @@ async def register_harness(
             select(HarnessIdentity.id).where(
                 HarnessIdentity.organization_id == organization_id,
                 HarnessIdentity.name == payload.name,
-                HarnessIdentity.revoked_at.is_(None),
             )
         )
         if duplicate is not None:
