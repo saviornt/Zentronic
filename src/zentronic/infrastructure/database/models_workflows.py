@@ -30,9 +30,7 @@ class WorkflowRecord(Base):
             "slug",
             name="uq_workflow_definitions_organization_slug",
         ),
-        UniqueConstraint(
-            "organization_id", "id", name="uq_workflow_definitions_organization_id"
-        ),
+        UniqueConstraint("organization_id", "id", name="uq_workflow_definitions_organization_id"),
         CheckConstraint(
             "(created_by_user_id IS NULL) <> (created_by_service_identity_id IS NULL)",
             name="single_creator",
