@@ -60,7 +60,10 @@ class WorkflowTaskScheduler:
         """Queue only dependency-ready tasks; caller owns the transaction."""
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
-            .where(WorkflowExecutionRecord.id == execution_id)
+            .where(
+                WorkflowExecutionRecord.id == execution_id,
+                WorkflowExecutionRecord.organization_id == principal.organization_id,
+            )
             .with_for_update()
         )
         if execution is None:

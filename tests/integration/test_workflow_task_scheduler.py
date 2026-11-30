@@ -22,7 +22,7 @@ from zentronic.infrastructure.database.models_workflows import (
 )
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.tasks.service import TaskSubmissionService
 from zentronic.subsystems.workflows.coordinator import WorkflowExecutionCoordinator
@@ -48,16 +48,35 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
                 email=f"workflow-scheduler-{uuid4()}@example.test",
                 password_hash="test-only-password-hash",
             )
-            session.add_all([organization, user])
+            other_user = User(
+                email=f"workflow-scheduler-other-{uuid4()}@example.test",
+                password_hash="test-only-password-hash",
+            )
+            session.add_all([organization, user, other_user])
             await session.flush()
-            session.add(Membership(organization_id=organization.id, user_id=user.id, role="member"))
-            session.add(
-                SubjectGrant(
-                    organization_id=organization.id,
-                    subject_id=user.id,
-                    action="execute",
-                    resource_type="workflow",
-                )
+            session.add_all(
+                [
+                    Membership(organization_id=organization.id, user_id=user.id, role="member"),
+                    Membership(
+                        organization_id=organization.id, user_id=other_user.id, role="member"
+                    ),
+                ]
+            )
+            session.add_all(
+                [
+                    SubjectGrant(
+                        organization_id=organization.id,
+                        subject_id=user.id,
+                        action="execute",
+                        resource_type="workflow",
+                    ),
+                    SubjectGrant(
+                        organization_id=organization.id,
+                        subject_id=other_user.id,
+                        action="execute",
+                        resource_type="workflow",
+                    ),
+                ]
             )
             await session.flush()
 
@@ -166,9 +185,16 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
 
             replay = await scheduler.schedule_ready_tasks(
                 session,
+                Principal(user.id, organization.id),
                 execution_id=execution.execution_id,
             )
             assert replay.queued_task_execution_ids == ()
+            with pytest.raises(AuthorizationDenied, match="initiating user"):
+                await scheduler.schedule_ready_tasks(
+                    session,
+                    Principal(other_user.id, organization.id),
+                    execution_id=execution.execution_id,
+                )
             count = await session.scalar(
                 select(func.count())
                 .select_from(TaskRecord)
