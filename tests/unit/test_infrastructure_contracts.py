@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterable, AsyncIterator
 from typing import cast
+from types import SimpleNamespace
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -184,7 +185,7 @@ async def test_artifact_lifecycle_accepts_a_non_filesystem_storage_adapter() -> 
     """The lifecycle subsystem depends on the storage contract, not a local path."""
     storage = InMemoryArtifactStorage()
     subsystem = ArtifactStorageSubsystem()
-    await subsystem.initialize(type("Container", (), {"storage": storage})())
+    await subsystem.initialize(SimpleNamespace(storage=storage))
     await subsystem.start()
     assert await subsystem.health_check() == {"healthy": True}
 
