@@ -77,7 +77,7 @@ jobs:
       - name: Compile Python
         run: uv run --locked python -m compileall -q src migrations tests
       - name: Verify Ruff formatting
-        run: uv run --locked ruff format --check src migrations tests
+        run: uv run --locked ruff format --check --diff src migrations tests
       - name: Ruff lint
         run: uv run --locked ruff check src migrations tests
       - name: Strict type checking
