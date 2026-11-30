@@ -622,12 +622,36 @@ async def complete_password_reset(
     """Consume the reset token, update the password, and revoke all active sessions."""
     container = get_container(request)
     user_id = None
+    token_identifier = (
+        "password-reset-token:"
+        + hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    )
+    ip_identifier = (
+        f"password-reset-complete-ip:{request.client.host}"
+        if request.client
+        else "password-reset-complete-ip:unknown"
+    )
     async with session.begin():
+        if (
+            await container.throttle.is_locked(session, identifier=token_identifier)
+            or await container.throttle.is_locked(session, identifier=ip_identifier)
+        ):
+            raise HTTPException(
+                status_code=429,
+                detail="Password recovery is temporarily unavailable",
+            )
         user = await container.recovery.consume(
             session, token=payload.token, new_password=payload.new_password
         )
         if user is not None:
             user_id = user.id
+            await container.throttle.clear(session, identifier=token_identifier)
+            await container.throttle.clear(session, identifier=ip_identifier)
+        else:
+            await container.throttle.record_failure(
+                session, identifier=token_identifier
+            )
+            await container.throttle.record_failure(session, identifier=ip_identifier)
         await container.audit.record(
             session,
             action="identity.password_reset.completed",
