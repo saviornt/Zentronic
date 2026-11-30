@@ -240,15 +240,17 @@ class TaskSubmissionService:
             or task.submitted_by_service_identity_id is not None
             or tuple(task.delegated_scopes) != tuple(sorted(set(delegated_scopes)))
         ):
-            raise AuthorizationDenied("Worker identity differs from the persisted task delegation")
+            raise AuthorizationDenied(
+                "Worker identity differs from the persisted task delegation"
+            )
         if task.payload != expected_payload:
             raise ValueError("Workflow queue payload does not match the claimed task attempt")
         return TaskWorkerClaimProjection(
             task_id=task.id,
             organization_id=task.organization_id,
             task_type=task.task_type,
-            worker_id=task.worker_id,
-            submitted_by_user_id=task.submitted_by_user_id,
+            worker_id=worker_id,
+            submitted_by_user_id=submitted_by_user_id,
             delegated_scopes=tuple(task.delegated_scopes),
             cancel_requested_at=task.cancel_requested_at,
         )
