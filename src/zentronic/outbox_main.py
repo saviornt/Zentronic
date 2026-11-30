@@ -5,7 +5,7 @@ import importlib
 import logging
 import os
 import signal
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -27,7 +27,7 @@ def _load_transport() -> EventTransport:
     transport: Any = factory()
     if not callable(getattr(transport, "publish", None)):
         raise TypeError("Event transport must provide an async publish method")
-    return transport
+    return cast(EventTransport, transport)
 
 
 async def _run() -> None:
