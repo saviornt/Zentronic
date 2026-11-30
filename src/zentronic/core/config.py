@@ -121,8 +121,11 @@ class Settings(BaseSettings):
             raise ValueError("Session cookie name must be a bounded token")
         if not self.jwt_issuer or not self.jwt_audience or not self.jwt_active_key_id:
             raise ValueError("JWT issuer, audience, and active key ID are required")
-        if len(self.jwt_active_key_id) > 64:
-            raise ValueError("JWT active key ID is too long")
+        if (
+            len(self.jwt_active_key_id) > 64
+            or any(not (char.isalnum() or char in "_-") for char in self.jwt_active_key_id)
+        ):
+            raise ValueError("JWT active key ID is invalid")
         if (
             self.jwt_algorithm.startswith("HS")
             and self.jwt_signing_key is not None
