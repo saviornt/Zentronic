@@ -129,6 +129,8 @@ async def test_registry_creates_validated_versions_and_publishes_immutably() -> 
                 "workflow.version.created",
                 "workflow.version.published",
             }
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio
