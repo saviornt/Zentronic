@@ -1,7 +1,7 @@
 """Platform task application service with explicit authorization and execution delegation."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -42,6 +42,19 @@ class TaskStateResult:
     cancel_requested: bool
     created_at: datetime
     available_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class TaskWorkerClaimProjection:
+    """Verified queue-lease details exposed without leaking the TaskRecord model."""
+
+    task_id: UUID
+    organization_id: UUID
+    task_type: str
+    worker_id: str
+    submitted_by_user_id: UUID
+    delegated_scopes: tuple[str, ...]
+    cancel_requested_at: datetime | None
 
 
 class TaskSubmissionService:
@@ -193,6 +206,53 @@ class TaskSubmissionService:
             )
         return result
 
+    async def require_workflow_worker_claim(
+        self,
+        session: AsyncSession,
+        *,
+        task_id: UUID,
+        worker_id: str,
+        organization_id: UUID,
+        submitted_by_user_id: UUID | None,
+        delegated_scopes: tuple[str, ...],
+        expected_payload: dict[str, object],
+    ) -> TaskWorkerClaimProjection:
+        """Verify a live Workflow queue lease and return an ownership-safe projection."""
+        if not worker_id or submitted_by_user_id is None:
+            raise AuthorizationDenied("Workflow queue claim requires a worker and human initiator")
+        task = await session.scalar(
+            select(TaskRecord)
+            .where(
+                TaskRecord.id == task_id,
+                TaskRecord.organization_id == organization_id,
+                TaskRecord.task_type == "workflow.task.execute",
+                TaskRecord.execution_target == "platform",
+                TaskRecord.status == "leased",
+                TaskRecord.worker_id == worker_id,
+                TaskRecord.lease_expires_at > datetime.now(UTC),
+            )
+            .with_for_update()
+        )
+        if task is None:
+            raise AuthorizationDenied("Worker does not own a live Workflow task lease")
+        if (
+            task.submitted_by_user_id != submitted_by_user_id
+            or task.submitted_by_service_identity_id is not None
+            or tuple(task.delegated_scopes) != tuple(sorted(set(delegated_scopes)))
+        ):
+            raise AuthorizationDenied("Worker identity differs from the persisted task delegation")
+        if task.payload != expected_payload:
+            raise ValueError("Workflow queue payload does not match the claimed task attempt")
+        return TaskWorkerClaimProjection(
+            task_id=task.id,
+            organization_id=task.organization_id,
+            task_type=task.task_type,
+            worker_id=worker_id,
+            submitted_by_user_id=submitted_by_user_id,
+            delegated_scopes=tuple(task.delegated_scopes),
+            cancel_requested_at=task.cancel_requested_at,
+        )
+
     async def submit_for_workflow(
         self,
         session: AsyncSession,
@@ -244,7 +304,9 @@ class TaskSubmissionService:
                 "attempt_number": attempt_number,
             },
             idempotency_key=idempotency_key,
-            max_attempts=1,
+            # Queue delivery retries recover interrupted worker leases; Workflow owns
+            # the separate logical task-attempt counter and retry policy.
+            max_attempts=5,
             submitted_by_user_id=principal.user_id,
             delegated_scopes=scopes,
         )

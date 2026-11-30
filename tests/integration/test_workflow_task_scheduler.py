@@ -188,6 +188,7 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
             assert queue_task is not None
             assert queue_task.task_type == "workflow.task.execute"
             assert queue_task.status == "pending"
+            assert queue_task.max_attempts == 5
             assert queue_task.payload == {
                 "execution_id": str(execution.execution_id),
                 "task_execution_id": str(first.id),
