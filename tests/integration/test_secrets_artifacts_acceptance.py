@@ -112,9 +112,7 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
 
             assert settings.secrets_master_key is not None
             old_key = settings.secrets_master_key.get_secret_value()
-            new_key = base64.urlsafe_b64encode(
-                b"0123456789abcdef0123456789abcdef"
-            ).decode("ascii")
+            new_key = base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii")
             rotated_encryption = LocalEncryptedSecrets(
                 new_key,
                 key_id="v2",
@@ -123,13 +121,9 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             rotated_service = SecretService(
                 rotated_encryption, container.authorization, container.audit
             )
-            rotated_count, _ = await rotated_service.rotate_encryption_batch(
-                session, limit=100
-            )
+            rotated_count, _ = await rotated_service.rotate_encryption_batch(session, limit=100)
             assert rotated_count >= 1
-            assert (
-                LocalEncryptedSecrets.ciphertext_key_id(updated_secret.ciphertext) == "v2"
-            )
+            assert LocalEncryptedSecrets.ciphertext_key_id(updated_secret.ciphertext) == "v2"
             rotated_record, rotated_value = await rotated_service.read(
                 session, principal, secret_id=secret.id
             )
