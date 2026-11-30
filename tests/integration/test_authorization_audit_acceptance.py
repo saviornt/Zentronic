@@ -12,6 +12,7 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
+from zentronic.infrastructure.security.mfa import totp_code
 from zentronic.infrastructure.database.models_security import (
     MembershipRole,
     SecurityRole,
@@ -167,6 +168,39 @@ async def test_authorization_admin_routes_cannot_mutate_another_organization(
                 json={"email": admin.email, "password": password},
             )
             assert login.status_code == 200
+            assert login.json()["mfa_setup_required"] is True
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+
+            enrollment = await client.post(
+                "/api/v1/auth/mfa/totp/enroll",
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert enrollment.status_code == 200
+            secret = enrollment.json()["secret"]
+            confirmation = await client.post(
+                "/api/v1/auth/mfa/totp/confirm",
+                json={"code": totp_code(secret)},
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert confirmation.status_code == 200
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            logout = await client.post(
+                "/api/v1/auth/logout",
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert logout.status_code == 204
+
+            login_with_mfa = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": admin.email,
+                    "password": password,
+                    "totp_code": totp_code(secret),
+                },
+            )
+            assert login_with_mfa.status_code == 200
             csrf = client.cookies.get("zentronic_csrf")
             assert csrf is not None
             headers = {
