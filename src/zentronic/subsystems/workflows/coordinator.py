@@ -370,9 +370,11 @@ class WorkflowExecutionCoordinator:
         }
         if queue_task.payload != expected_payload:
             raise ValueError("Workflow queue payload does not match the claimed task attempt")
-        if queue_task.submitted_by_user_id != claim.submitted_by_user_id or tuple(
-            queue_task.delegated_scopes
-        ) != tuple(sorted(set(claim.delegated_scopes))):
+        if (
+            queue_task.submitted_by_user_id != claim.submitted_by_user_id
+            or tuple(queue_task.delegated_scopes)
+            != tuple(sorted(set(claim.delegated_scopes)))
+        ):
             raise AuthorizationDenied(
                 "Workflow worker identity differs from the persisted delegation"
             )
@@ -406,6 +408,8 @@ class WorkflowExecutionCoordinator:
         )
         if task is None:
             raise ValueError("Queue task is not linked to this Workflow task execution")
+        if task.attempt_count != claim.attempt_number:
+            raise ValueError("Workflow task attempt counter does not match the queue payload")
         attempt = await session.scalar(
             select(WorkflowTaskAttemptRecord)
             .where(
@@ -446,6 +450,20 @@ class WorkflowExecutionCoordinator:
             WorkflowExecutionStateMachine.transition(status, WorkflowExecutionStatus.RUNNING)
             execution.status = WorkflowExecutionStatus.RUNNING.value
             execution.started_at = execution.started_at or datetime.now(UTC)
+            await self._append_event(
+                session,
+                execution,
+                event_type="execution.started",
+                actor_user_id=principal.user_id,
+                metadata={"from_status": status.value, "to_status": "running"},
+            )
+            await self._audit.record(
+                session,
+                action="workflow.execution.started",
+                outcome="success",
+                organization_id=claim.organization_id,
+                principal_id=principal.user_id,
+            )
         elif status != WorkflowExecutionStatus.RUNNING:
             raise WorkflowExecutionTransitionError(
                 f"Workflow execution cannot run a task from {status.value}"
@@ -487,26 +505,27 @@ class WorkflowExecutionCoordinator:
         task_execution_id: UUID,
         output_data: dict[str, object],
     ) -> bool:
-        """Persist a successful result and complete the workflow when all tasks are terminal."""
+        """Persist a successful result and complete the Workflow when all tasks finish."""
         self._validate_json_object("workflow task output", output_data)
-        _, execution, task, attempt, principal = await self._load_worker_task_claim(session, claim, execution_id=execution_id, task_execution_id=task_execution_id)
+        _, execution, task, attempt, principal = await self._load_worker_task_claim(
+            session,
+            claim,
+            execution_id=execution_id,
+            task_execution_id=task_execution_id,
+        )
         if task.status == "succeeded" and attempt.status == "succeeded":
             return execution.status == WorkflowExecutionStatus.COMPLETED.value
         if task.status != "running" or attempt.status != "running":
             raise WorkflowExecutionTransitionError("Only a running task attempt can succeed")
         now = datetime.now(UTC)
-        task.status, task.output_data, task.finished_at, task.last_error_code = (
-            "succeeded",
-            output_data,
-            now,
-            None,
-        )
-        attempt.status, attempt.finished_at, attempt.error_code, attempt.error_message = (
-            "succeeded",
-            now,
-            None,
-            None,
-        )
+        task.status = "succeeded"
+        task.output_data = output_data
+        task.finished_at = now
+        task.last_error_code = None
+        attempt.status = "succeeded"
+        attempt.finished_at = now
+        attempt.error_code = None
+        attempt.error_message = None
         await session.flush()
         await self._append_event(
             session,
@@ -523,7 +542,7 @@ class WorkflowExecutionCoordinator:
         unfinished = await session.scalar(
             select(func.count(WorkflowTaskExecutionRecord.id)).where(
                 WorkflowTaskExecutionRecord.execution_id == execution.id,
-                WorkflowTaskExecutionRecord.status.not_in(("succeeded", "skipped", "compensated")),
+                WorkflowTaskExecutionRecord.status.not_in(("succeeded", "skipped")),
             )
         )
         completed = not unfinished
@@ -548,7 +567,10 @@ class WorkflowExecutionCoordinator:
                 execution,
                 event_type="execution.completed",
                 actor_user_id=principal.user_id,
-                metadata={"status": WorkflowExecutionStatus.COMPLETED.value},
+                metadata={
+                    "status": WorkflowExecutionStatus.COMPLETED.value,
+                    "task_count": len(rows),
+                },
             )
             await self._audit.record(
                 session,
@@ -579,35 +601,47 @@ class WorkflowExecutionCoordinator:
         """Persist a failed/cancelled attempt and fail or cancel its Workflow execution."""
         if not error_code or len(error_code) > 100:
             raise ValueError("Workflow task error code must contain 1-100 characters")
-        _, execution, task, attempt, principal = await self._load_worker_task_claim(session, claim, execution_id=execution_id, task_execution_id=task_execution_id)
+        _, execution, task, attempt, principal = await self._load_worker_task_claim(
+            session,
+            claim,
+            execution_id=execution_id,
+            task_execution_id=task_execution_id,
+        )
         if task.status in {"failed", "cancelled"} and attempt.status in {"failed", "cancelled"}:
             return
-        if task.status != "running" or attempt.status != "running":
-            raise WorkflowExecutionTransitionError("Only a running task attempt can fail")
-        now = datetime.now(UTC)
-        task.status, task.finished_at, task.last_error_code = (
-            ("cancelled" if cancelled else "failed"),
-            now,
-            error_code,
-        )
-        attempt.status, attempt.finished_at, attempt.error_code = (
-            ("cancelled" if cancelled else "failed"),
-            now,
-            error_code,
-        )
+        valid_state = (task.status, attempt.status) in {("queued", "queued"), ("running", "running")}
+        if not valid_state:
+            raise WorkflowExecutionTransitionError(
+                "Only a queued or running task attempt can fail"
+            )
         current = WorkflowExecutionStatus(execution.status)
-        target = WorkflowExecutionStatus.CANCELLED if cancelled else WorkflowExecutionStatus.FAILED
-        WorkflowExecutionStateMachine.transition(current, target)
-        execution.status, execution.failure_code, execution.completed_at = (
-            target.value,
-            error_code,
-            now,
+        effective_cancelled = (
+            cancelled
+            and current == WorkflowExecutionStatus.CANCELLING
+            and execution.cancel_requested_at is not None
         )
+        target = (
+            WorkflowExecutionStatus.CANCELLED
+            if effective_cancelled
+            else WorkflowExecutionStatus.FAILED
+        )
+        WorkflowExecutionStateMachine.transition(current, target)
+        now = datetime.now(UTC)
+        task_status = "cancelled" if effective_cancelled else "failed"
+        task.status = task_status
+        task.finished_at = now
+        task.last_error_code = error_code
+        attempt.status = task_status
+        attempt.finished_at = now
+        attempt.error_code = error_code
+        execution.status = target.value
+        execution.failure_code = None if effective_cancelled else error_code
+        execution.completed_at = now
         await session.flush()
         await self._append_event(
             session,
             execution,
-            event_type="task.cancelled" if cancelled else "task.failed",
+            event_type="task.cancelled" if effective_cancelled else "task.failed",
             actor_user_id=principal.user_id,
             metadata={
                 "task_id": task.task_id,
@@ -624,12 +658,23 @@ class WorkflowExecutionCoordinator:
             metadata={
                 "from_status": current.value,
                 "to_status": target.value,
-                "failure_code": error_code,
+                "failure_code": None if effective_cancelled else error_code,
             },
         )
         await self._audit.record(
             session,
-            action="workflow.task.cancelled" if cancelled else "workflow.task.failed",
+            action="workflow.task.cancelled" if effective_cancelled else "workflow.task.failed",
+            outcome="success",
+            organization_id=claim.organization_id,
+            principal_id=principal.user_id,
+        )
+        await self._audit.record(
+            session,
+            action=(
+                "workflow.execution.cancelled"
+                if effective_cancelled
+                else "workflow.execution.failed"
+            ),
             outcome="success",
             organization_id=claim.organization_id,
             principal_id=principal.user_id,
