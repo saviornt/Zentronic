@@ -1,6 +1,6 @@
 # Infrastructure Adapter Contracts
 
-**Status:** Implemented contracts and initial adapters; final CI acceptance pending.
+**Status:** Implemented contracts and initial adapters; CI [run #46382850961](https://github.com/saviornt/Zentronic/actions/runs/46382850961) passed on head `7a8d4e8a378bba05c038087dd7aacbbd2c65bbc4`.
 
 Phase 1 defines provider-neutral contracts at the infrastructure boundary. Application and subsystem services depend on these contracts, while concrete providers are selected by the application composition root. This keeps local-first adapters replaceable without changing domain or API contracts.
 
