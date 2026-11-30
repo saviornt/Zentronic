@@ -36,9 +36,7 @@ def test_task_and_harness_api_adapters_do_not_import_persistence_models() -> Non
     for path in API_MODULES:
         imports = _import_names(_module(path))
         assert not any(
-            name.startswith(prefix)
-            for name in imports
-            for prefix in FORBIDDEN_API_IMPORTS
+            name.startswith(prefix) for name in imports for prefix in FORBIDDEN_API_IMPORTS
         ), f"{path.name} imports a private persistence implementation"
 
 
