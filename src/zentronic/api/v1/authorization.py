@@ -90,10 +90,13 @@ async def list_roles(
     """List organization roles and registered permissions."""
     context = await require_organization_admin(request, session, organization_id=organization_id)
     container = get_container(request)
-    async with session.begin():
-        roles = await container.authorization.list_roles(
-            session, Principal(context.user.id, organization_id)
-        )
+    try:
+        async with session.begin():
+            roles = await container.authorization.list_roles(
+                session, Principal(context.user.id, organization_id)
+            )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
     return [
         {
             "role_id": str(role.role_id),
@@ -171,6 +174,8 @@ async def assign_role(
                 principal_id=context.user.id,
                 request_id=getattr(request.state, "request_id", None),
             )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Role or membership not found") from exc
     return {"assigned": True}
@@ -207,6 +212,8 @@ async def revoke_role_assignment(
                 principal_id=context.user.id,
                 request_id=getattr(request.state, "request_id", None),
             )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Role assignment not found") from exc
 
@@ -220,10 +227,13 @@ async def list_grants(
     """List direct-grant history for the selected organization."""
     context = await require_organization_admin(request, session, organization_id=organization_id)
     container = get_container(request)
-    async with session.begin():
-        grants = await container.authorization.list_grants(
-            session, Principal(context.user.id, organization_id)
-        )
+    try:
+        async with session.begin():
+            grants = await container.authorization.list_grants(
+                session, Principal(context.user.id, organization_id)
+            )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
     return [
         {
             "grant_id": str(grant.grant_id),
@@ -268,6 +278,8 @@ async def create_grant(
                 principal_id=context.user.id,
                 request_id=getattr(request.state, "request_id", None),
             )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Organization member not found") from exc
     except ValueError as exc:
@@ -301,6 +313,8 @@ async def revoke_grant(
                 principal_id=context.user.id,
                 request_id=getattr(request.state, "request_id", None),
             )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Grant not found") from exc
 
