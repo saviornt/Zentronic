@@ -1,12 +1,10 @@
-"""Organization-scoped authorization administration and policy-check API."""
+"""Organization-scoped authorization administration through its owning service."""
 
-from datetime import UTC, datetime
-import re
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.api.v1.auth import (
@@ -16,18 +14,9 @@ from zentronic.api.v1.auth import (
     resolve_session,
     SessionContext,
 )
-from zentronic.infrastructure.database.models_identity import Membership
-from zentronic.infrastructure.database.models_security import (
-    MembershipRole,
-    SecurityPermission,
-    SecurityRole,
-    SecurityRolePermission,
-    SubjectGrant,
-)
-from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 
 router = APIRouter(prefix="/authorization", tags=["authorization"])
-_PERMISSION_KEY = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 
 class RoleCreateRequest(BaseModel):
@@ -69,19 +58,16 @@ async def require_organization_admin(
     *,
     organization_id: UUID,
 ) -> SessionContext:
-    """Require an active admin membership in the requested organization."""
+    """Require an active admin membership through the authorization service."""
     context = await resolve_session(request, session)
+    container = get_container(request)
+    principal = Principal(context.user.id, organization_id)
+    denied = False
     async with session.begin():
-        membership = await session.scalar(
-            select(Membership).where(
-                Membership.user_id == context.user.id,
-                Membership.organization_id == organization_id,
-                Membership.role.in_(("admin", "security_admin")),
-            )
-        )
-    if membership is None:
-        container = get_container(request)
-        async with session.begin():
+        try:
+            await container.authorization.require_organization_admin(session, principal)
+        except AuthorizationDenied:
+            denied = True
             await container.audit.record(
                 session,
                 action="authorization.organization_admin",
@@ -90,6 +76,7 @@ async def require_organization_admin(
                 principal_id=context.user.id,
                 request_id=getattr(request.state, "request_id", None),
             )
+    if denied:
         raise HTTPException(status_code=403, detail="Organization administrator access required")
     return context
 
@@ -100,44 +87,26 @@ async def list_roles(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> list[dict[str, object]]:
-    """List organization roles and their registered permissions."""
+    """List organization roles and registered permissions."""
     context = await require_organization_admin(request, session, organization_id=organization_id)
-    del context
-    async with session.begin():
-        roles = list(
-            (
-                await session.scalars(
-                    select(SecurityRole)
-                    .where(SecurityRole.organization_id == organization_id)
-                    .order_by(SecurityRole.name)
-                )
-            ).all()
-        )
-        result: list[dict[str, object]] = []
-        for role in roles:
-            permissions = list(
-                (
-                    await session.scalars(
-                        select(SecurityPermission.permission_key)
-                        .join(
-                            SecurityRolePermission,
-                            SecurityRolePermission.permission_id == SecurityPermission.id,
-                        )
-                        .where(SecurityRolePermission.role_id == role.id)
-                        .order_by(SecurityPermission.permission_key)
-                    )
-                ).all()
+    container = get_container(request)
+    try:
+        async with session.begin():
+            roles = await container.authorization.list_roles(
+                session, Principal(context.user.id, organization_id)
             )
-            result.append(
-                {
-                    "role_id": str(role.id),
-                    "name": role.name,
-                    "description": role.description,
-                    "is_system": role.is_system,
-                    "permissions": permissions,
-                }
-            )
-    return result
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    return [
+        {
+            "role_id": str(role.role_id),
+            "name": role.name,
+            "description": role.description,
+            "is_system": role.is_system,
+            "permissions": list(role.permissions),
+        }
+        for role in roles
+    ]
 
 
 @router.post("/roles", status_code=status.HTTP_201_CREATED)
@@ -147,50 +116,35 @@ async def create_role(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str]:
-    """Create an organization-scoped role and its canonical permission links."""
-    container = get_container(request)
+    """Create an organization role through the authorization application service."""
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
-    if any(not _PERMISSION_KEY.fullmatch(key) for key in payload.permissions):
-        raise HTTPException(status_code=422, detail="Invalid permission key")
-    async with session.begin():
-        duplicate = await session.scalar(
-            select(SecurityRole.id).where(
-                SecurityRole.organization_id == organization_id,
-                SecurityRole.name == payload.name,
+    container = get_container(request)
+    try:
+        async with session.begin():
+            role = await container.authorization.create_role(
+                session,
+                Principal(context.user.id, organization_id),
+                name=payload.name,
+                description=payload.description,
+                permissions=payload.permissions,
             )
-        )
-        if duplicate is not None:
-            raise HTTPException(status_code=409, detail="Role already exists")
-        role = SecurityRole(
-            organization_id=organization_id,
-            name=payload.name,
-            description=payload.description,
-            is_system=False,
-        )
-        session.add(role)
-        await session.flush()
-        for permission_key in sorted(set(payload.permissions)):
-            permission = await session.scalar(
-                select(SecurityPermission).where(
-                    SecurityPermission.permission_key == permission_key
-                )
+            await container.audit.record(
+                session,
+                action="authorization.role.created",
+                outcome="success",
+                organization_id=organization_id,
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
             )
-            if permission is None:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Permission is not registered: {permission_key}",
-                )
-            session.add(SecurityRolePermission(role_id=role.id, permission_id=permission.id))
-        await container.audit.record(
-            session,
-            action="authorization.role.created",
-            outcome="success",
-            organization_id=organization_id,
-            principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
-    return {"role_id": str(role.id), "name": role.name}
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        code = 409 if str(exc) == "Role already exists" else 422
+        raise HTTPException(status_code=code, detail="Role could not be created") from exc
+    return {"role_id": str(role.role_id), "name": role.name}
 
 
 @router.post("/role-assignments", status_code=status.HTTP_201_CREATED)
@@ -200,42 +154,30 @@ async def assign_role(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, bool]:
-    """Assign a role only when both membership and role belong to the same organization."""
-    container = get_container(request)
+    """Assign a role only when both membership and role belong to the organization."""
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
-    async with session.begin():
-        membership = await session.scalar(
-            select(Membership).where(
-                Membership.id == payload.membership_id,
-                Membership.organization_id == organization_id,
+    container = get_container(request)
+    try:
+        async with session.begin():
+            await container.authorization.assign_role(
+                session,
+                Principal(context.user.id, organization_id),
+                membership_id=payload.membership_id,
+                role_id=payload.role_id,
             )
-        )
-        role = await session.scalar(
-            select(SecurityRole).where(
-                SecurityRole.id == payload.role_id,
-                SecurityRole.organization_id == organization_id,
-                SecurityRole.is_system.is_(False),
+            await container.audit.record(
+                session,
+                action="authorization.role.assigned",
+                outcome="success",
+                organization_id=organization_id,
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
             )
-        )
-        if membership is None or role is None:
-            raise HTTPException(status_code=404, detail="Role or membership not found")
-        existing = await session.scalar(
-            select(MembershipRole.id).where(
-                MembershipRole.membership_id == membership.id,
-                MembershipRole.role_id == role.id,
-            )
-        )
-        if existing is None:
-            session.add(MembershipRole(membership_id=membership.id, role_id=role.id))
-        await container.audit.record(
-            session,
-            action="authorization.role.assigned",
-            outcome="success",
-            organization_id=organization_id,
-            principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Role or membership not found") from exc
     return {"assigned": True}
 
 
@@ -250,35 +192,30 @@ async def revoke_role_assignment(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> None:
-    """Revoke an organization role assignment without affecting other tenants."""
-    container = get_container(request)
+    """Revoke a role assignment through the authorization application service."""
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
-    async with session.begin():
-        assignment = await session.scalar(
-            select(MembershipRole)
-            .join(Membership, Membership.id == MembershipRole.membership_id)
-            .join(SecurityRole, SecurityRole.id == MembershipRole.role_id)
-            .where(
-                MembershipRole.membership_id == membership_id,
-                MembershipRole.role_id == role_id,
-                Membership.organization_id == organization_id,
-                SecurityRole.organization_id == organization_id,
-                SecurityRole.is_system.is_(False),
+    container = get_container(request)
+    try:
+        async with session.begin():
+            await container.authorization.revoke_role_assignment(
+                session,
+                Principal(context.user.id, organization_id),
+                membership_id=membership_id,
+                role_id=role_id,
             )
-            .with_for_update()
-        )
-        if assignment is None:
-            raise HTTPException(status_code=404, detail="Role assignment not found")
-        await session.delete(assignment)
-        await container.audit.record(
-            session,
-            action="authorization.role.revoked",
-            outcome="success",
-            organization_id=organization_id,
-            principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
+            await container.audit.record(
+                session,
+                action="authorization.role.revoked",
+                outcome="success",
+                organization_id=organization_id,
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
+            )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Role assignment not found") from exc
 
 
 @router.get("/grants")
@@ -287,23 +224,19 @@ async def list_grants(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> list[dict[str, object]]:
-    """List active and revoked direct grants for the selected organization."""
+    """List direct-grant history for the selected organization."""
     context = await require_organization_admin(request, session, organization_id=organization_id)
-    del context
-    async with session.begin():
-        grants = list(
-            (
-                await session.scalars(
-                    select(SubjectGrant)
-                    .where(SubjectGrant.organization_id == organization_id)
-                    .order_by(SubjectGrant.created_at.desc())
-                    .limit(1000)
-                )
-            ).all()
-        )
+    container = get_container(request)
+    try:
+        async with session.begin():
+            grants = await container.authorization.list_grants(
+                session, Principal(context.user.id, organization_id)
+            )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
     return [
         {
-            "grant_id": str(grant.id),
+            "grant_id": str(grant.grant_id),
             "subject_id": str(grant.subject_id),
             "action": grant.action,
             "resource_type": grant.resource_type,
@@ -322,47 +255,36 @@ async def create_grant(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str]:
-    """Create a bounded direct grant for a subject in the current organization."""
-    container = get_container(request)
+    """Create a bounded direct grant through the authorization application service."""
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
-    if payload.expires_at is not None and payload.expires_at.tzinfo is None:
-        raise HTTPException(status_code=422, detail="Grant expiry must include a timezone")
-    async with session.begin():
-        member = await session.scalar(
-            select(Membership.id).where(
-                Membership.organization_id == organization_id,
-                Membership.user_id == payload.subject_id,
+    container = get_container(request)
+    try:
+        async with session.begin():
+            grant_id = await container.authorization.create_grant(
+                session,
+                Principal(context.user.id, organization_id),
+                subject_id=payload.subject_id,
+                action=payload.action,
+                resource_type=payload.resource_type,
+                resource_id=payload.resource_id,
+                expires_at=payload.expires_at,
             )
-        )
-        if member is None:
-            raise HTTPException(status_code=404, detail="Organization member not found")
-        permission = await session.scalar(
-            select(SecurityPermission.id).where(
-                SecurityPermission.permission_key == f"{payload.resource_type}:{payload.action}"
+            await container.audit.record(
+                session,
+                action="authorization.grant.created",
+                outcome="success",
+                organization_id=organization_id,
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
             )
-        )
-        if permission is None:
-            raise HTTPException(status_code=422, detail="Permission is not registered")
-        grant = SubjectGrant(
-            organization_id=organization_id,
-            subject_id=payload.subject_id,
-            action=payload.action,
-            resource_type=payload.resource_type,
-            resource_id=payload.resource_id,
-            expires_at=payload.expires_at,
-        )
-        session.add(grant)
-        await session.flush()
-        await container.audit.record(
-            session,
-            action="authorization.grant.created",
-            outcome="success",
-            organization_id=organization_id,
-            principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
-    return {"grant_id": str(grant.id)}
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Organization member not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Grant could not be created") from exc
+    return {"grant_id": str(grant_id)}
 
 
 @router.delete("/grants/{grant_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -372,29 +294,29 @@ async def revoke_grant(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> None:
-    """Revoke a direct grant without deleting its audit history."""
-    container = get_container(request)
+    """Revoke a direct grant through the authorization application service."""
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
-    async with session.begin():
-        grant = await session.scalar(
-            select(SubjectGrant).where(
-                SubjectGrant.id == grant_id,
-                SubjectGrant.organization_id == organization_id,
-                SubjectGrant.revoked_at.is_(None),
+    container = get_container(request)
+    try:
+        async with session.begin():
+            await container.authorization.revoke_grant(
+                session,
+                Principal(context.user.id, organization_id),
+                grant_id=grant_id,
             )
-        )
-        if grant is None:
-            raise HTTPException(status_code=404, detail="Grant not found")
-        grant.revoked_at = datetime.now(UTC)
-        await container.audit.record(
-            session,
-            action="authorization.grant.revoked",
-            outcome="success",
-            organization_id=organization_id,
-            principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
+            await container.audit.record(
+                session,
+                action="authorization.grant.revoked",
+                outcome="success",
+                organization_id=organization_id,
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
+            )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Grant not found") from exc
 
 
 @router.post("/check")

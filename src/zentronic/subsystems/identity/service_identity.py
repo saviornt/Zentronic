@@ -1,5 +1,6 @@
 """Distinct service-principal lifecycle and short-lived scoped JWT issuance."""
 
+from dataclasses import dataclass
 import hashlib
 import hmac
 import re
@@ -18,6 +19,18 @@ from zentronic.infrastructure.security.tokens import TokenPolicy, issue_access_t
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import Principal, ServicePrincipal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceIdentityProjection:
+    """Tenant-scoped service identity response without credential material."""
+
+    service_identity_id: UUID
+    name: str
+    is_active: bool
+    created_at: datetime
+    revoked_at: datetime | None
+
 
 _SCOPE = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
@@ -232,6 +245,33 @@ class ServiceIdentityService:
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
         )
+
+    async def list_for_principal(
+        self, session: AsyncSession, principal: Principal
+    ) -> list[ServiceIdentityProjection]:
+        """List service identities only after tenant-scoped authorization."""
+        await self._authorization.authorize(
+            session, principal, action="read", resource_type="service_identity"
+        )
+        identities = list(
+            (
+                await session.scalars(
+                    select(ServiceIdentity)
+                    .where(ServiceIdentity.organization_id == principal.organization_id)
+                    .order_by(ServiceIdentity.name)
+                )
+            ).all()
+        )
+        return [
+            ServiceIdentityProjection(
+                service_identity_id=identity.id,
+                name=identity.name,
+                is_active=identity.is_active,
+                created_at=identity.created_at,
+                revoked_at=identity.revoked_at,
+            )
+            for identity in identities
+        ]
 
     async def resolve_active_principal(
         self,
