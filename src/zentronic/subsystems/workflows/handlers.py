@@ -52,6 +52,7 @@ class WorkflowTaskExecutionContext:
 
         Raises:
             PermissionError: If the requested scope was not delegated.
+
         """
         if scope not in self.delegated_scopes:
             raise PermissionError("Workflow task execution lacks the required delegated scope")
@@ -61,6 +62,7 @@ class WorkflowTaskExecutionContext:
 
         Raises:
             asyncio.CancelledError: If cancellation has been requested.
+
         """
         if self.cancellation_requested.is_set():
             raise asyncio.CancelledError
@@ -89,6 +91,7 @@ class WorkflowTaskHandler(Protocol):
 
         Raises:
             ValueError: If task parameters or referenced contracts are invalid.
+
         """
 
     async def execute(
@@ -104,6 +107,7 @@ class WorkflowTaskHandler(Protocol):
 
         Returns:
             Structured task output produced by the registered handler.
+
         """
 
     async def cancel(self, task_execution_id: UUID) -> None:
@@ -111,6 +115,7 @@ class WorkflowTaskHandler(Protocol):
 
         Args:
             task_execution_id: Logical Workflow task execution being cancelled.
+
         """
 
     async def recover(
@@ -128,6 +133,7 @@ class WorkflowTaskHandler(Protocol):
 
         Returns:
             Recovered task output when the operation can be reconciled; otherwise None.
+
         """
 
 
@@ -151,6 +157,7 @@ class WorkflowTransformTaskHandler:
 
         Raises:
             ValueError: If the assignment object, target names, or source paths are invalid.
+
         """
         parameters = task_definition.parameters
         if set(parameters) != {"assign"} or not isinstance(parameters.get("assign"), dict):
@@ -197,6 +204,7 @@ class WorkflowTransformTaskHandler:
 
         Raises:
             ValueError: If the task type or any transform parameter is unsupported.
+
         """
         if task_definition.type != WorkflowTaskType.TRANSFORM:
             raise ValueError("Transform handler only supports transform tasks")
@@ -215,6 +223,7 @@ class WorkflowTransformTaskHandler:
 
         Raises:
             ValueError: If a referenced field is absent or is not a mapping.
+
         """
         segments = source.split(".")
         if segments[0] == "input":
@@ -247,6 +256,7 @@ class WorkflowTransformTaskHandler:
             asyncio.CancelledError: If execution cancellation has been requested.
             ValueError: If a source path is missing, output is not finite JSON, or the
                 serialized output exceeds the configured size limit.
+
         """
         context.raise_if_cancelled()
         assignments = self._assignments(task_definition)
@@ -269,6 +279,7 @@ class WorkflowTransformTaskHandler:
 
         Args:
             task_execution_id: Logical task execution identifier; no external resource is held.
+
         """
 
     async def recover(
@@ -286,6 +297,7 @@ class WorkflowTransformTaskHandler:
 
         Returns:
             Deterministic output produced by re-evaluating the transform.
+
         """
         return await self.execute(task_definition, context)
 
@@ -303,6 +315,7 @@ class WorkflowTaskHandlerRegistration:
         Raises:
             TypeError: If the handler does not implement the required methods.
             ValueError: If delegated scopes are duplicated or malformed.
+
         """
         required_methods = ("validate", "execute", "cancel", "recover")
         if any(not callable(getattr(self.handler, method, None)) for method in required_methods):
@@ -335,6 +348,7 @@ class WorkflowTaskHandlerRegistry:
         Args:
             handlers: Optional mapping of task types to handlers or registrations.
                 The default registry installs only the built-in transform handler.
+
         """
         self._handlers: dict[WorkflowTaskType, WorkflowTaskHandlerRegistration] = {}
         self._sealed = False
@@ -349,6 +363,7 @@ class WorkflowTaskHandlerRegistry:
 
         Returns:
             Immutable set of task types with registered implementations.
+
         """
         return frozenset(self._handlers)
 
@@ -369,6 +384,7 @@ class WorkflowTaskHandlerRegistry:
         Raises:
             RuntimeError: If registration is attempted after the registry is sealed.
             ValueError: If a handler already exists or scope configuration is invalid.
+
         """
         if self._sealed:
             raise RuntimeError("Workflow task handler registry is sealed")
@@ -399,6 +415,7 @@ class WorkflowTaskHandlerRegistry:
 
         Raises:
             WorkflowTaskHandlerUnavailable: If no handler is registered for the type.
+
         """
         task_type = WorkflowTaskType(task_type)
         registration = self._handlers.get(task_type)
@@ -419,6 +436,7 @@ class WorkflowTaskHandlerRegistry:
 
         Raises:
             WorkflowTaskHandlerUnavailable: If no handler is registered for the type.
+
         """
         task_type = WorkflowTaskType(task_type)
         registration = self._handlers.get(task_type)
@@ -445,6 +463,7 @@ class WorkflowTaskHandlerRegistry:
         Raises:
             WorkflowTaskHandlerUnavailable: If no handler is registered for the type.
             PermissionError: If one or more required scopes are missing.
+
         """
         task_type = WorkflowTaskType(task_type)
         registration = self._handlers.get(task_type)
@@ -472,6 +491,7 @@ class WorkflowTaskHandlerRegistry:
         Raises:
             WorkflowTaskHandlerUnavailable: If any task type lacks a registered handler.
             ValueError: If any task handler rejects its task-specific configuration.
+
         """
         context = WorkflowTaskValidationContext(
             workflow_input_schema=definition.input_schema,
