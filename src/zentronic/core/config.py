@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     storage_root: str = "./var/artifacts"
     secrets_master_key: SecretStr | None = None
     secrets_master_key_id: str = "v1"
+    secrets_legacy_key_id: str | None = None
     secrets_decryption_keys: dict[str, SecretStr] = Field(default_factory=dict)
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8000, ge=1, le=65535)
@@ -76,7 +77,7 @@ class Settings(BaseSettings):
         return None if value == "" else value
 
     @field_validator(
-        "smtp_host", "smtp_sender", "smtp_username", "otlp_endpoint", mode="before"
+        "smtp_host", "smtp_sender", "smtp_username", "otlp_endpoint", "secrets_legacy_key_id", mode="before"
     )
     @classmethod
     def empty_optional_strings_are_unset(cls, value: object) -> object:
@@ -102,8 +103,29 @@ class Settings(BaseSettings):
                 raise ValueError("ZENTRONIC_SECRETS_MASTER_KEY is required in production")
             if parsed.password in {None, "", "change-me"}:
                 raise ValueError("Production database password must be configured")
-        if not self.secrets_master_key_id or len(self.secrets_master_key_id) > 32:
+        if (
+            not self.secrets_master_key_id
+            or len(self.secrets_master_key_id) > 32
+            or any(
+                not (char.isalnum() or char in "_-")
+                for char in self.secrets_master_key_id
+            )
+        ):
             raise ValueError("Secrets master key ID must be a bounded identifier")
+        if self.secrets_legacy_key_id is not None:
+            if (
+                len(self.secrets_legacy_key_id) > 32
+                or any(
+                    not (char.isalnum() or char in "_-")
+                    for char in self.secrets_legacy_key_id
+                )
+            ):
+                raise ValueError("Legacy secrets key ID is invalid")
+            if (
+                self.secrets_legacy_key_id != self.secrets_master_key_id
+                and self.secrets_legacy_key_id not in self.secrets_decryption_keys
+            ):
+                raise ValueError("Legacy secrets key must be present in the decryption keyring")
         for origin in self.cors_allowed_origins:
             parsed_origin = urlsplit(origin)
             if (
