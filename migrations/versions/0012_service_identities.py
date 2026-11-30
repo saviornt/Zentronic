@@ -19,7 +19,9 @@ def upgrade() -> None:
             created_by UUID NOT NULL REFERENCES users(id),
             is_active BOOLEAN NOT NULL DEFAULT TRUE,
             created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-            revoked_at TIMESTAMPTZ
+            revoked_at TIMESTAMPTZ,
+            CONSTRAINT uq_platform_service_org_name
+                UNIQUE (organization_id, name)
         )
         """
     )
