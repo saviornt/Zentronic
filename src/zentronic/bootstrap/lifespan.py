@@ -10,8 +10,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.bootstrap.container import ApplicationContainer
-from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.bootstrap.modules import ArtifactStorageSubsystem
+from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
