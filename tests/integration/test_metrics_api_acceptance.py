@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(
 @pytest.mark.asyncio
 async def test_prometheus_scrape_route_requires_bearer_and_returns_metrics(tmp_path) -> None:
     """The mounted API route enforces scrape auth and returns uncached Prometheus text."""
-    token = "metrics-scrape-acceptance-token-with-32-bytes"
+    token = "metrics-scrape-acceptance-token-with-32-bytes"  # noqa: S105 - test credential
     settings = Settings(
         environment="test",
         database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
