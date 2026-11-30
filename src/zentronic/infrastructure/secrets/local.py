@@ -27,6 +27,7 @@ class LocalEncryptedSecrets:
         *,
         key_id: str = "v1",
         decryption_keys: Mapping[str, str] | None = None,
+        legacy_key_id: str | None = None,
     ) -> None:
         if not _KEY_ID_PATTERN.fullmatch(key_id):
             raise ValueError("Invalid encryption key identifier")
@@ -45,7 +46,10 @@ class LocalEncryptedSecrets:
             if len(decoded) != 32:
                 raise ValueError("Master keys must decode to exactly 32 bytes")
             ciphers[candidate_id] = AESGCM(decoded)
+        if legacy_key_id is not None and legacy_key_id not in ciphers:
+            raise ValueError("Legacy encryption key is not present in the decryption keyring")
         self._key_id = key_id
+        self._legacy_key_id = legacy_key_id
         self._ciphers = ciphers
 
     @property
@@ -94,7 +98,10 @@ class LocalEncryptedSecrets:
             encrypted = ciphertext[header_length + 12 :]
         else:
             # Backward compatibility for the original nonce || ciphertext format.
-            cipher = self._ciphers[self._key_id]
+            legacy_id = self._legacy_key_id or self._key_id
+            cipher = self._ciphers.get(legacy_id)
+            if cipher is None:
+                raise ValueError("Legacy encryption key is unavailable")
             if len(ciphertext) < 28:
                 raise ValueError("Ciphertext is truncated")
             nonce, encrypted = ciphertext[:12], ciphertext[12:]
