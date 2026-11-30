@@ -198,17 +198,21 @@ class PersistentAuthorizationService:
             membership_id=membership_id,
             organization_id=principal.organization_id,
         )
-        assignment = await session.scalar(
-            select(MembershipRole)
-            .join(SecurityRole, SecurityRole.id == MembershipRole.role_id)
-            .where(
-                MembershipRole.membership_id == membership_id,
-                MembershipRole.role_id == role_id,
-                SecurityRole.organization_id == principal.organization_id,
-                SecurityRole.is_system.is_(False),
+        assignment = (
+            await session.scalar(
+                select(MembershipRole)
+                .join(SecurityRole, SecurityRole.id == MembershipRole.role_id)
+                .where(
+                    MembershipRole.membership_id == membership_id,
+                    MembershipRole.role_id == role_id,
+                    SecurityRole.organization_id == principal.organization_id,
+                    SecurityRole.is_system.is_(False),
+                )
+                .with_for_update()
             )
-            .with_for_update()
-        ) if membership_exists else None
+            if membership_exists
+            else None
+        )
         if assignment is None:
             raise KeyError("Role assignment not found")
         await session.delete(assignment)
