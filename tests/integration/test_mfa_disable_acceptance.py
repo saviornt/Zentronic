@@ -70,6 +70,8 @@ async def test_member_can_disable_totp_only_with_fresh_credentials(tmp_path) -> 
                 headers={"X-CSRF-Token": csrf},
             )
             assert confirmation.status_code == 200
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
 
             next_step_timestamp = ((int(time.time()) // 30) + 1) * 30
             disable_code = totp_code(secret, timestamp=next_step_timestamp)
