@@ -120,7 +120,12 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             )
             assert first_version.version_number == 1
             assert first_version.size_bytes == len(b"first-version")
-            first_content = await container.storage.get(str(first_version.storage_key))
+            first_content = b"".join(
+                [
+                    chunk
+                    async for chunk in container.storage.get_stream(str(first_version.storage_key))
+                ]
+            )
             assert first_content == b"first-version"
 
             second_version = await container.artifact_service.add_version(
