@@ -8,10 +8,11 @@ from uuid import uuid4
 import httpx
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import select
 
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
-from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
 from zentronic.infrastructure.security.mfa import totp_code
 
 
@@ -174,3 +175,32 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
                 },
             )
             assert reused_recovery_code.status_code == 401
+
+        async with container.session_factory() as session:
+            events = list(
+                (
+                    await session.scalars(
+                        select(AuditEvent).where(AuditEvent.principal_id == user.id)
+                    )
+                ).all()
+            )
+            assert any(
+                event.action == "identity.login" and event.outcome == "success"
+                for event in events
+            )
+            assert any(
+                event.action == "identity.login" and event.outcome == "failure"
+                for event in events
+            )
+            assert any(
+                event.action == "identity.mfa_challenge" and event.outcome == "failure"
+                for event in events
+            )
+            sensitive_values = (
+                "Correct-Horse-Battery-Staple-2026!",
+                secret,
+                recovery_codes[0],
+            )
+            for event in events:
+                detail = event.detail or ""
+                assert all(value not in detail for value in sensitive_values)
