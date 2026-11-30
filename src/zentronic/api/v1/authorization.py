@@ -62,22 +62,24 @@ async def require_organization_admin(
     context = await resolve_session(request, session)
     container = get_container(request)
     principal = Principal(context.user.id, organization_id)
-    try:
-        async with session.begin():
+    denied = False
+    async with session.begin():
+        try:
             await container.authorization.require_organization_admin(session, principal)
-    except AuthorizationDenied as exc:
-        async with container.session_factory() as audit_session, audit_session.begin():
+        except AuthorizationDenied:
+            denied = True
             await container.audit.record(
-                audit_session,
+                session,
                 action="authorization.organization_admin",
                 outcome="denied",
                 organization_id=organization_id,
                 principal_id=context.user.id,
                 request_id=getattr(request.state, "request_id", None),
             )
+    if denied:
         raise HTTPException(
             status_code=403, detail="Organization administrator access required"
-        ) from exc
+        )
     return context
 
 
