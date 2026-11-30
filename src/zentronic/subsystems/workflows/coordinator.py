@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+import json
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -59,6 +60,16 @@ class WorkflowExecutionCoordinator:
         self._authorization = authorization
         self._audit = audit
         self._validator = validator or WorkflowDefinitionValidator()
+
+    @staticmethod
+    def _validate_json_object(name: str, value: dict[str, object]) -> None:
+        """Reject non-object or non-portable JSON values before persistence."""
+        if not isinstance(value, dict):
+            raise ValueError(f"{name} must be a JSON object")
+        try:
+            json.dumps(value, ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{name} must contain only finite JSON values") from exc
 
     @staticmethod
     def _projection(execution: WorkflowExecutionRecord) -> WorkflowExecutionProjection:
@@ -120,6 +131,17 @@ class WorkflowExecutionCoordinator:
         Input/context values must contain only non-secret data and authorized resource
         references. Secret material belongs in the Secrets subsystem, never execution state.
         """
+        self._validate_json_object("input_data", input_data)
+        self._validate_json_object("context_data", context_data or {})
+        if trigger_reference is not None and len(trigger_reference) > 255:
+            raise ValueError("Trigger reference exceeds 255 characters")
+        if correlation_id is not None and len(correlation_id) > 128:
+            raise ValueError("Correlation ID exceeds 128 characters")
+        if deadline_at is not None and (
+            deadline_at.tzinfo is None or deadline_at.utcoffset() is None
+        ):
+            raise ValueError("Execution deadline must be timezone-aware")
+
         await self._authorization.authorize(
             session,
             principal,
@@ -148,6 +170,9 @@ class WorkflowExecutionCoordinator:
                     or existing.input_data != input_data
                     or existing.context_data != (context_data or {})
                     or existing.trigger_type != trigger_type.value
+                    or existing.trigger_reference != trigger_reference
+                    or existing.correlation_id != correlation_id
+                    or existing.deadline_at != deadline_at
                 ):
                     raise WorkflowExecutionIdempotencyConflict(
                         "Idempotency key was already used for a different execution request"
@@ -293,6 +318,7 @@ class WorkflowExecutionCoordinator:
             "to_status": target_status.value,
         }
         if metadata:
+            self._validate_json_object("transition metadata", metadata)
             event_metadata["details"] = metadata
         await self._append_event(
             session,
