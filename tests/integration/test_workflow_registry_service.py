@@ -34,8 +34,6 @@ from zentronic.subsystems.workflows.handlers import (
 from zentronic.subsystems.workflows.service import WorkflowRegistryService
 from zentronic.subsystems.workflows.validation import WorkflowDefinitionValidationError
 
-
-
 class _TestWorkflowTaskHandler:
     """Explicit test double; never registered by production startup."""
 

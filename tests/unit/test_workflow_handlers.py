@@ -1,7 +1,8 @@
 """Unit coverage for explicit Workflow task-handler registration and validation."""
 
-import pytest
 from uuid import UUID
+
+import pytest
 
 from zentronic.subsystems.workflows.definitions import (
     WorkflowDefinitionDocument,
@@ -92,7 +93,11 @@ def test_registry_rejects_incomplete_handler_contract() -> None:
     """Handlers must implement validation, execution, cancellation, and recovery."""
 
     class IncompleteHandler:
-        async def validate(self, task_definition, context) -> None:
+        async def validate(
+            self,
+            task_definition: WorkflowTaskDefinition,
+            context: WorkflowTaskValidationContext,
+        ) -> None:
             return None
 
     with pytest.raises(TypeError, match="must implement"):

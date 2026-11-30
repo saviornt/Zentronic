@@ -43,8 +43,6 @@ from zentronic.subsystems.workflows.execution import (
     WorkflowExecutionTransitionError,
 )
 
-
-
 class _TestWorkflowTaskHandler:
     """Explicit test double; never registered by production startup."""
 
