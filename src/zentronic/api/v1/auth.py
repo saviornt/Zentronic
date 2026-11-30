@@ -92,9 +92,7 @@ async def resolve_session(
     async with session.begin():
         resolved = await container.identity.resolve_session_context(session, token=token)
         if resolved is not None:
-            flags = await container.identity.authentication_flags(
-                session, user_id=resolved.user.id
-            )
+            flags = await container.identity.authentication_flags(session, user_id=resolved.user.id)
             if flags.has_confirmed_mfa and not resolved.record.mfa_verified:
                 raise HTTPException(status_code=403, detail="Additional authentication required")
             if flags.is_admin and not flags.has_confirmed_mfa and not allow_mfa_setup:
@@ -215,9 +213,7 @@ async def login(
                     status.HTTP_429_TOO_MANY_REQUESTS if locked else status.HTTP_401_UNAUTHORIZED
                 )
             else:
-                flags = await container.identity.authentication_flags(
-                    session, user_id=user.id
-                )
+                flags = await container.identity.authentication_flags(session, user_id=user.id)
                 has_mfa = flags.has_confirmed_mfa
                 mfa_valid = not has_mfa
                 if has_mfa and container.mfa is not None:
@@ -447,9 +443,7 @@ async def disable_totp(
     context = await resolve_session(request, session)
     require_csrf(request, context)
     async with session.begin():
-        flags = await container.identity.authentication_flags(
-            session, user_id=context.user.id
-        )
+        flags = await container.identity.authentication_flags(session, user_id=context.user.id)
         is_admin = flags.is_admin
     if is_admin:
         async with session.begin():
