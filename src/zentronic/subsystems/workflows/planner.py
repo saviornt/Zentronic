@@ -22,7 +22,7 @@ _TASK_STATES = frozenset(
         "compensated",
     }
 )
-_ACTIVE_TASK_STATES = frozenset({"queued", "running", "waiting"})
+_ACTIVE_TASK_STATES = frozenset({"queued", "running", "compensating"})
 _COMPLETED_DEPENDENCY_STATES = frozenset({"succeeded", "skipped"})
 
 
@@ -86,7 +86,7 @@ class WorkflowExecutionPlanner:
                 eligible.append(task_id)
                 if state == "pending":
                     newly_ready.append(task_id)
-            elif state == "pending":
+            elif state in {"pending", "ready"}:
                 blocked.append(task_id)
 
         return WorkflowExecutionPlan(
