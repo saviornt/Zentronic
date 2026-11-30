@@ -749,7 +749,10 @@ Proposed endpoints:
 - `/api/v1/roles/...`
 - `/api/v1/policies/...`
 - `/api/v1/api-credentials/...`
-- `/api/v1/service-identities/...`
+- `POST /api/v1/service-identities`
+- `GET /api/v1/service-identities`
+- `POST /api/v1/service-identities/{service_identity_id}/credentials/rotate`
+- `DELETE /api/v1/service-identities/{service_identity_id}`
 - `POST /api/v1/auth/service-token`
 
 Service identity administration MUST require an authenticated human principal, organization authorization, and CSRF protection for browser-session mutations. The service-token exchange endpoint authenticates client credentials without a browser session, applies shared throttling, and returns a short-lived scoped access token with `Cache-Control: no-store`.
