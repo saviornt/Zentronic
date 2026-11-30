@@ -21,7 +21,20 @@ from zentronic.infrastructure.tasks.worker import TaskHandlerRegistration, TaskW
 def _load_handlers(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> dict[str, TaskHandlerRegistration]:
-    """Load an operator-trusted handler factory from module:attribute configuration."""
+    """Load an operator-trusted handler factory from module:attribute configuration.
+
+    Args:
+        session_factory: Database session factory passed to the configured handler factory.
+
+    Returns:
+        Named task-handler registrations validated for the worker process.
+
+    Raises:
+        RuntimeError: If the environment setting is not a module:factory reference.
+        ImportError: If the configured handler module cannot be imported.
+        AttributeError: If the configured factory attribute does not exist.
+        TypeError: If the factory does not return valid handler registrations.
+    """
     target = os.environ.get("ZENTRONIC_TASK_HANDLERS", "")
     module_name, separator, attribute = target.partition(":")
     if not separator or not module_name or not attribute:
@@ -39,7 +52,11 @@ def _load_handlers(
 
 
 async def _run() -> None:
-    """Run the worker until SIGINT/SIGTERM and then close its database engine."""
+    """Run the worker until SIGINT/SIGTERM and then close its database engine.
+
+    The worker process owns the database engine and disposes it during shutdown,
+    regardless of whether the worker exits normally or raises.
+    """
     logging.basicConfig(level=get_settings().log_level)
     settings = get_settings()
     engine = create_database_engine(settings)
