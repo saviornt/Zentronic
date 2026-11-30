@@ -1,6 +1,7 @@
 """Organization-scoped authorization administration and policy-check API."""
 
 from datetime import UTC, datetime
+import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -26,6 +27,7 @@ from zentronic.infrastructure.database.models_security import (
 from zentronic.subsystems.authorization.policy import Principal
 
 router = APIRouter(prefix="/authorization", tags=["authorization"])
+_PERMISSION_KEY = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 
 class RoleCreateRequest(BaseModel):
@@ -95,10 +97,7 @@ async def create_role(
         request, session, organization_id=organization_id
     )
     require_csrf(request, context)
-    if any(
-        not key or len(key) > 160 or ":" not in key or key.startswith(":") or key.endswith(":")
-        for key in payload.permissions
-    ):
+    if any(not _PERMISSION_KEY.fullmatch(key) for key in payload.permissions):
         raise HTTPException(status_code=422, detail="Invalid permission key")
     async with session.begin():
         duplicate = await session.scalar(
@@ -124,12 +123,10 @@ async def create_role(
                 )
             )
             if permission is None:
-                permission = SecurityPermission(
-                    permission_key=permission_key,
-                    description=f"Permission {permission_key}",
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Permission is not registered: {permission_key}",
                 )
-                session.add(permission)
-                await session.flush()
             session.add(
                 SecurityRolePermission(role_id=role.id, permission_id=permission.id)
             )
@@ -190,6 +187,50 @@ async def assign_role(
             request_id=getattr(request.state, "request_id", None),
         )
     return {"assigned": True}
+
+
+@router.delete(
+    "/role-assignments/{membership_id}/{role_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def revoke_role_assignment(
+    membership_id: UUID,
+    role_id: UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID = Header(alias="X-Organization-ID"),
+) -> None:
+    """Revoke an organization role assignment without affecting other tenants."""
+    container = get_container(request)
+    context = await require_organization_admin(
+        request, session, organization_id=organization_id
+    )
+    require_csrf(request, context)
+    async with session.begin():
+        assignment = await session.scalar(
+            select(MembershipRole)
+            .join(Membership, Membership.id == MembershipRole.membership_id)
+            .join(SecurityRole, SecurityRole.id == MembershipRole.role_id)
+            .where(
+                MembershipRole.membership_id == membership_id,
+                MembershipRole.role_id == role_id,
+                Membership.organization_id == organization_id,
+                SecurityRole.organization_id == organization_id,
+                SecurityRole.is_system.is_(False),
+            )
+            .with_for_update()
+        )
+        if assignment is None:
+            raise HTTPException(status_code=404, detail="Role assignment not found")
+        await session.delete(assignment)
+        await container.audit.record(
+            session,
+            action="authorization.role.revoked",
+            outcome="success",
+            organization_id=organization_id,
+            principal_id=context.user.id,
+            request_id=getattr(request.state, "request_id", None),
+        )
 
 
 @router.post("/grants", status_code=status.HTTP_201_CREATED)
