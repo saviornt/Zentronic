@@ -1,6 +1,7 @@
 """Single-iteration durable task worker; scheduling belongs to process supervisor."""
 
 import asyncio
+from dataclasses import dataclass
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -12,7 +13,21 @@ from zentronic.infrastructure.database.models import TaskAttempt
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.observability.metrics import TASK_EXECUTIONS
 
-TaskHandler = Callable[[dict[str, Any]], Awaitable[None]]
+@dataclass(frozen=True, slots=True)
+class TaskExecutionContext:
+    """Platform worker identity and explicit, non-inherited task delegation."""
+
+    task_id: UUID
+    organization_id: UUID
+    worker_id: str
+    execution_target: str
+    submitted_by_user_id: UUID | None
+    submitted_by_service_identity_id: UUID | None
+    delegated_scopes: tuple[str, ...]
+    attempt_number: int
+
+
+TaskHandler = Callable[[TaskExecutionContext, dict[str, Any]], Awaitable[None]]
 
 
 class TaskWorker:
@@ -68,6 +83,16 @@ class TaskWorker:
             task_id = task.id
             task_type = task.task_type
             payload = dict(task.payload)
+            execution_context = TaskExecutionContext(
+                task_id=task.id,
+                organization_id=task.organization_id,
+                worker_id=self._worker_id,
+                execution_target=task.execution_target,
+                submitted_by_user_id=task.submitted_by_user_id,
+                submitted_by_service_identity_id=task.submitted_by_service_identity_id,
+                delegated_scopes=tuple(task.delegated_scopes),
+                attempt_number=task.attempts,
+            )
             attempt = TaskAttempt(
                 task_id=task_id,
                 worker_id=self._worker_id,
@@ -86,7 +111,7 @@ class TaskWorker:
                 error_code = "HANDLER_NOT_REGISTERED"
             else:
                 try:
-                    await handler(payload)
+                    await handler(execution_context, payload)
                 except Exception as exc:
                     error_code = type(exc).__name__
                 else:
