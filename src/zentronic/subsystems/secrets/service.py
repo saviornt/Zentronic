@@ -40,6 +40,7 @@ class SecretService:
         principal: Principal,
         *,
         action: str,
+        request_id: str | None = None,
     ) -> None:
         """Record a tenant-scoped secret access denial without exposing resource details."""
         await self._audit.record(
@@ -48,6 +49,7 @@ class SecretService:
             outcome="denied",
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
+            request_id=request_id,
         )
 
     async def _authorize(
@@ -57,6 +59,7 @@ class SecretService:
         *,
         action: str,
         resource_id: str | None = None,
+        request_id: str | None = None,
     ) -> None:
         """Enforce secret authorization and persist denials in the caller transaction."""
         try:
@@ -68,7 +71,9 @@ class SecretService:
                 resource_id=resource_id,
             )
         except AuthorizationDenied:
-            await self._record_denial(session, principal, action=action)
+            await self._record_denial(
+                session, principal, action=action, request_id=request_id
+            )
             raise
 
     async def create(
@@ -78,13 +83,16 @@ class SecretService:
         *,
         name: str,
         value: bytes,
+        request_id: str | None = None,
     ) -> SecretRecord:
         """Create a new encrypted secret after an explicit authorization decision."""
         if not _SECRET_NAME.fullmatch(name):
             raise ValueError("Secret name contains unsupported characters")
         if not value or len(value) > 1_048_576:
             raise ValueError("Secret value must contain between 1 byte and 1 MiB")
-        await self._authorize(session, principal, action="create")
+        await self._authorize(
+            session, principal, action="create", request_id=request_id
+        )
         existing = await session.scalar(
             select(SecretRecord.id).where(
                 SecretRecord.organization_id == principal.organization_id,
@@ -113,6 +121,7 @@ class SecretService:
             outcome="success",
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
+            request_id=request_id,
         )
         return record
 
@@ -122,6 +131,7 @@ class SecretService:
         principal: Principal,
         *,
         secret_id: UUID,
+        request_id: str | None = None,
     ) -> tuple[SecretRecord, bytes]:
         """Authorize and decrypt one secret; plaintext is returned only to the caller."""
         record = await session.scalar(
@@ -132,13 +142,16 @@ class SecretService:
             )
         )
         if record is None:
-            await self._record_denial(session, principal, action="read")
+            await self._record_denial(
+                session, principal, action="read", request_id=request_id
+            )
             raise KeyError("Secret not found")
         await self._authorize(
             session,
             principal,
             action="read",
             resource_id=str(secret_id),
+            request_id=request_id,
         )
         try:
             value = self._encryption.decrypt(
@@ -152,6 +165,7 @@ class SecretService:
                 outcome="failure",
                 organization_id=principal.organization_id,
                 principal_id=principal.user_id,
+                request_id=request_id,
             )
             raise
         await self._audit.record(
@@ -160,6 +174,7 @@ class SecretService:
             outcome="success",
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
+            request_id=request_id,
         )
         return record, value
 
@@ -170,6 +185,7 @@ class SecretService:
         *,
         secret_id: UUID,
         value: bytes,
+        request_id: str | None = None,
     ) -> SecretRecord:
         """Replace secret material and increment its metadata version."""
         if not value or len(value) > 1_048_576:
@@ -184,13 +200,16 @@ class SecretService:
             .with_for_update()
         )
         if record is None:
-            await self._record_denial(session, principal, action="update")
+            await self._record_denial(
+                session, principal, action="update", request_id=request_id
+            )
             raise KeyError("Secret not found")
         await self._authorize(
             session,
             principal,
             action="update",
             resource_id=str(secret_id),
+            request_id=request_id,
         )
         record.ciphertext = self._encryption.encrypt(
             value, context=self._context(principal.organization_id, secret_id)
@@ -203,6 +222,7 @@ class SecretService:
             outcome="success",
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
+            request_id=request_id,
         )
         return record
 
@@ -212,6 +232,7 @@ class SecretService:
         principal: Principal,
         *,
         secret_id: UUID,
+        request_id: str | None = None,
     ) -> None:
         """Soft-delete a secret after authorization while preserving auditability."""
         record = await session.scalar(
@@ -224,13 +245,16 @@ class SecretService:
             .with_for_update()
         )
         if record is None:
-            await self._record_denial(session, principal, action="delete")
+            await self._record_denial(
+                session, principal, action="delete", request_id=request_id
+            )
             raise KeyError("Secret not found")
         await self._authorize(
             session,
             principal,
             action="delete",
             resource_id=str(secret_id),
+            request_id=request_id,
         )
         record.deleted_at = datetime.now(UTC)
         record.ciphertext = b""
@@ -241,6 +265,7 @@ class SecretService:
             outcome="success",
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
+            request_id=request_id,
         )
 
     async def rotate_encryption_batch(
