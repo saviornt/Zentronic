@@ -42,12 +42,14 @@ class FilesystemStorage:
             descriptor = os.open(
                 temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
             )
+            linked = False
             try:
                 with os.fdopen(descriptor, "wb") as stream:
                     stream.write(content)
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.link(temporary, path)
+                linked = True
                 temporary.unlink()
                 directory_fd = os.open(
                     self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
@@ -57,7 +59,8 @@ class FilesystemStorage:
                 finally:
                     os.close(directory_fd)
             except BaseException:
-                path.unlink(missing_ok=True)
+                if linked:
+                    path.unlink(missing_ok=True)
                 raise
             finally:
                 temporary.unlink(missing_ok=True)
@@ -77,6 +80,7 @@ class FilesystemStorage:
             os.open, temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
         )
         stream = os.fdopen(descriptor, "wb")
+        linked = False
         digest = hashlib.sha256()
         size = 0
         try:
@@ -92,6 +96,7 @@ class FilesystemStorage:
             await asyncio.to_thread(os.fsync, stream.fileno())
             await asyncio.to_thread(stream.close)
             await asyncio.to_thread(os.link, temporary, path)
+            linked = True
             await asyncio.to_thread(temporary.unlink)
             directory_fd = await asyncio.to_thread(
                 os.open, self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
@@ -103,7 +108,8 @@ class FilesystemStorage:
             return digest.hexdigest(), size
         except BaseException:
             await asyncio.to_thread(stream.close)
-            await asyncio.to_thread(path.unlink, missing_ok=True)
+            if linked:
+                await asyncio.to_thread(path.unlink, missing_ok=True)
             raise
         finally:
             await asyncio.to_thread(temporary.unlink, missing_ok=True)
