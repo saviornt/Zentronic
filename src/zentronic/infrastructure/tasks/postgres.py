@@ -236,6 +236,7 @@ class PostgresTaskQueue:
             .where(TaskRecord.id.in_(expired_ids))
             .values(
                 status=case(
+                    (TaskRecord.cancel_requested_at.is_not(None), "cancelled"),
                     (TaskRecord.attempts >= TaskRecord.max_attempts, "failed"),
                     else_="pending",
                 ),
