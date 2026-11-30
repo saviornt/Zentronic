@@ -42,6 +42,12 @@ class WorkflowExecutionPlanner:
     """Calculate deterministic task eligibility without claiming or executing work."""
 
     def __init__(self, validator: WorkflowDefinitionValidator | None = None) -> None:
+        """Initialize the planner with the canonical definition validator.
+
+        Args:
+            validator: Optional validator shared with the owning Workflow subsystem.
+
+        """
         self._validator = validator or WorkflowDefinitionValidator()
 
     def plan(
@@ -49,7 +55,20 @@ class WorkflowExecutionPlanner:
         definition: WorkflowDefinitionDocument,
         task_states: dict[str, str],
     ) -> WorkflowExecutionPlan:
-        """Return eligible task IDs in topological order within max_concurrency."""
+        """Calculate dependency-ready tasks without mutating execution state.
+
+        Args:
+            definition: Immutable workflow definition for the execution.
+            task_states: Current state of every task, keyed by task identifier.
+
+        Returns:
+            A deterministic plan containing eligible, blocked, and dispatchable tasks.
+
+        Raises:
+            ValueError: If task states do not exactly match the definition or contain
+                unsupported state values.
+
+        """
         topological_order = self._validator.validate(definition)
         expected_ids = set(topological_order)
         supplied_ids = set(task_states)

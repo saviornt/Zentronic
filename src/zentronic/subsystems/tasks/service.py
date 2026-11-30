@@ -46,7 +46,18 @@ class TaskStateResult:
 
 @dataclass(frozen=True, slots=True)
 class TaskWorkerClaimProjection:
-    """Verified queue-lease details exposed without leaking the TaskRecord model."""
+    """Verified queue-lease details exposed without leaking the TaskRecord model.
+
+    Attributes:
+        task_id: Persisted platform queue task identifier.
+        organization_id: Tenant that owns the task.
+        task_type: Registered platform task type.
+        worker_id: Worker currently holding the live lease.
+        submitted_by_user_id: Human principal that initiated the Workflow execution.
+        delegated_scopes: Canonical scopes persisted for this queue task.
+        cancel_requested_at: Timestamp of an explicit cancellation request, if any.
+
+    """
 
     task_id: UUID
     organization_id: UUID
@@ -217,7 +228,26 @@ class TaskSubmissionService:
         delegated_scopes: tuple[str, ...],
         expected_payload: dict[str, object],
     ) -> TaskWorkerClaimProjection:
-        """Verify a live Workflow queue lease and return an ownership-safe projection."""
+        """Verify a live Workflow queue lease and return an ownership-safe projection.
+
+        Args:
+            session: Active database session; caller owns transaction boundaries.
+            task_id: Platform queue task identifier.
+            worker_id: Worker identity that must own the current lease.
+            organization_id: Tenant that must own the task.
+            submitted_by_user_id: Human initiator bound to the queue task.
+            delegated_scopes: Delegated scopes supplied by the worker claim.
+            expected_payload: Exact internal payload expected for this task attempt.
+
+        Returns:
+            Verified queue-lease projection without exposing the persistence entity.
+
+        Raises:
+            AuthorizationDenied: If the task is not leased by this worker or its initiator
+                and delegated scopes differ from persisted values.
+            ValueError: If the persisted queue payload differs from the expected payload.
+
+        """
         if not worker_id or submitted_by_user_id is None:
             raise AuthorizationDenied("Workflow queue claim requires a worker and human initiator")
         task = await session.scalar(
@@ -266,8 +296,26 @@ class TaskSubmissionService:
     ) -> TaskSubmissionResult:
         """Queue one Workflow task under the initiating user's explicit delegation.
 
-        This internal path does not require the human to hold the generic task:submit
+        This internal path does not require the human to hold generic task:submit
         permission. It requires workflow:execute and every handler-declared scope.
+
+        Args:
+            session: Active database session; caller owns transaction boundaries.
+            principal: Human principal that initiated the Workflow execution.
+            workflow_id: Workflow whose execution owns the logical task.
+            execution_id: Durable Workflow execution identifier.
+            task_execution_id: Logical Workflow task execution identifier.
+            attempt_number: Positive logical attempt number selected by Workflow.
+            delegated_scopes: Explicit least-privilege scopes required for this task.
+
+        Returns:
+            Stable queue task identifier and initial delivery status.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot execute the Workflow or lacks a
+                required handler-declared scope.
+            ValueError: If the attempt number or delegated-scope format is invalid.
+
         """
         if attempt_number < 1:
             raise ValueError("Workflow task attempt number must be positive")
