@@ -32,12 +32,23 @@ class TaskExecutionContext:
     cancellation_requested: asyncio.Event
 
     def require_scope(self, scope: str) -> None:
-        """Fail closed when a handler attempts an operation not explicitly delegated."""
+        """Require an explicitly delegated scope before a handler performs an operation.
+
+        Args:
+            scope: Canonical resource:action scope required by the operation.
+
+        Raises:
+            PermissionError: If the scope was not delegated to this task attempt.
+        """
         if scope not in self.delegated_scopes:
             raise PermissionError("Task execution lacks the required delegated scope")
 
     def raise_if_cancelled(self) -> None:
-        """Allow cooperative handlers to stop promptly after a cancellation request."""
+        """Raise cancellation when the worker has requested that the handler stop.
+
+        Raises:
+            asyncio.CancelledError: If cancellation has been requested.
+        """
         if self.cancellation_requested.is_set():
             raise asyncio.CancelledError
 
@@ -54,7 +65,11 @@ class TaskHandlerRegistration:
     allowed_execution_targets: tuple[str, ...] = ("platform",)
 
     def __post_init__(self) -> None:
-        """Reject empty handlers, malformed scopes, and unknown target types."""
+        """Reject empty handlers, malformed scopes, and unknown target types.
+
+        Raises:
+            ValueError: If the handler, required scopes, or execution targets are invalid.
+        """
         scope_pattern = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
         if not callable(self.handler):
             raise ValueError("Task handler must be callable")
@@ -81,6 +96,21 @@ class TaskWorker:
         organization_id: UUID | None = None,
         queue: TaskQueue | None = None,
     ) -> None:
+        """Configure a worker with explicit handlers and bounded lifecycle timings.
+
+        Args:
+            factory: Session factory used for short database transactions.
+            handlers: Allow-listed task handler registrations keyed by task type.
+            worker_id: Stable identifier for this worker process.
+            lease_seconds: Duration for which a claimed task lease remains valid.
+            cancellation_grace_seconds: Maximum time allowed for cooperative cancellation.
+            shutdown_grace_seconds: Maximum time allowed for an active task during shutdown.
+            organization_id: Optional tenant scope for queue claims.
+            queue: Optional queue adapter; defaults to the PostgreSQL implementation.
+
+        Raises:
+            ValueError: If worker identity or lifecycle timing values are invalid.
+        """
         if not worker_id or len(worker_id) > 128:
             raise ValueError("Invalid worker identity")
         if not 15 <= lease_seconds <= 3600:
@@ -104,7 +134,16 @@ class TaskWorker:
         stopped: asyncio.Event,
         cancellation_requested: asyncio.Event,
     ) -> str | None:
-        """Renew an owned lease; return the reason when execution should stop."""
+        """Renew an owned lease and signal when execution should stop.
+
+        Args:
+            task_id: Identifier of the task whose lease is being renewed.
+            stopped: Event set when the execution loop no longer needs heartbeats.
+            cancellation_requested: Event shared with the handler for cooperative cancellation.
+
+        Returns:
+            The stop reason, or None when the worker stopped the heartbeat normally.
+        """
 
         interval = max(5, self._lease_seconds // 3)
         while True:
@@ -129,7 +168,14 @@ class TaskWorker:
                     return "lease_lost"
 
     async def run_once(self) -> bool:
-        """Execute one available task; return False when the queue is empty."""
+        """Claim, execute, and persist one task outcome.
+
+        The handler runs outside database transactions. Lease renewal and final
+        completion/failure are persisted through the queue contract.
+
+        Returns:
+            True when a task was claimed and processed; False when the queue is empty.
+        """
 
         cancellation_requested = asyncio.Event()
         async with self._factory() as session, session.begin():
@@ -286,7 +332,15 @@ class TaskWorker:
         *,
         poll_interval_seconds: float = 1.0,
     ) -> None:
-        """Stop claiming work on signal and bound the grace period for active work."""
+        """Stop claiming work on signal and bound the grace period for active work.
+
+        Args:
+            stop_event: Event set by the process supervisor to request shutdown.
+            poll_interval_seconds: Delay between empty-queue polls.
+
+        Raises:
+            ValueError: If the polling interval is outside the supported range.
+        """
         if not 0.1 <= poll_interval_seconds <= 60:
             raise ValueError("Poll interval must be between 0.1 and 60 seconds")
         while not stop_event.is_set():
