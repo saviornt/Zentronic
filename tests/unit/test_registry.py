@@ -41,6 +41,7 @@ def test_registry_rejects_cycles_and_missing_dependencies() -> None:
     with pytest.raises(ValueError, match="Unknown"):
         SubsystemRegistry([Module("a", ("missing",))]).resolve_order()
 
+
 @pytest.mark.asyncio
 async def test_registry_rolls_back_initialized_modules_after_start_failure() -> None:
     """A partial startup failure stops every acquired module in reverse order."""
@@ -59,6 +60,7 @@ async def test_registry_rolls_back_initialized_modules_after_start_failure() -> 
 
     assert dependency.events == ["initialize", "start", "stop"]
     assert failing.events == ["initialize", "start", "stop"]
+
 
 @pytest.mark.asyncio
 async def test_registry_stops_all_modules_when_one_shutdown_fails() -> None:
@@ -84,6 +86,7 @@ async def test_registry_stops_all_modules_when_one_shutdown_fails() -> None:
         "dependency": {"state": "registered", "healthy": False},
         "failing": {"state": "registered", "healthy": False},
     }
+
 
 @pytest.mark.asyncio
 async def test_registry_preserves_startup_and_shutdown_errors() -> None:
@@ -112,6 +115,7 @@ async def test_registry_preserves_startup_and_shutdown_errors() -> None:
     assert "shutdown failed" in str(shutdown_group.exceptions[0])
     assert dependency.events == ["initialize", "start", "stop"]
     assert failing.events == ["initialize", "start", "stop"]
+
 
 @pytest.mark.asyncio
 async def test_registry_health_reports_started_subsystem_health() -> None:
