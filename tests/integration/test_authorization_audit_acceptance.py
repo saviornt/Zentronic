@@ -173,10 +173,16 @@ async def test_authorization_admin_routes_cannot_mutate_another_organization(
                 "X-Organization-ID": str(organization_a_id),
                 "X-CSRF-Token": csrf,
             }
+            admin_access = await client.get(
+                "/api/v1/authorization/roles",
+                headers={"X-Organization-ID": str(organization_a_id)},
+            )
+            assert admin_access.status_code == 200
 
             cross_tenant_assignment = await client.post(
                 "/api/v1/authorization/role-assignments",
                 headers=headers,
+                cookies={"zentronic_csrf": csrf},
                 json={
                     "membership_id": str(foreign_membership_id),
                     "role_id": str(foreign_role_id),
@@ -187,6 +193,7 @@ async def test_authorization_admin_routes_cannot_mutate_another_organization(
             cross_tenant_grant = await client.post(
                 "/api/v1/authorization/grants",
                 headers=headers,
+                cookies={"zentronic_csrf": csrf},
                 json={
                     "subject_id": str(foreign_member_id),
                     "action": "read",
@@ -198,6 +205,7 @@ async def test_authorization_admin_routes_cannot_mutate_another_organization(
             cross_tenant_revoke = await client.delete(
                 f"/api/v1/authorization/grants/{foreign_grant_id}",
                 headers=headers,
+                cookies={"zentronic_csrf": csrf},
             )
             assert cross_tenant_revoke.status_code == 404
 
