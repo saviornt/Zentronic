@@ -140,7 +140,9 @@ async def rotate_service_credential(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail="Credential could not be rotated") from exc
         except RuntimeError as exc:
-            raise HTTPException(status_code=503, detail="Service token issuance is unavailable") from exc
+            raise HTTPException(
+                status_code=503, detail="Service token issuance is unavailable"
+            ) from exc
     return {"client_id": client_id, "client_secret": client_secret}
 
 
