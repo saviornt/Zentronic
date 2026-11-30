@@ -7,6 +7,8 @@ This runbook describes the repository's custom-format PostgreSQL backup and rest
 
 ## 1. Recovery prerequisites
 
+For detailed encryption-key generation, custody, backup, restoration, and rotation procedures, see [`docs/operations/SECRETS_KEY_MANAGEMENT.md`](../operations/SECRETS_KEY_MANAGEMENT.md).
+
 Before a production incident, ensure that the following are available and independently protected:
 
 - A recent backup archive, its `.sha256` checksum, and its `.manifest`.
