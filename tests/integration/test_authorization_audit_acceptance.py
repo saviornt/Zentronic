@@ -12,6 +12,11 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
+from zentronic.infrastructure.database.models_security import (
+    MembershipRole,
+    SecurityRole,
+    SubjectGrant,
+)
 
 
 pytestmark = pytest.mark.skipif(
@@ -87,3 +92,128 @@ async def test_non_admin_organization_access_is_denied_and_audited(tmp_path) -> 
                 )
             )
             assert event is not None
+
+
+@pytest.mark.asyncio
+async def test_authorization_admin_routes_cannot_mutate_another_organization(
+    tmp_path,
+) -> None:
+    """Role assignment and direct-grant administration remain tenant-scoped."""
+    settings = Settings(
+        environment="test",
+        database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
+        storage_root=str(tmp_path),
+        secrets_master_key=SecretStr(
+            base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
+        ),
+        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        metrics_enabled=False,
+    )
+    app = create_app(settings)
+    password = "Correct-Horse-Battery-Staple-2026!"  # noqa: S105 - deterministic test credential
+
+    async with app.router.lifespan_context(app):
+        container = app.state.container
+        async with container.session_factory() as session, session.begin():
+            organization_a = Organization(name=f"authorization-admin-a-{uuid4()}")
+            organization_b = Organization(name=f"authorization-admin-b-{uuid4()}")
+            admin = await container.identity.create_user(
+                session,
+                email=f"authorization-admin-{uuid4()}@example.test",
+                password=password,
+            )
+            foreign_member = await container.identity.create_user(
+                session,
+                email=f"authorization-foreign-{uuid4()}@example.test",
+                password=password,
+            )
+            session.add_all((organization_a, organization_b))
+            await session.flush()
+            admin_membership = Membership(
+                organization_id=organization_a.id,
+                user_id=admin.id,
+                role="admin",
+            )
+            foreign_membership = Membership(
+                organization_id=organization_b.id,
+                user_id=foreign_member.id,
+                role="member",
+            )
+            foreign_role = SecurityRole(
+                organization_id=organization_b.id,
+                name=f"foreign-role-{uuid4().hex[:8]}",
+                is_system=False,
+            )
+            foreign_grant = SubjectGrant(
+                organization_id=organization_b.id,
+                subject_id=foreign_member.id,
+                action="read",
+                resource_type="artifact",
+            )
+            session.add_all(
+                (admin_membership, foreign_membership, foreign_role, foreign_grant)
+            )
+            await session.flush()
+            foreign_membership_id = foreign_membership.id
+            foreign_role_id = foreign_role.id
+            foreign_grant_id = foreign_grant.id
+            organization_a_id = organization_a.id
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://zentronic.test",
+        ) as client:
+            login = await client.post(
+                "/api/v1/auth/login",
+                json={"email": admin.email, "password": password},
+            )
+            assert login.status_code == 200
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            headers = {
+                "X-Organization-ID": str(organization_a_id),
+                "X-CSRF-Token": csrf,
+            }
+
+            cross_tenant_assignment = await client.post(
+                "/api/v1/authorization/role-assignments",
+                headers=headers,
+                json={
+                    "membership_id": str(foreign_membership_id),
+                    "role_id": str(foreign_role_id),
+                },
+            )
+            assert cross_tenant_assignment.status_code == 404
+
+            cross_tenant_grant = await client.post(
+                "/api/v1/authorization/grants",
+                headers=headers,
+                json={
+                    "subject_id": str(foreign_member.id),
+                    "action": "read",
+                    "resource_type": "artifact",
+                },
+            )
+            assert cross_tenant_grant.status_code == 404
+
+            cross_tenant_revoke = await client.delete(
+                f"/api/v1/authorization/grants/{foreign_grant_id}",
+                headers=headers,
+            )
+            assert cross_tenant_revoke.status_code == 404
+
+        async with container.session_factory() as session:
+            persisted_membership = await session.get(Membership, foreign_membership_id)
+            persisted_role = await session.get(SecurityRole, foreign_role_id)
+            persisted_grant = await session.get(SubjectGrant, foreign_grant_id)
+            assignment = await session.scalar(
+                select(MembershipRole).where(
+                    MembershipRole.membership_id == foreign_membership_id,
+                    MembershipRole.role_id == foreign_role_id,
+                )
+            )
+            assert persisted_membership is not None
+            assert persisted_role is not None
+            assert persisted_grant is not None
+            assert persisted_grant.revoked_at is None
+            assert assignment is None
