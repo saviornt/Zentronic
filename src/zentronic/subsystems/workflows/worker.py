@@ -37,14 +37,14 @@ class WorkflowTaskQueueHandler:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
         self._registry = WorkflowTaskHandlerRegistry()
-        authorization = PersistentAuthorizationService()
+        self._authorization = PersistentAuthorizationService()
         audit = AuditService()
         queue = PostgresTaskQueue()
         self._coordinator = WorkflowExecutionCoordinator(
-            authorization, audit, handler_registry=self._registry
+            self._authorization, audit, handler_registry=self._registry
         )
         self._scheduler = WorkflowTaskScheduler(
-            TaskSubmissionService(queue, authorization, audit),
+            TaskSubmissionService(queue, self._authorization, audit),
             self._coordinator,
             self._registry,
         )
@@ -69,11 +69,9 @@ class WorkflowTaskQueueHandler:
         return execution_id, task_execution_id, attempt_number
 
     async def __call__(
-        self,
-        worker_context: TaskExecutionContext,
-        payload: dict[str, Any],
+        self, worker_context: TaskExecutionContext, payload: dict[str, Any]
     ) -> None:
-        """Run or recover one task; queue delivery is not workflow task completion."""
+        """Run or recover one logical task; queue delivery is not task completion."""
         worker_context.require_scope("workflow:execute")
         execution_id, task_execution_id, attempt_number = self._parse_payload(payload)
         claim = WorkflowTaskWorkerClaim(
@@ -84,72 +82,97 @@ class WorkflowTaskQueueHandler:
             delegated_scopes=worker_context.delegated_scopes,
             attempt_number=attempt_number,
         )
-        async with self._session_factory() as session, session.begin():
-            start = await self._coordinator.start_task_attempt(
-                session, claim, execution_id=execution_id, task_execution_id=task_execution_id
-            )
-            if start.already_succeeded:
-                return
-            execution = await session.scalar(
-                select(WorkflowExecutionRecord).where(
-                    WorkflowExecutionRecord.id == execution_id,
-                    WorkflowExecutionRecord.organization_id == worker_context.organization_id,
-                )
-            )
-            task_row = await session.scalar(
-                select(WorkflowTaskExecutionRecord).where(
-                    WorkflowTaskExecutionRecord.id == task_execution_id,
-                    WorkflowTaskExecutionRecord.execution_id == execution_id,
-                )
-            )
-            if execution is None or task_row is None:
-                raise ValueError("Workflow execution or task execution no longer exists")
-            version = await session.get(WorkflowVersionRecord, execution.workflow_version_id)
-            if version is None:
-                raise ValueError("Workflow execution version no longer exists")
-            definition = WorkflowDefinitionDocument.model_validate(version.definition)
-            definition_tasks = {task.id: task for task in definition.tasks}
-            task_definition = definition_tasks.get(task_row.task_id)
-            if task_definition is None or task_definition.type.value != task_row.task_type:
-                raise ValueError("Persisted task does not match its immutable Workflow definition")
-            dependency_rows = list(
-                (
-                    await session.scalars(
-                        select(WorkflowTaskExecutionRecord).where(
-                            WorkflowTaskExecutionRecord.execution_id == execution_id,
-                            WorkflowTaskExecutionRecord.task_id.in_(task_definition.depends_on),
-                        )
-                    )
-                ).all()
-            )
-            task_outputs: dict[str, dict[str, object]] = {}
-            for dependency in dependency_rows:
-                if dependency.status != "succeeded" or dependency.output_data is None:
-                    raise ValueError("Workflow task dependency has not completed successfully")
-                task_outputs[dependency.task_id] = dependency.output_data
-            workflow_input = dict(execution.input_data)
-            workflow_context = dict(execution.context_data)
-            workflow_id = execution.workflow_id
-            workflow_version_id = execution.workflow_version_id
-
-        handler = self._registry.resolve(
-            task_definition.type, frozenset(worker_context.delegated_scopes)
-        )
-        execution_context = WorkflowTaskExecutionContext(
-            execution_id=execution_id,
-            task_execution_id=task_execution_id,
-            organization_id=worker_context.organization_id,
-            workflow_id=workflow_id,
-            workflow_version_id=workflow_version_id,
-            input_data=workflow_input,
-            context_data=workflow_context,
-            task_outputs=task_outputs,
-            task_id=task_definition.id,
-            attempt_number=attempt_number,
-            delegated_scopes=frozenset(worker_context.delegated_scopes),
-            cancellation_requested=worker_context.cancellation_requested,
-        )
+        attempt_claimed = False
         try:
+            async with self._session_factory() as session, session.begin():
+                start = await self._coordinator.start_task_attempt(
+                    session,
+                    claim,
+                    execution_id=execution_id,
+                    task_execution_id=task_execution_id,
+                )
+                attempt_claimed = True
+                if start.already_succeeded:
+                    return
+                execution = await session.scalar(
+                    select(WorkflowExecutionRecord).where(
+                        WorkflowExecutionRecord.id == execution_id,
+                        WorkflowExecutionRecord.organization_id
+                        == worker_context.organization_id,
+                    )
+                )
+                task_row = await session.scalar(
+                    select(WorkflowTaskExecutionRecord).where(
+                        WorkflowTaskExecutionRecord.id == task_execution_id,
+                        WorkflowTaskExecutionRecord.execution_id == execution_id,
+                    )
+                )
+                if execution is None or task_row is None:
+                    raise ValueError("Workflow execution or task execution no longer exists")
+                version = await session.get(WorkflowVersionRecord, execution.workflow_version_id)
+                if version is None or version.published_at is None:
+                    raise ValueError("Published Workflow execution version no longer exists")
+                definition = WorkflowDefinitionDocument.model_validate(version.definition)
+                definition_tasks = {task.id: task for task in definition.tasks}
+                task_definition = definition_tasks.get(task_row.task_id)
+                if task_definition is None or task_definition.type.value != task_row.task_type:
+                    raise ValueError(
+                        "Persisted task does not match its immutable Workflow definition"
+                    )
+                dependency_rows = list(
+                    (
+                        await session.scalars(
+                            select(WorkflowTaskExecutionRecord).where(
+                                WorkflowTaskExecutionRecord.execution_id == execution_id,
+                                WorkflowTaskExecutionRecord.task_id.in_(
+                                    task_definition.depends_on
+                                ),
+                            )
+                        )
+                    ).all()
+                )
+                if {row.task_id for row in dependency_rows} != set(task_definition.depends_on):
+                    raise ValueError("Workflow task dependency records are incomplete")
+                task_outputs: dict[str, dict[str, object]] = {}
+                for dependency in dependency_rows:
+                    if dependency.status not in {"succeeded", "skipped"}:
+                        raise ValueError(
+                            "Workflow task dependency has not completed successfully"
+                        )
+                    task_outputs[dependency.task_id] = dependency.output_data or {}
+                handler = self._registry.resolve(
+                    task_definition.type, frozenset(worker_context.delegated_scopes)
+                )
+                principal = Principal(
+                    worker_context.submitted_by_user_id,
+                    worker_context.organization_id,
+                )
+                for scope in self._registry.required_scopes_for(task_definition.type):
+                    if scope == "workflow:execute":
+                        continue
+                    resource_type, action = scope.split(":", 1)
+                    await self._authorization.authorize(
+                        session,
+                        principal,
+                        action=action,
+                        resource_type=resource_type,
+                    )
+                workflow_execution_context = WorkflowTaskExecutionContext(
+                    execution_id=execution_id,
+                    task_execution_id=task_execution_id,
+                    organization_id=worker_context.organization_id,
+                    workflow_id=execution.workflow_id,
+                    workflow_version_id=execution.workflow_version_id,
+                    input_data=dict(execution.input_data),
+                    context_data=dict(execution.context_data),
+                    task_outputs=task_outputs,
+                    task_id=task_definition.id,
+                    attempt_number=attempt_number,
+                    delegated_scopes=frozenset(worker_context.delegated_scopes),
+                    cancellation_requested=worker_context.cancellation_requested,
+                )
+
+            worker_context.raise_if_cancelled()
             await handler.validate(
                 task_definition,
                 WorkflowTaskValidationContext(
@@ -159,32 +182,31 @@ class WorkflowTaskQueueHandler:
                 ),
             )
             result = (
-                await handler.recover(task_execution_id, task_definition, execution_context)
+                await handler.recover(
+                    task_execution_id, task_definition, workflow_execution_context
+                )
                 if start.recovery_required
-                else await handler.execute(task_definition, execution_context)
+                else await handler.execute(task_definition, workflow_execution_context)
             )
-            worker_context.raise_if_cancelled()
             if result is None:
                 raise RuntimeError(
                     "Workflow task recovery did not reconcile the interrupted attempt"
                 )
         except asyncio.CancelledError:
-            if worker_context.cancellation_requested.is_set():
-                try:
-                    async with self._session_factory() as session, session.begin():
-                        await self._coordinator.fail_task_attempt(
-                            session,
-                            claim,
-                            execution_id=execution_id,
-                            task_execution_id=task_execution_id,
-                            error_code="TASK_CANCELLED",
-                            cancelled=True,
-                        )
-                except PermissionError:
-                    # A lost lease is not cancellation authority; its next owner recovers.
-                    pass
+            if attempt_claimed:
+                async with self._session_factory() as session, session.begin():
+                    await self._coordinator.fail_task_attempt(
+                        session,
+                        claim,
+                        execution_id=execution_id,
+                        task_execution_id=task_execution_id,
+                        error_code="TASK_CANCELLED",
+                        cancelled=True,
+                    )
             raise
         except Exception as exc:
+            if not attempt_claimed:
+                raise
             async with self._session_factory() as session, session.begin():
                 await self._coordinator.fail_task_attempt(
                     session,
@@ -195,8 +217,6 @@ class WorkflowTaskQueueHandler:
                 )
             return
 
-        if worker_context.submitted_by_user_id is None:
-            raise PermissionError("Workflow task has no initiating user")
         async with self._session_factory() as session, session.begin():
             completed = await self._coordinator.complete_task_attempt(
                 session,
@@ -208,7 +228,10 @@ class WorkflowTaskQueueHandler:
             if not completed:
                 await self._scheduler.schedule_ready_tasks(
                     session,
-                    Principal(worker_context.submitted_by_user_id, worker_context.organization_id),
+                    Principal(
+                        worker_context.submitted_by_user_id,
+                        worker_context.organization_id,
+                    ),
                     execution_id=execution_id,
                 )
 
