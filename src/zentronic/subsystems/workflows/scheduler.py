@@ -44,6 +44,15 @@ class WorkflowTaskScheduler:
         handler_registry: WorkflowTaskHandlerRegistry,
         planner: WorkflowExecutionPlanner | None = None,
     ) -> None:
+        """Initialize scheduling with the platform queue and Workflow owners.
+
+        Args:
+            task_submission: Platform task submission service used for queue delivery.
+            coordinator: Workflow state owner used to validate execution transitions.
+            handler_registry: Allow-list of installed task handlers and delegated scopes.
+            planner: Optional deterministic planner; defaults to the standard planner.
+
+        """
         self._task_submission = task_submission
         self._coordinator = coordinator
         self._handler_registry = handler_registry
@@ -56,7 +65,22 @@ class WorkflowTaskScheduler:
         *,
         execution_id: UUID,
     ) -> WorkflowTaskSchedulingResult:
-        """Queue only dependency-ready tasks; caller owns the transaction."""
+        """Queue only dependency-ready tasks within the caller's transaction.
+
+        Args:
+            session: Active database session; transaction ownership stays with the caller.
+            principal: Initiating human principal whose current authority is revalidated.
+            execution_id: Workflow execution whose ready tasks should be scheduled.
+
+        Returns:
+            Persisted scheduling result with queue identifiers and readiness counts.
+
+        Raises:
+            KeyError: If the execution or its published workflow version is unavailable.
+            ValueError: If persisted task rows disagree with the immutable definition or
+                an attempt limit has been exhausted.
+
+        """
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
             .where(
