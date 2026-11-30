@@ -162,7 +162,7 @@ async def test_outbox_terminal_failure_and_retention_cleanup() -> None:
         )
         assert await successful_dispatcher.dispatch_once(limit=1) == 1
 
-        async def handle(session, payload: dict[str, object]) -> None:
+        async def handle(session: AsyncSession, payload: dict[str, object]) -> None:
             return None
 
         async with factory() as session, session.begin():
