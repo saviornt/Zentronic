@@ -30,8 +30,7 @@ class WorkflowRecord(Base):
             name="uq_workflow_definitions_organization_slug",
         ),
         CheckConstraint(
-            "(created_by_user_id IS NULL) <> "
-            "(created_by_service_identity_id IS NULL)",
+            "(created_by_user_id IS NULL) <> (created_by_service_identity_id IS NULL)",
             name="ck_workflow_definitions_single_creator",
         ),
         Index("ix_workflow_definitions_org_created", "organization_id", "created_at"),
