@@ -1,6 +1,7 @@
 """Unit acceptance for externally signed audit exports."""
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import serialization
@@ -25,7 +26,7 @@ def _key_pair() -> tuple[bytes, bytes]:
     return private_pem, public_pem
 
 
-def _events() -> list[object]:
+def _events() -> list[Any]:
     """Create a two-event valid chain using the production canonical digest."""
     from types import SimpleNamespace
 
