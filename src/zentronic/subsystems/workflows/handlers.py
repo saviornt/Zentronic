@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+import json
 import re
 from typing import Protocol
 from uuid import UUID
@@ -84,12 +85,120 @@ class WorkflowTaskHandler(Protocol):
     async def recover(
         self,
         task_execution_id: UUID,
+        task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult | None:
         """Reconcile an interrupted attempt without blindly repeating side effects."""
 
 
 @dataclass(frozen=True, slots=True)
+class WorkflowTransformTaskHandler:
+    """Perform bounded, deterministic field projection without executing supplied code."""
+
+    _FIELD = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]{0,63}$")
+    _TASK_ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+    _MAX_ASSIGNMENTS = 128
+    _MAX_OUTPUT_BYTES = 1_048_576
+
+    @classmethod
+    def _assignments(cls, task_definition: WorkflowTaskDefinition) -> dict[str, str]:
+        """Validate and return the target-to-source mapping."""
+        parameters = task_definition.parameters
+        if set(parameters) != {"assign"} or not isinstance(parameters.get("assign"), dict):
+            raise ValueError("Transform parameters must contain only an assign object")
+        assignments = parameters["assign"]
+        if not 1 <= len(assignments) <= cls._MAX_ASSIGNMENTS:
+            raise ValueError("Transform assign must contain 1-128 output fields")
+
+        normalized: dict[str, str] = {}
+        for target, source in assignments.items():
+            if not isinstance(target, str) or not cls._FIELD.fullmatch(target):
+                raise ValueError("Transform output field names are invalid")
+            if not isinstance(source, str) or len(source) > 512:
+                raise ValueError("Transform sources must be bounded field-reference strings")
+            segments = source.split(".")
+            is_input_reference = len(segments) >= 2 and segments[0] == "input"
+            is_dependency_reference = (
+                len(segments) >= 4
+                and segments[0] == "tasks"
+                and segments[2] == "output"
+                and cls._TASK_ID.fullmatch(segments[1]) is not None
+                and segments[1] in task_definition.depends_on
+            )
+            if (
+                not (is_input_reference or is_dependency_reference)
+                or any(not cls._FIELD.fullmatch(segment) for segment in segments[1:])
+            ):
+                raise ValueError(
+                    "Transform sources must use input.<path> or "
+                    "tasks.<direct-dependency>.output.<path>"
+                )
+            normalized[target] = source
+        return normalized
+
+    async def validate(
+        self,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskValidationContext,
+    ) -> None:
+        """Reject arbitrary expressions and references outside declared dependencies."""
+        if task_definition.type != WorkflowTaskType.TRANSFORM:
+            raise ValueError("Transform handler only supports transform tasks")
+        self._assignments(task_definition)
+
+    @staticmethod
+    def _resolve(source: str, context: WorkflowTaskExecutionContext) -> object:
+        """Resolve a validated input or direct-dependency output field path."""
+        segments = source.split(".")
+        if segments[0] == "input":
+            value: object = context.input_data
+            path = segments[1:]
+        else:
+            value = context.task_outputs.get(segments[1], {})
+            path = segments[3:]
+        for segment in path:
+            if not isinstance(value, dict) or segment not in value:
+                raise ValueError(f"Transform source path does not exist: {source}")
+            value = value[segment]
+        return value
+
+    async def execute(
+        self,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskExecutionContext,
+    ) -> WorkflowTaskResult:
+        """Copy selected fields into a bounded JSON object without coercion or side effects."""
+        context.raise_if_cancelled()
+        assignments = self._assignments(task_definition)
+        output = {
+            target: self._resolve(source, context) for target, source in assignments.items()
+        }
+        try:
+            serialized = json.dumps(
+                output,
+                ensure_ascii=False,
+                allow_nan=False,
+                separators=(",", ":"),
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Transform output must contain finite JSON values") from exc
+        if len(serialized.encode("utf-8")) > self._MAX_OUTPUT_BYTES:
+            raise ValueError("Transform output exceeds the 1 MiB limit")
+        return WorkflowTaskResult(output_data=json.loads(serialized))
+
+    async def cancel(self, task_execution_id: UUID) -> None:
+        """Return immediately because this pure synchronous handler has no external work."""
+
+    async def recover(
+        self,
+        task_execution_id: UUID,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskExecutionContext,
+    ) -> WorkflowTaskResult:
+        """Re-evaluate the deterministic mapping; it has no external side effects."""
+        return await self.execute(task_definition, context)
+
+
 class WorkflowTaskHandlerRegistration:
     """Trusted handler plus the delegated scopes required to execute it."""
 
@@ -126,6 +235,8 @@ class WorkflowTaskHandlerRegistry:
     ) -> None:
         self._handlers: dict[WorkflowTaskType, WorkflowTaskHandlerRegistration] = {}
         self._sealed = False
+        if handlers is None:
+            self.register(WorkflowTaskType.TRANSFORM, WorkflowTransformTaskHandler())
         for task_type, handler in (handlers or {}).items():
             self.register(task_type, handler)
 

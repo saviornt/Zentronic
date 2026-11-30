@@ -14,6 +14,7 @@ from zentronic.subsystems.workflows.handlers import (
     WorkflowTaskHandlerRegistry,
     WorkflowTaskHandlerUnavailable,
     WorkflowTaskResult,
+    WorkflowTransformTaskHandler,
     WorkflowTaskValidationContext,
 )
 
@@ -61,10 +62,10 @@ async def test_registry_rejects_unregistered_task_types() -> None:
     registry = WorkflowTaskHandlerRegistry()
 
     with pytest.raises(WorkflowTaskHandlerUnavailable, match="no registered handler"):
-        registry.get(WorkflowTaskType.TRANSFORM)
+        registry.get(WorkflowTaskType.CONDITION)
 
     with pytest.raises(WorkflowTaskHandlerUnavailable, match="no registered handler"):
-        await registry.validate_definition(_definition(WorkflowTaskType.TRANSFORM))
+        await registry.validate_definition(_definition(WorkflowTaskType.CONDITION))
 
 
 @pytest.mark.asyncio
@@ -104,3 +105,85 @@ def test_registry_rejects_incomplete_handler_contract() -> None:
         WorkflowTaskHandlerRegistry(
             {WorkflowTaskType.TRANSFORM: IncompleteHandler()}  # type: ignore[arg-type]
         )
+
+
+@pytest.mark.asyncio
+async def test_default_registry_exposes_only_the_real_transform_handler() -> None:
+    """The default registry exposes transform but not schema-only task types."""
+    registry = WorkflowTaskHandlerRegistry()
+
+    assert registry.supported_types == frozenset({WorkflowTaskType.TRANSFORM})
+    assert isinstance(registry.get(WorkflowTaskType.TRANSFORM), WorkflowTransformTaskHandler)
+
+
+@pytest.mark.asyncio
+async def test_transform_handler_projects_inputs_and_direct_dependency_outputs() -> None:
+    """Transform performs bounded field projection without evaluating expressions."""
+    from uuid import uuid4
+
+    from zentronic.subsystems.workflows.handlers import WorkflowTaskExecutionContext
+
+    handler = WorkflowTransformTaskHandler()
+    task = WorkflowTaskDefinition(
+        id="copy",
+        type=WorkflowTaskType.TRANSFORM,
+        depends_on=["previous"],
+        parameters={
+            "assign": {
+                "customer_name": "input.customer.name",
+                "previous_id": "tasks.previous.output.id",
+            }
+        },
+    )
+    validation_context = WorkflowTaskValidationContext({}, {}, ("previous", "copy"))
+    await handler.validate(task, validation_context)
+    execution_context = WorkflowTaskExecutionContext(
+        execution_id=uuid4(),
+        task_execution_id=uuid4(),
+        organization_id=uuid4(),
+        workflow_id=uuid4(),
+        workflow_version_id=uuid4(),
+        input_data={"customer": {"name": "Ada"}},
+        context_data={},
+        task_outputs={"previous": {"id": "record-17"}},
+    )
+
+    result = await handler.execute(task, execution_context)
+
+    assert result.output_data == {"customer_name": "Ada", "previous_id": "record-17"}
+    assert (await handler.recover(uuid4(), task, execution_context)).output_data == result.output_data
+
+
+@pytest.mark.asyncio
+async def test_transform_handler_rejects_undeclared_dependency_and_missing_path() -> None:
+    """Transform cannot read undeclared task outputs or silently coerce missing values."""
+    from uuid import uuid4
+
+    from zentronic.subsystems.workflows.handlers import WorkflowTaskExecutionContext
+
+    handler = WorkflowTransformTaskHandler()
+    undeclared = WorkflowTaskDefinition(
+        id="copy",
+        type=WorkflowTaskType.TRANSFORM,
+        parameters={"assign": {"value": "tasks.other.output.value"}},
+    )
+    with pytest.raises(ValueError, match="direct-dependency"):
+        await handler.validate(undeclared, WorkflowTaskValidationContext({}, {}, ("copy",)))
+
+    missing = WorkflowTaskDefinition(
+        id="copy",
+        type=WorkflowTaskType.TRANSFORM,
+        parameters={"assign": {"value": "input.missing"}},
+    )
+    context = WorkflowTaskExecutionContext(
+        execution_id=uuid4(),
+        task_execution_id=uuid4(),
+        organization_id=uuid4(),
+        workflow_id=uuid4(),
+        workflow_version_id=uuid4(),
+        input_data={},
+        context_data={},
+        task_outputs={},
+    )
+    with pytest.raises(ValueError, match="does not exist"):
+        await handler.execute(missing, context)

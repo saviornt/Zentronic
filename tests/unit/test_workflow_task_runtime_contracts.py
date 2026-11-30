@@ -36,6 +36,7 @@ class _Handler:
     async def recover(
         self,
         task_execution_id: UUID,
+        task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult | None:
         return None
@@ -70,7 +71,7 @@ def test_task_context_enforces_delegated_scopes_and_cooperative_cancellation() -
 
 
 def test_handler_registry_resolves_only_with_required_delegated_scopes() -> None:
-    registry = WorkflowTaskHandlerRegistry()
+    registry = WorkflowTaskHandlerRegistry(handlers={})
     handler = _Handler()
     registry.register(
         WorkflowTaskType.TRANSFORM,
