@@ -2,7 +2,7 @@
 
 **Document ID:** 02_Durable_Execution_and_Workflow  
 **Version:** 0.1.0  
-**Status:** Initial phase development plan  
+**Status:** Ratified implementation plan — Phase 2 entry baseline  
 **Parent Plan:** [00 - DEVELOPMENT_PLAN.md](00%20-%20DEVELOPMENT_PLAN.md)  
 **Prerequisites:** [01_Platform_Foundation.md](01_Platform_Foundation.md)  
 **Governing Specifications:** [04 - Workflow Specification](../specs/04%20-%20Workflow%20Specification.md); [06 - Architecture Baseline](../specs/06%20-%20Architecture%20Baseline.md); [07 - Technical Architecture Decision Register](../specs/07%20-%20Technical%20Architecture%20Decision%20Register.md); [05 - Security Specification](../specs/05%20-%20Security%20Specification.md); [10 - Platform Backend API Specification](../specs/10%20-%20Platform%20Backend%20API%20Specification.md)  
@@ -60,6 +60,28 @@ Zentronic must provide native workflow capabilities. n8n, Temporal, or another e
 - External connector/MCP implementations; workflows invoke those through authorized subsystem contracts as they become available.
 - Visual workflow editor implementation beyond maintaining definition/API compatibility; the editor requires the frontend specification and its own planned work.
 - Making an external workflow engine mandatory.
+
+### 3.3 Integration staging and dependency gates
+
+Phase 2 is responsible for the native Workflow subsystem and its platform-owned execution semantics. It is not a shortcut for implementing later owning subsystems.
+
+| Capability | Phase 2 treatment | Dependency / acceptance gate |
+|---|---|---|
+| Workflow definitions, validation, immutable versions | Implement natively in Phase 2 | Phase 1 persistence, schemas, authorization, and API foundation |
+| Sequential, parallel, conditional, bounded-loop, and subworkflow control flow | Implement in staged core engine PRs | Workflow-owned state machine, deterministic expression evaluation, graph validation, concurrency limits |
+| Workflow task handler registry and execution contracts | Implement in Phase 2 | Typed handler interface; handlers execute only registered platform-approved operations |
+| Generic durable task scheduling, retries, timeouts, idempotency, leases, and recovery | Implement using Phase 1 task/worker infrastructure | Queue transports delivery; Workflow persistence is authoritative |
+| Manual/API triggers, schedule/event triggers, signals, approvals, suspension, cancellation | Implement in Phase 2 | Phase 1 API, outbox, Security, and authorization contracts |
+| `event.publish` and platform-native task handlers | Implement where a Phase 1 owning contract already exists | Use published service/event contracts; no direct foreign-table access |
+| Component invocation | Contract boundary only until Phase 3 Component subsystem is available | Do not create a second component registry or lifecycle manager |
+| Data Plane read/write and artifact persistence | Contract boundary only until Phase 3 Data Plane is available | Workflow stores references and execution metadata; Data Plane owns artifact contents/resources |
+| Model invocation | Contract boundary only until Phase 4 Model subsystem is available | Do not implement provider adapters, model registry, or model routing in Workflow |
+| MCP and Connector invocation | Contract boundary only until their owning gateway/subsystem contracts are implemented | Do not implement MCP authorization or connector credential/lifecycle ownership |
+| Harness invocation | Contract boundary only until Phase 5 Harness Management/Runtime is available | Workflow passes scoped inputs/delegation; harness retains its internal agent/tool orchestration |
+| Visual workflow editor | Deferred to frontend/UI planning | Must consume the canonical workflow schema and Document 10 API; no parallel execution engine |
+
+A task type may be represented in the extensible definition schema before its owning integration is available, but it must fail validation/publication or remain unavailable until a real, authorized handler is registered. Do not ship no-op handlers, simulated production integrations, or placeholders that claim support.
+
 
 ## 4. Governing decisions and architecture
 
@@ -168,7 +190,7 @@ Implement the defined execution lifecycle, including created, validating, queued
 | Component/model/runtime integration | Owning subsystem contracts from later phases | Cross-platform orchestration |
 | APIs/observability | API and telemetry foundations | Operable workflow capability |
 
-Integrate with Components, Model, Data Plane, MCP, Connector, and Harness Runtime through their published contracts. Their absence or incomplete implementation must not be hidden through direct database access or placeholder implementations that claim production support.
+Integrate with Components, Model, Data Plane, MCP, Connector, and Harness Runtime only through published contracts when those owning subsystems are available. The staged dependency gates in §3.3 are normative: Phase 2 may establish typed invocation boundaries, but it must not implement those subsystems, use direct database access, or register placeholder handlers that claim production support.
 
 ## 7. Proposed pull-request sequence
 
@@ -185,7 +207,7 @@ Integrate with Components, Model, Data Plane, MCP, Connector, and Harness Runtim
 11. Signals, approvals, suspension, and cancellation.
 12. Compensation and saga-style workflow support.
 13. Artifact references, execution history, metrics, tracing, and usage hooks.
-14. Cross-subsystem contract integration and acceptance validation.
+14. Cross-subsystem contract integration and acceptance validation, limited to owning contracts that exist by the time of implementation; defer production integration PRs until the respective later-phase subsystem is delivered.
 
 Split each PR further where needed to keep scope reviewable.
 
@@ -236,6 +258,8 @@ Split each PR further where needed to keep scope reviewable.
 | False exactly-once claims | Document at-least-once semantics and external side-effect uncertainty |
 
 ## 11. Completion and handoff
+
+**Entry baseline ratification:** This plan is ratified for implementation with the dependency staging in §3.3. Phase 2 starts with Workflow-owned persistence and core control-flow/task-handler contracts. It does not depend on production Component, Data Plane, Model, MCP, Connector, or Harness Runtime implementations. Those integrations are enabled only after their owning subsystems publish stable contracts and acceptance tests.
 
 Phase 2 is complete when the acceptance criteria are demonstrated and the Workflow subsystem can reliably define, validate, publish, invoke, execute, inspect, suspend, cancel, and recover native workflows.
 
