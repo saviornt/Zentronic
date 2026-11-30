@@ -308,3 +308,84 @@ async def test_worker_cancels_handler_and_fences_lost_lease() -> None:
             assert persisted.status == "pending"
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_worker_restart_recovers_orphaned_attempt_after_process_loss() -> None:
+    """A replacement worker recovers an expired lease left by a vanished process."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    task_type = f"acceptance.process-loss.{uuid4().hex}"
+    crashed_worker_id = f"crashed-worker-{uuid4()}"
+    replacement_worker_id = f"replacement-worker-{uuid4()}"
+    handled: list[int] = []
+
+    async def handler(context, payload: dict[str, object]) -> None:
+        handled.append(context.attempt_number)
+
+    try:
+        async with factory() as session, session.begin():
+            organization = Organization(name=f"worker-process-loss-{uuid4()}")
+            session.add(organization)
+            await session.flush()
+            task = TaskRecord(
+                organization_id=organization.id,
+                task_type=task_type,
+                payload={},
+                max_attempts=2,
+            )
+            session.add(task)
+            await session.flush()
+            task_id = task.id
+            claimed = await PostgresTaskQueue().claim(
+                session,
+                worker_id=crashed_worker_id,
+                lease_seconds=5,
+                task_types=(task_type,),
+            )
+            assert claimed is not None
+            session.add(
+                TaskAttempt(
+                    task_id=task_id,
+                    worker_id=crashed_worker_id,
+                    attempt_number=1,
+                    status="running",
+                )
+            )
+
+        # Model a process disappearing without running worker cleanup.
+        async with factory() as session, session.begin():
+            persisted = await session.get(TaskRecord, task_id)
+            assert persisted is not None
+            persisted.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+
+        replacement = TaskWorker(
+            factory,
+            {task_type: TaskHandlerRegistration(handler=handler, required_scopes=())},
+            worker_id=replacement_worker_id,
+        )
+        assert await replacement.run_once() is True
+
+        async with factory() as session:
+            persisted = await session.get(TaskRecord, task_id)
+            attempts = list(
+                (
+                    await session.scalars(
+                        select(TaskAttempt)
+                        .where(TaskAttempt.task_id == task_id)
+                        .order_by(TaskAttempt.attempt_number)
+                    )
+                ).all()
+            )
+            assert persisted is not None
+            assert persisted.status == "completed"
+            assert persisted.attempts == 2
+            assert [
+                (attempt.attempt_number, attempt.status, attempt.error) for attempt in attempts
+            ] == [
+                (1, "abandoned", "LEASE_EXPIRED"),
+                (2, "completed", None),
+            ]
+            assert handled == [2]
+    finally:
+        await engine.dispose()
