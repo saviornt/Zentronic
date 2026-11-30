@@ -4,10 +4,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.database.models_security import ServiceIdentity
 from zentronic.api.v1.auth import (
     get_container,
     get_database_session,
@@ -65,7 +63,7 @@ async def create_service_identity(
                 status_code=503, detail="Service token issuance is unavailable"
             ) from exc
     return {
-        "service_identity_id": str(identity.id),
+        "service_identity_id": str(identity.service_identity_id),
         "client_id": client_id,
         "client_secret": client_secret,
         "scopes": sorted(set(payload.scopes)),
@@ -84,20 +82,9 @@ async def list_service_identities(
     principal = Principal(context.user.id, organization_id)
     async with session.begin():
         try:
-            await container.authorization.authorize(
-                session, principal, action="read", resource_type="service_identity"
-            )
+            identities = await container.service_identity.list_for_principal(session, principal)
         except AuthorizationDenied as exc:
             raise HTTPException(status_code=403, detail="Operation not authorized") from exc
-        identities = list(
-            (
-                await session.scalars(
-                    select(ServiceIdentity)
-                    .where(ServiceIdentity.organization_id == organization_id)
-                    .order_by(ServiceIdentity.name)
-                )
-            ).all()
-        )
     return [
         {
             "service_identity_id": str(identity.id),
