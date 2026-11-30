@@ -90,7 +90,12 @@ async def test_pending_and_leased_tasks_support_cooperative_cancellation() -> No
                 task_type="test.leased",
                 payload={},
             )
-            claimed = await queue.claim(session, worker_id="test-worker", lease_seconds=30)
+            claimed = await queue.claim(
+                    session,
+                    worker_id="test-worker",
+                    lease_seconds=30,
+                    organization_id=organization.id,
+                )
             assert claimed is not None and claimed.id == leased.id
             assert (
                 await queue.request_cancel(
@@ -152,7 +157,11 @@ async def test_platform_worker_never_claims_or_recovers_harness_tasks() -> None:
                 payload={},
             )
 
-            claimed = await queue.claim(session, worker_id="platform-worker")
+            claimed = await queue.claim(
+                session,
+                worker_id="platform-worker",
+                organization_id=organization.id,
+            )
             assert claimed is not None
             assert claimed.id == platform_task.id
             assert harness_task.status == "pending"
