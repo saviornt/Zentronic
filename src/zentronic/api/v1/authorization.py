@@ -66,9 +66,9 @@ async def require_organization_admin(
         async with session.begin():
             await container.authorization.require_organization_admin(session, principal)
     except AuthorizationDenied as exc:
-        async with session.begin():
+        async with container.session_factory() as audit_session, audit_session.begin():
             await container.audit.record(
-                session,
+                audit_session,
                 action="authorization.organization_admin",
                 outcome="denied",
                 organization_id=organization_id,
