@@ -1,6 +1,7 @@
 """Local identity, password verification, and opaque browser-session lifecycle."""
 
 import asyncio
+from dataclasses import dataclass
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -9,8 +10,52 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.database.models_identity import AuthSession, User
+from zentronic.infrastructure.database.models_identity import AuthSession, Membership, User
+from zentronic.infrastructure.database.models_security import MFAFactor
 from zentronic.infrastructure.security.passwords import hash_password, verify_password
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityUserProjection:
+    """Safe user identity fields required by API adapters."""
+
+    id: UUID
+    email: str
+
+
+@dataclass(frozen=True, slots=True)
+class SessionRecordProjection:
+    """Non-secret browser session fields required by CSRF and assurance checks."""
+
+    id: UUID
+    csrf_digest: str | None
+    mfa_verified: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedSessionProjection:
+    """Validated user and session projection without ORM persistence entities."""
+
+    record: SessionRecordProjection
+    user: IdentityUserProjection
+
+
+@dataclass(frozen=True, slots=True)
+class AuthenticationFlags:
+    """Current privileged-role and MFA enrollment requirements."""
+
+    is_admin: bool
+    has_confirmed_mfa: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SessionListingProjection:
+    """Safe active-session metadata for the account session-management API."""
+
+    id: UUID
+    created_at: datetime
+    last_seen_at: datetime | None
+    expires_at: datetime
 
 
 class IdentityService:
