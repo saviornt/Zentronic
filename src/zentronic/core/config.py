@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     cors_allowed_origins: list[str] = Field(default_factory=list)
     trusted_hosts: list[str] = Field(default_factory=list)
     metrics_enabled: bool = True
+    metrics_auth_token: SecretStr | None = None
     outbox_retention_days: int = Field(default=30, ge=7, le=3650)
     inbox_retention_days: int = Field(default=90, ge=7, le=3650)
     otlp_endpoint: str | None = None
@@ -70,7 +71,7 @@ class Settings(BaseSettings):
     jwt_access_ttl_seconds: int = Field(default=300, ge=30, le=900)
 
     @field_validator(
-        "secrets_master_key", "smtp_password", "otlp_headers", "jwt_signing_key", mode="before"
+        "secrets_master_key", "smtp_password", "otlp_headers", "jwt_signing_key", "metrics_auth_token", mode="before"
     )
     @classmethod
     def empty_secrets_are_unset(cls, value: object) -> object:
@@ -98,6 +99,10 @@ class Settings(BaseSettings):
         if parsed.scheme != "postgresql+asyncpg":
             raise ValueError("Database URL must use postgresql+asyncpg")
         if self.environment in {"staging", "production"}:
+            if not self.trusted_hosts or any("*" in host for host in self.trusted_hosts):
+                raise ValueError("Explicit trusted hosts are required outside development")
+            if self.metrics_enabled and self.metrics_auth_token is None:
+                raise ValueError("A metrics bearer token is required when metrics are enabled")
             if not self.session_cookie_secure:
                 raise ValueError("Secure session cookies are required outside development")
             if self.jwt_signing_key is None:
@@ -148,8 +153,16 @@ class Settings(BaseSettings):
                 or origin == "*"
             ):
                 raise ValueError("CORS origins must be explicit HTTP(S) origins without paths")
-        if any(not host or any(char.isspace() for char in host) for host in self.trusted_hosts):
-            raise ValueError("Trusted hosts must be non-empty host patterns")
+        if any(
+            not host
+            or any(char.isspace() for char in host)
+            or "/" in host
+            or "@" in host
+            or "?" in host
+            or "#" in host
+            for host in self.trusted_hosts
+        ):
+            raise ValueError("Trusted hosts must be explicit host patterns")
         if not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}", self.session_cookie_name):
             raise ValueError("Session cookie name must be a valid cookie token")
         if not self.jwt_issuer or not self.jwt_audience or not self.jwt_active_key_id:
