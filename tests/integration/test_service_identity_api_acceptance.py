@@ -2,7 +2,7 @@
 
 import hashlib
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
+from zentronic.infrastructure.database.models import TaskRecord
 from zentronic.infrastructure.database.models_identity import Membership, Organization
 from zentronic.infrastructure.database.models_security import ServiceCredential, SubjectGrant
 from zentronic.infrastructure.security.tokens import verify_access_token
@@ -97,6 +98,7 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={"name": "acceptance-worker", "scopes": ["task:submit"]},
             )
             assert created.status_code == 201
+            assert created.headers["cache-control"] == "no-store"
             credentials = created.json()
             service_identity_id = credentials["service_identity_id"]
             client_id = credentials["client_id"]
@@ -140,6 +142,11 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={"task_type": "service.acceptance", "payload": {}},
             )
             assert submitted.status_code == 202
+            async with container.session_factory() as session:
+                task = await session.get(TaskRecord, UUID(submitted.json()["task_id"]))
+                assert task is not None
+                assert task.submitted_by_service_identity_id == UUID(service_identity_id)
+                assert task.submitted_by_user_id is None
 
             rotated = await client.post(
                 f"/api/v1/service-identities/{service_identity_id}/credentials/rotate",
@@ -147,6 +154,7 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={},
             )
             assert rotated.status_code == 200
+            assert rotated.headers["cache-control"] == "no-store"
             new_credentials = rotated.json()
 
             old_credential = await client.post(
