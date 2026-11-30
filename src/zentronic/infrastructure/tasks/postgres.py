@@ -292,6 +292,7 @@ class PostgresTaskQueue:
                     select(TaskRecord.id)
                     .where(
                         TaskRecord.status == "leased",
+                        TaskRecord.execution_target == "platform",
                         TaskRecord.lease_expires_at < now,
                     )
                     .order_by(TaskRecord.lease_expires_at)
