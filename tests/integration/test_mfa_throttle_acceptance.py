@@ -96,7 +96,8 @@ async def test_mfa_throttle_locks_and_resets_after_window_expiry(tmp_path) -> No
             )
             assert logout.status_code == 204
 
-            invalid_code = "000000"
+            valid_code = totp_code(secret, timestamp=int(time.time()) + 30)
+            invalid_code = "000000" if valid_code != "000000" else "000001"
             failures = []
             for _ in range(3):
                 response = await client.post(
@@ -136,7 +137,6 @@ async def test_mfa_throttle_locks_and_resets_after_window_expiry(tmp_path) -> No
             )
             assert expired_window_retry.status_code == 401
 
-            valid_code = totp_code(secret, timestamp=int(time.time()) + 30)
             recovered_login = await client.post(
                 "/api/v1/auth/login",
                 json={"email": email, "password": password, "totp_code": valid_code},
