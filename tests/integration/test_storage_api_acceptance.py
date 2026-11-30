@@ -106,7 +106,7 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(t
                 f"/api/v1/secrets/{secret_id}/read",
                 headers={**headers, "X-Organization-ID": str(other_organization.id)},
             )
-            assert denied_secret.status_code == 403
+            assert denied_secret.status_code == 404
 
             updated_secret = await client.put(
                 f"/api/v1/secrets/{secret_id}",
@@ -133,7 +133,7 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(t
                 f"/api/v1/artifacts/{artifact_id}",
                 headers={**headers, "X-Organization-ID": str(other_organization.id)},
             )
-            assert denied_artifact.status_code == 403
+            assert denied_artifact.status_code == 404
 
             new_version = await client.post(
                 f"/api/v1/artifacts/{artifact_id}/versions",
