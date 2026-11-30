@@ -115,3 +115,15 @@ async def test_registry_preserves_startup_and_shutdown_errors() -> None:
     assert "shutdown failed" in str(shutdown_group.exceptions[0])
     assert dependency.events == ["initialize", "start", "stop"]
     assert failing.events == ["initialize", "start", "stop"]
+
+
+@pytest.mark.asyncio
+async def test_registry_health_reports_started_subsystem_health() -> None:
+    """Readiness receives health details from every started registered subsystem."""
+    module = Module("identity")
+    registry = SubsystemRegistry([module])
+    await registry.initialize_and_start(object())
+
+    assert await registry.health() == {"identity": {"healthy": True}}
+
+    await registry.stop()
