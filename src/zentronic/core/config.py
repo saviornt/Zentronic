@@ -71,7 +71,12 @@ class Settings(BaseSettings):
     jwt_access_ttl_seconds: int = Field(default=300, ge=30, le=900)
 
     @field_validator(
-        "secrets_master_key", "smtp_password", "otlp_headers", "jwt_signing_key", "metrics_auth_token", mode="before"
+        "secrets_master_key",
+        "smtp_password",
+        "otlp_headers",
+        "jwt_signing_key",
+        "metrics_auth_token",
+        mode="before",
     )
     @classmethod
     def empty_secrets_are_unset(cls, value: object) -> object:
