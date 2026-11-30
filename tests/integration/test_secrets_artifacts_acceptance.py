@@ -246,7 +246,7 @@ async def test_cross_tenant_secret_api_denial_is_audited_after_http_response(tmp
         metrics_enabled=False,
     )
     app = create_app(settings)
-    password = "Correct-Horse-Battery-Staple-2026!"
+    password = "Correct-Horse-Battery-Staple-2026!"  # noqa: S105 - deterministic test credential
 
     async with app.router.lifespan_context(app):
         container = app.state.container
