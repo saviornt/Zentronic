@@ -3,7 +3,7 @@
 from alembic import op
 
 revision = "0018_task_cancellation"
-down_revision = "0017_harness_execution_permission"
+down_revision = "0017_harness_exec_permission"
 branch_labels = None
 depends_on = None
 
