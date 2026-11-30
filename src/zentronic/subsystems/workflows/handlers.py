@@ -91,7 +91,6 @@ class WorkflowTaskHandler(Protocol):
         """Reconcile an interrupted attempt without blindly repeating side effects."""
 
 
-@dataclass(frozen=True, slots=True)
 class WorkflowTransformTaskHandler:
     """Perform bounded, deterministic field projection without executing supplied code."""
 
@@ -199,6 +198,7 @@ class WorkflowTransformTaskHandler:
         return await self.execute(task_definition, context)
 
 
+@dataclass(frozen=True, slots=True)
 class WorkflowTaskHandlerRegistration:
     """Trusted handler plus the delegated scopes required to execute it."""
 
