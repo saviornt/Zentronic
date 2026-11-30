@@ -224,27 +224,27 @@ PR order may change where dependencies require it; the phase exit criteria remai
 
 ## 9. Phase acceptance criteria
 
-Phase 1 repository implementation acceptance is complete on the baseline recorded above. The final audit maps each criterion to implementation and repeatable validation evidence. A checkmark records repository-level implementation acceptance, not production deployment acceptance.
+Phase 1 repository implementation acceptance is complete on the baseline recorded above. The final audit maps each criterion to implementation and repeatable validation evidence. These bullets state acceptance requirements; progress and evidence are tracked in the [Milestones Task List](Milestones%20Task%20List.md), which distinguishes repository implementation acceptance from production deployment acceptance.
 
 A clean installation can:
 
-- [x] Install the application reproducibly and pass CI quality gates.
-- [x] Validate configuration and start/shut down cleanly.
-- [x] Register and initialize enabled subsystems in dependency order.
-- [x] Connect to PostgreSQL and apply reviewed migrations.
-- [x] Persist and retrieve foundational records across restarts.
-- [x] Authenticate a local user without an external identity provider.
-- [x] Enforce authorization for protected operations and reject unauthorized requests.
-- [x] Record security-relevant audit events.
-- [x] Store and retrieve an artifact through the storage abstraction.
-- [x] Store and retrieve an authorized secret through the secrets interface.
-- [x] Submit and execute a durable background task.
-- [x] Recover expired task leases and handle duplicate delivery safely.
-- [x] Publish and dispatch an event through the transactional outbox.
-- [x] Report accurate application and subsystem health.
-- [x] Demonstrate initial PostgreSQL backup and restore; coordinated database-plus-artifact recovery is expanded in Phase 5.
-- [x] Shut down without unmanaged resources.
-- [x] Pass automated unit, integration, architecture, migration, and acceptance tests.
+- Install the application reproducibly and pass CI quality gates.
+- Validate configuration and start/shut down cleanly.
+- Register and initialize enabled subsystems in dependency order.
+- Connect to PostgreSQL and apply reviewed migrations.
+- Persist and retrieve foundational records across restarts.
+- Authenticate a local user without an external identity provider.
+- Enforce authorization for protected operations and reject unauthorized requests.
+- Record security-relevant audit events.
+- Store and retrieve an artifact through the storage abstraction.
+- Store and retrieve an authorized secret through the secrets interface.
+- Submit and execute a durable background task.
+- Recover expired task leases and handle duplicate delivery safely.
+- Publish and dispatch an event through the transactional outbox.
+- Report accurate application and subsystem health.
+- Demonstrate initial PostgreSQL backup and restore; coordinated database-plus-artifact recovery is expanded in Phase 5.
+- Shut down without unmanaged resources.
+- Pass automated unit, integration, architecture, migration, and acceptance tests.
 
 These criteria reproduce the foundation acceptance direction in Document 08; they do not imply that the complete Workflow, Data Plane, Model, or Harness Runtime subsystems are finished.
 
