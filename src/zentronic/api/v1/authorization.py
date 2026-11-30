@@ -84,6 +84,54 @@ async def require_organization_admin(
     return context
 
 
+@router.get("/roles")
+async def list_roles(
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID = Header(alias="X-Organization-ID"),
+) -> list[dict[str, object]]:
+    """List organization roles and their registered permissions."""
+    context = await require_organization_admin(
+        request, session, organization_id=organization_id
+    )
+    del context
+    async with session.begin():
+        roles = list(
+            (
+                await session.scalars(
+                    select(SecurityRole)
+                    .where(SecurityRole.organization_id == organization_id)
+                    .order_by(SecurityRole.name)
+                )
+            ).all()
+        )
+        result: list[dict[str, object]] = []
+        for role in roles:
+            permissions = list(
+                (
+                    await session.scalars(
+                        select(SecurityPermission.permission_key)
+                        .join(
+                            SecurityRolePermission,
+                            SecurityRolePermission.permission_id == SecurityPermission.id,
+                        )
+                        .where(SecurityRolePermission.role_id == role.id)
+                        .order_by(SecurityPermission.permission_key)
+                    )
+                ).all()
+            )
+            result.append(
+                {
+                    "role_id": str(role.id),
+                    "name": role.name,
+                    "description": role.description,
+                    "is_system": role.is_system,
+                    "permissions": permissions,
+                }
+            )
+    return result
+
+
 @router.post("/roles", status_code=status.HTTP_201_CREATED)
 async def create_role(
     payload: RoleCreateRequest,
@@ -231,6 +279,42 @@ async def revoke_role_assignment(
             principal_id=context.user.id,
             request_id=getattr(request.state, "request_id", None),
         )
+
+
+@router.get("/grants")
+async def list_grants(
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID = Header(alias="X-Organization-ID"),
+) -> list[dict[str, object]]:
+    """List active and revoked direct grants for the selected organization."""
+    context = await require_organization_admin(
+        request, session, organization_id=organization_id
+    )
+    del context
+    async with session.begin():
+        grants = list(
+            (
+                await session.scalars(
+                    select(SubjectGrant)
+                    .where(SubjectGrant.organization_id == organization_id)
+                    .order_by(SubjectGrant.created_at.desc())
+                    .limit(1000)
+                )
+            ).all()
+        )
+    return [
+        {
+            "grant_id": str(grant.id),
+            "subject_id": str(grant.subject_id),
+            "action": grant.action,
+            "resource_type": grant.resource_type,
+            "resource_id": grant.resource_id,
+            "expires_at": grant.expires_at.isoformat() if grant.expires_at else None,
+            "revoked_at": grant.revoked_at.isoformat() if grant.revoked_at else None,
+        }
+        for grant in grants
+    ]
 
 
 @router.post("/grants", status_code=status.HTTP_201_CREATED)
