@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     cors_allowed_origins: list[str] = Field(default_factory=list)
     trusted_hosts: list[str] = Field(default_factory=list)
     metrics_enabled: bool = True
+    outbox_retention_days: int = Field(default=30, ge=7, le=3650)
+    inbox_retention_days: int = Field(default=90, ge=7, le=3650)
     otlp_endpoint: str | None = None
     otlp_headers: SecretStr | None = None
 
