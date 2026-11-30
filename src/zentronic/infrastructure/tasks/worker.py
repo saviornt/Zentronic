@@ -131,7 +131,10 @@ class TaskWorker:
         async with self._factory() as session, session.begin():
             await self._queue.recover_expired(session)
             task = await self._queue.claim(
-                session, worker_id=self._worker_id, lease_seconds=self._lease_seconds
+                session,
+                worker_id=self._worker_id,
+                lease_seconds=self._lease_seconds,
+                task_types=tuple(self._handlers),
             )
             if task is None:
                 return False
