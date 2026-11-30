@@ -46,6 +46,13 @@ class PasswordResetRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
 
 
+class ServiceTokenRequest(BaseModel):
+    """Confidential service client credential exchange request."""
+
+    client_id: str = Field(min_length=8, max_length=80)
+    client_secret: str = Field(min_length=32, max_length=128)
+
+
 class PasswordResetCompleteRequest(BaseModel):
     """Consume a one-time password reset token."""
 
@@ -631,3 +638,59 @@ async def complete_password_reset(
     if user_id is None:
         raise HTTPException(status_code=400, detail="Invalid or expired recovery token")
     return {"password_reset": True}
+
+
+@router.post("/service-token")
+async def issue_service_token(
+    payload: ServiceTokenRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+) -> dict[str, str | int]:
+    """Exchange a confidential service credential for a short-lived scoped JWT."""
+    container = get_container(request)
+    if container.token_policy is None:
+        raise HTTPException(status_code=503, detail="Service token issuance is unavailable")
+    ip_identifier = (
+        f"service-token-ip:{request.client.host}"
+        if request.client
+        else "service-token-ip:unknown"
+    )
+    failure = False
+    issued: tuple[str, int] | None = None
+    async with session.begin():
+        if (
+            await container.throttle.is_locked(
+                session, identifier=f"service-client:{payload.client_id}"
+            )
+            or await container.throttle.is_locked(session, identifier=ip_identifier)
+        ):
+            failure = True
+        else:
+            issued = await container.service_identity.issue_token(
+                session,
+                client_id=payload.client_id,
+                client_secret=payload.client_secret,
+            )
+            if issued is None:
+                await container.throttle.record_failure(
+                    session, identifier=f"service-client:{payload.client_id}"
+                )
+                await container.throttle.record_failure(
+                    session, identifier=ip_identifier
+                )
+                await container.audit.record(
+                    session,
+                    action="identity.service.token_exchange",
+                    outcome="failure",
+                    request_id=getattr(request.state, "request_id", None),
+                )
+                failure = True
+            else:
+                await container.throttle.clear(
+                    session, identifier=f"service-client:{payload.client_id}"
+                )
+                await container.throttle.clear(session, identifier=ip_identifier)
+    if failure or issued is None:
+        raise HTTPException(status_code=401, detail="Invalid client credentials")
+    token, expires_in = issued
+    return {"access_token": token, "token_type": "Bearer", "expires_in": expires_in}
