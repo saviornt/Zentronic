@@ -150,9 +150,7 @@ async def test_authorization_admin_routes_cannot_mutate_another_organization(
                 action="read",
                 resource_type="artifact",
             )
-            session.add_all(
-                (admin_membership, foreign_membership, foreign_role, foreign_grant)
-            )
+            session.add_all((admin_membership, foreign_membership, foreign_role, foreign_grant))
             await session.flush()
             foreign_member_id = foreign_member.id
             foreign_membership_id = foreign_membership.id
