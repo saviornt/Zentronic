@@ -9,7 +9,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
-from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization, User
+from zentronic.infrastructure.database.models_identity import (
+    AuditEvent,
+    Membership,
+    Organization,
+    User,
+)
 from zentronic.infrastructure.database.models_security import SubjectGrant
 from zentronic.infrastructure.database.models_workflows import WorkflowVersionRecord
 from zentronic.subsystems.audit.service import AuditService
