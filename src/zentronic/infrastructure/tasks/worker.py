@@ -1,8 +1,9 @@
 """Single-iteration durable task worker; scheduling belongs to process supervisor."""
 
 import asyncio
-from dataclasses import dataclass
+import re
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -53,9 +54,9 @@ class TaskHandlerRegistration:
 
     def __post_init__(self) -> None:
         """Reject empty handlers, malformed scopes, and unknown target types."""
-        import re
-
-        scope_pattern = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
+        scope_pattern = re.compile(
+            r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$"
+        )
         if not callable(self.handler):
             raise ValueError("Task handler must be callable")
         if any(not scope_pattern.fullmatch(scope) for scope in self.required_scopes):
@@ -184,7 +185,7 @@ class TaskWorker:
             self._heartbeat(task_id, stopped, cancellation_requested)
         )
         error_code = ""
-        handler_task: asyncio.Task[None] | None = None
+        handler_task: asyncio.Future[None] | None = None
         try:
             registration = self._handlers.get(task_type)
             target_type = task.execution_target.partition(":")[0]
@@ -200,7 +201,7 @@ class TaskWorker:
             ):
                 error_code = "TASK_DELEGATION_INSUFFICIENT"
             else:
-                handler_task = asyncio.create_task(
+                handler_task = asyncio.ensure_future(
                     registration.handler(execution_context, payload)
                 )
                 done, _ = await asyncio.wait(
