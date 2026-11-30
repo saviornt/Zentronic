@@ -287,7 +287,7 @@ The intended document sequence is:
 
 These filenames describe the intended planning structure. A phase-specific document should be created when that phase is ready for detailed planning; the presence of a planned filename in this table does not mean the document already exists.
 
-The [Milestones Task List](Milestones%20Task%20List.md) is the single progress-tracking checklist across all phases. Phase plans and specifications define requirements and acceptance criteria; their acceptance criteria are written as requirements, not maintained as a second progress checklist. Update the central task list as work advances, and revise it whenever scope, dependencies, or implementation findings change.
+The [Milestones Task List](Milestones%20Task%20List.md) is the roadmap-level progress register across all phases. GitHub Issues linked from each milestone coordinate implementation discussion, dependencies, blockers, pull requests, and acceptance evidence; they do not duplicate the master checklist. Pull requests carry the actual implementation, review, and CI evidence. GitHub Milestones are not required for this tracking model. Phase plans and specifications define requirements and acceptance criteria; their acceptance criteria are written as requirements, not maintained as competing progress registers. Update the central task list only as merged work is validated, and revise it whenever scope, dependencies, or implementation findings change.
 
 A phase-specific plan should define, at minimum:
 
