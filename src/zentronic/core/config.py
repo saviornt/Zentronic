@@ -1,6 +1,7 @@
 """Validated platform configuration."""
 
 from functools import lru_cache
+import re
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
@@ -93,7 +94,9 @@ class Settings(BaseSettings):
             raise ValueError("Database URL must use postgresql+asyncpg")
         if self.environment in {"staging", "production"}:
             if not self.session_cookie_secure:
-                raise ValueError("Secure session cookies are required in production")
+                raise ValueError("Secure session cookies are required outside development")
+            if self.jwt_signing_key is None:
+                raise ValueError("JWT signing key is required outside development")
             if (
                 self.auth_throttle_key.get_secret_value()
                 == "development-only-throttle-key-change-before-production"
@@ -160,6 +163,10 @@ class Settings(BaseSettings):
             and "PRIVATE KEY" not in self.jwt_signing_key.get_secret_value()
         ):
             raise ValueError("Asymmetric JWT signing key must be a PEM private key")
+        if self.otlp_endpoint is not None:
+            parsed_otlp = urlsplit(self.otlp_endpoint)
+            if parsed_otlp.scheme not in {"http", "https"} or not parsed_otlp.netloc:
+                raise ValueError("OTLP endpoint must be an HTTP(S) URL")
         if self.otlp_headers is not None and self.otlp_endpoint is None:
             raise ValueError("OTLP headers require an OTLP endpoint")
         if self.smtp_host is not None:
