@@ -50,6 +50,7 @@ class HarnessRegistryService:
                 HarnessIdentity.is_active.is_(True),
                 HarnessIdentity.revoked_at.is_(None),
             )
+            .with_for_update()
         )
         if harness is None:
             raise KeyError("Harness not found")
