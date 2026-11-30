@@ -691,29 +691,9 @@ class WorkflowExecutionCoordinator:
             raise WorkflowExecutionTransitionError(
                 f"Workflow task cannot start from task={task.status}, attempt={attempt.status}"
             )
-        status = WorkflowExecutionStatus(execution.status)
-        if status == WorkflowExecutionStatus.QUEUED:
-            WorkflowExecutionStateMachine.transition(status, WorkflowExecutionStatus.RUNNING)
-            execution.status = WorkflowExecutionStatus.RUNNING.value
-            execution.started_at = execution.started_at or datetime.now(UTC)
-            await self._append_event(
-                session,
-                execution,
-                event_type="execution.started",
-                actor_user_id=principal.user_id,
-                metadata={"from_status": status.value, "to_status": "running"},
-            )
-            await self._audit.record(
-                session,
-                action="workflow.execution.started",
-                outcome="success",
-                organization_id=claim.organization_id,
-                principal_id=principal.user_id,
-            )
-        elif status != WorkflowExecutionStatus.RUNNING:
-            raise WorkflowExecutionTransitionError(
-                f"Workflow execution cannot run a task from {status.value}"
-            )
+        await self.start_execution_from_worker(
+            session, principal, execution_id=execution.id
+        )
         now = datetime.now(UTC)
         task.status = "running"
         task.started_at = task.started_at or now

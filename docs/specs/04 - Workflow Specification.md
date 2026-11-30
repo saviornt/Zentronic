@@ -897,6 +897,26 @@ The subsystem SHOULD contain:
 These are logical components and may be implemented within a single deployable backend initially.
 
 ### 13.2 Worker responsibilities
+The initial worker adapter registers `workflow.task.execute` with the Phase 1 platform
+worker. The queue task is delivery infrastructure only: the worker validates its live
+lease and persisted delegation, while the Workflow coordinator owns logical task-attempt
+state, execution transitions, output persistence, and execution events. The worker
+re-checks the initiating user's `workflow:execute` authorization and does not inherit
+unrestricted user permissions.
+
+Handlers execute outside database transactions. The coordinator commits a task result
+and the scheduler's newly eligible queue submissions together. If a worker loses its
+lease before committing a result, it cannot update Workflow state; a replacement worker
+uses the handler's recovery contract for the still-running logical attempt. A completed
+logical task is treated idempotently if queue delivery is repeated after the Workflow
+result was committed.
+
+Queue delivery retries are distinct from Workflow logical task attempts. The initial
+adapter allows up to five queue deliveries to recover an interrupted worker lease; this
+does not increment the Workflow task's logical attempt counter. Workflow-level retry
+policies, backoff, and terminal recovery after queue-delivery exhaustion remain separate
+work and must not be inferred from this delivery limit.
+
 
 Workers execute task handlers.
 
