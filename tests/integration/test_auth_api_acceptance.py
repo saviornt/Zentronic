@@ -185,12 +185,10 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
                 ).all()
             )
             assert any(
-                event.action == "identity.login" and event.outcome == "success"
-                for event in events
+                event.action == "identity.login" and event.outcome == "success" for event in events
             )
             assert any(
-                event.action == "identity.login" and event.outcome == "failure"
-                for event in events
+                event.action == "identity.login" and event.outcome == "failure" for event in events
             )
             assert any(
                 event.action == "identity.mfa_challenge" and event.outcome == "failure"
