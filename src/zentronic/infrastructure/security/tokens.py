@@ -12,6 +12,9 @@ from uuid import uuid4
 import jwt
 
 _SCOPE_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
+_ALLOWED_ALGORITHMS = frozenset(
+    {"HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "ES256", "ES384", "ES512"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +35,8 @@ class TokenPolicy:
         """Reject unsafe or internally inconsistent token policy."""
         if not self.issuer or not self.audience:
             raise ValueError("Token issuer and audience are required")
+        if self.algorithm not in _ALLOWED_ALGORITHMS:
+            raise ValueError("JWT signing algorithm is not permitted")
         if not self.key_id or len(self.key_id) > 64:
             raise ValueError("A bounded signing key identifier is required")
         if self.access_ttl <= timedelta(0) or self.access_ttl > self.max_access_ttl:
@@ -39,8 +44,32 @@ class TokenPolicy:
         keys = self.verification_keys or {self.key_id: self.verification_key}
         if self.key_id not in keys:
             raise ValueError("The active signing key must exist in the verification key ring")
-        if any(not kid or len(kid) > 64 or not key for kid, key in keys.items()):
+        if any(
+            not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", kid) or not key
+            for kid, key in keys.items()
+        ):
             raise ValueError("Verification key ring contains an invalid entry")
+        if self.algorithm.startswith("HS"):
+            minimum_key_length = {"HS256": 32, "HS384": 48, "HS512": 64}[
+                self.algorithm
+            ]
+            if len(self.signing_key.encode("utf-8")) < minimum_key_length:
+                raise ValueError("JWT HMAC signing key is too short")
+            if keys[self.key_id] != self.signing_key:
+                raise ValueError("Active HMAC verification key must match the signing key")
+            if any(len(key.encode("utf-8")) < minimum_key_length for key in keys.values()):
+                raise ValueError("JWT HMAC verification key is too short")
+        else:
+            from cryptography.hazmat.primitives import serialization
+
+            try:
+                serialization.load_pem_private_key(
+                    self.signing_key.encode("utf-8"), password=None
+                )
+                for public_key_pem in keys.values():
+                    serialization.load_pem_public_key(public_key_pem.encode("utf-8"))
+            except (TypeError, ValueError) as exc:
+                raise ValueError("JWT asymmetric keys must be valid PEM key material") from exc
 
 
 def issue_access_token(
@@ -57,8 +86,10 @@ def issue_access_token(
     if principal_type != "service":
         raise ValueError("Only service identities may receive API access tokens")
     normalized_scopes = tuple(sorted(set(scopes)))
-    if not normalized_scopes or any(
-        not _SCOPE_PATTERN.fullmatch(scope) for scope in normalized_scopes
+    if (
+        not normalized_scopes
+        or len(normalized_scopes) > 100
+        or any(not _SCOPE_PATTERN.fullmatch(scope) for scope in normalized_scopes)
     ):
         raise ValueError("At least one valid resource:action scope is required")
     issued_at = now or datetime.now(UTC)
