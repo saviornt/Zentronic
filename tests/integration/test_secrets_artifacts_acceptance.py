@@ -2,6 +2,7 @@
 
 import base64
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -182,6 +183,16 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 )
 
             await container.artifact_service.delete(session, principal, artifact_id=artifact.id)
+            assert await container.storage.exists(str(first_version.storage_key))
+            assert await container.storage.exists(str(second_version.storage_key))
+            purged = await container.artifact_service.purge_deleted(
+                session,
+                deleted_before=datetime.now(UTC) + timedelta(seconds=1),
+                limit=100,
+            )
+            assert purged == 1
+            assert not await container.storage.exists(str(first_version.storage_key))
+            assert not await container.storage.exists(str(second_version.storage_key))
             with pytest.raises(KeyError):
                 await container.artifact_service.latest_version(
                     session, principal, artifact_id=artifact.id
