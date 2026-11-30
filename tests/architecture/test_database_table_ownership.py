@@ -29,8 +29,7 @@ def _model_class_owners() -> dict[str, str]:
     """Derive class ownership from each model's declared table and canonical map."""
     owners: dict[str, str] = {}
     for module_name in MODEL_MODULES:
-        module_path = ROOT / "src" / Path(*module_name.split(".")).relative_to("zentronic")
-        module_path = module_path.with_suffix(".py")
+        module_path = (ROOT / "src" / Path(*module_name.split("."))).with_suffix(".py")
         tree = ast.parse(module_path.read_text(encoding="utf-8"))
         for node in tree.body:
             if not isinstance(node, ast.ClassDef):
