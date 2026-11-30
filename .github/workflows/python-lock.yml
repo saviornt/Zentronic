@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: python-lock-${{ github.ref }}
@@ -29,8 +30,14 @@ jobs:
           enable-cache: true
       - name: Resolve dependencies
         run: uv lock --python 3.14
-      - name: Commit lockfile when changed
-        uses: stefanzweifel/git-auto-commit-action@v7
+      - name: Open lockfile update pull request when changed
+        uses: peter-evans/create-pull-request@v8
         with:
-          commit_message: "build: update Python dependency lockfile"
-          file_pattern: uv.lock
+          branch: automation/python-lock-${{ github.ref_name }}
+          base: ${{ github.ref_name }}
+          commit-message: "build: update Python dependency lockfile"
+          title: "build: update Python dependency lockfile"
+          body: |
+            Updates the committed uv lockfile from the current project dependency declarations.
+            This pull request is generated automatically; review dependency changes before merging.
+          add-paths: uv.lock
