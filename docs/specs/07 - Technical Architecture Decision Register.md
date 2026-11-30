@@ -454,22 +454,21 @@ Workers must be replaceable without losing execution state.
 
 **Workflow engine requirements**
 
-The first implementation must support:
+The Phase 2 core implementation must support:
 
 - Sequential tasks.
 - Parallel branches.
-- Conditions.
+- Conditions using a deterministic, restricted expression language.
 - Bounded loops.
-- Subworkflows.
-- Model invocation.
-- Harness invocation.
-- MCP invocation.
-- Connector invocation.
-- Wait and signal operations.
+- Subworkflows pinned to immutable workflow versions.
+- Wait and authorized signal operations.
 - Human approvals.
 - Retry and timeout policies.
-- Execution cancellation.
+- Execution suspension and cancellation.
 - Recovery after worker failure.
+- Typed task-handler registration and invocation.
+
+Model, harness, MCP, connector, component, and Data Plane invocation task handlers are enabled only when their owning subsystem publishes a stable, authorized contract and acceptance tests. Workflow must not implement those subsystems, reach into their databases, or register placeholder/no-op production handlers. Explicit test doubles may be used only in contract tests.
 
 **Deferred**
 
@@ -1203,16 +1202,15 @@ Required decisions:
 - TADR-011.
 - TADR-012.
 
+Phase 1 already delivers the generic task queue, event outbox, and worker lifecycle. Phase 2 consumes those foundations; it does not rebuild them.
+
 Deliverables:
 
-- Durable task queue.
-- Event outbox.
-- Workflow registry.
-- Workflow validator.
-- Execution state manager.
-- Worker lifecycle.
-- Recovery behavior.
-- Task idempotency.
+- Workflow registry and immutable versioning.
+- Workflow definition and graph validator.
+- Workflow-owned execution state manager and coordinator.
+- Workflow task scheduler and typed handler registry.
+- Workflow-specific retry/idempotency integration and recovery behavior.
 
 ### Phase 3: Component and Data Plane
 
