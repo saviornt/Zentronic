@@ -28,6 +28,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=__version__,
         lifespan=lambda application: application_lifespan(application, configured),
     )
+    app.state.settings = configured
     app.add_middleware(CorrelationIdMiddleware)
     if configured.trusted_hosts:
         app.add_middleware(
