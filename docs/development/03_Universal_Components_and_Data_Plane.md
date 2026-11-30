@@ -219,51 +219,54 @@ Component registry and Data Plane work may progress in parallel, but package ins
 
 ## 9. Phase acceptance criteria
 
+These criteria define required outcomes. Completion status and evidence are tracked only in [Milestones Task List](Milestones%20Task%20List.md); do not maintain duplicate progress checkboxes in this phase plan.
+
+
 ### Universal Component System
 
-- [ ] Component identifiers remain stable across versions.
-- [ ] Manifests validate against versioned schemas and category-specific extensions.
-- [ ] Registry distinguishes available, registered, installed, and running/observed states and supports public/private registry sources.
-- [ ] Publisher registration/verification, package submission, scanning/signature checks, version publication, and release management are supported.
-- [ ] Dependency resolution detects conflicts, cycles, missing dependencies, and incompatibility.
-- [ ] Platform API, component schema, runtime, service, and dependency compatibility are validated before install/update.
-- [ ] Installation plans are inspectable before execution.
-- [ ] Capability declarations do not grant permissions.
-- [ ] Requested permissions are presented and authorized before activation.
-- [ ] Updates introducing new permissions require renewed authorization.
-- [ ] A third-party component can be packaged, discovered, validated, and installed without modifying Zentronic platform source code.
-- [ ] Capabilities can be discovered and invoked only after independent authorization.
-- [ ] Failed installations do not leave inconsistent partial state.
-- [ ] Non-executable categories do not require a runtime process.
-- [ ] Universal lifecycle remains distinct from harness/runtime lifecycle.
-- [ ] Updates and rollback preserve component data and published version integrity.
-- [ ] Removal does not accidentally delete unrelated resources.
-- [ ] Components operate within supported self-hosted and cloud deployment contracts.
+- Component identifiers remain stable across versions.
+- Manifests validate against versioned schemas and category-specific extensions.
+- Registry distinguishes available, registered, installed, and running/observed states and supports public/private registry sources.
+- Publisher registration/verification, package submission, scanning/signature checks, version publication, and release management are supported.
+- Dependency resolution detects conflicts, cycles, missing dependencies, and incompatibility.
+- Platform API, component schema, runtime, service, and dependency compatibility are validated before install/update.
+- Installation plans are inspectable before execution.
+- Capability declarations do not grant permissions.
+- Requested permissions are presented and authorized before activation.
+- Updates introducing new permissions require renewed authorization.
+- A third-party component can be packaged, discovered, validated, and installed without modifying Zentronic platform source code.
+- Capabilities can be discovered and invoked only after independent authorization.
+- Failed installations do not leave inconsistent partial state.
+- Non-executable categories do not require a runtime process.
+- Universal lifecycle remains distinct from harness/runtime lifecycle.
+- Updates and rollback preserve component data and published version integrity.
+- Removal does not accidentally delete unrelated resources.
+- Components operate within supported self-hosted and cloud deployment contracts.
 
 ### Data Plane
 
-- [ ] Resources and artifacts have stable identities and separately modeled metadata.
-- [ ] A resource can contain multiple artifacts and immutable versions.
-- [ ] Artifacts are stored through the replaceable filesystem-backed storage contract.
-- [ ] Large binary payloads are not stored in PostgreSQL.
-- [ ] Artifact digests are verified and published versions are immutable.
-- [ ] Resource ownership and namespace isolation are enforced.
-- [ ] Data Access Gateway mediates platform-managed access.
-- [ ] Scoped signed upload/download references cannot grant access beyond the specified resource, version, operation, and expiry.
-- [ ] Private harness/component data remains isolated.
-- [ ] Shared data is available only to explicitly authorized identities.
-- [ ] Staged ingestion, quarantine, validation, and explicit promotion work.
-- [ ] Interrupted uploads and partial failures are recoverable or safely cleaned up.
-- [ ] Retention and garbage collection respect active references and policy.
-- [ ] Dataset snapshots and provenance/lineage references are persisted.
-- [ ] Relevant access and lifecycle events are published.
-- [ ] No component requires unrestricted storage credentials or direct backend access.
+- Resources and artifacts have stable identities and separately modeled metadata.
+- A resource can contain multiple artifacts and immutable versions.
+- Artifacts are stored through the replaceable filesystem-backed storage contract.
+- Large binary payloads are not stored in PostgreSQL.
+- Artifact digests are verified and published versions are immutable.
+- Resource ownership and namespace isolation are enforced.
+- Data Access Gateway mediates platform-managed access.
+- Scoped signed upload/download references cannot grant access beyond the specified resource, version, operation, and expiry.
+- Private harness/component data remains isolated.
+- Shared data is available only to explicitly authorized identities.
+- Staged ingestion, quarantine, validation, and explicit promotion work.
+- Interrupted uploads and partial failures are recoverable or safely cleaned up.
+- Retention and garbage collection respect active references and policy.
+- Dataset snapshots and provenance/lineage references are persisted.
+- Relevant access and lifecycle events are published.
+- No component requires unrestricted storage credentials or direct backend access.
 
 ### 9.1 P1 storage adapter acceptance
 
-- [ ] S3-compatible storage can be selected through the same storage interface without changing subsystem contracts.
-- [ ] Redis cache entries are reconstructible from authoritative storage and verified before use.
-- [ ] Cache eviction cannot delete authoritative artifacts or durable metadata/task/workflow state.
+- S3-compatible storage can be selected through the same storage interface without changing subsystem contracts.
+- Redis cache entries are reconstructible from authoritative storage and verified before use.
+- Cache eviction cannot delete authoritative artifacts or durable metadata/task/workflow state.
 
 ## 10. Risks and controls
 
