@@ -38,9 +38,7 @@ class InMemoryArtifactStorage:
         self.objects[key] = value
         return hashlib.sha256(value).hexdigest(), len(value)
 
-    async def get_stream(
-        self, key: str, *, chunk_size: int = 1024 * 1024
-    ) -> AsyncIterator[bytes]:
+    async def get_stream(self, key: str, *, chunk_size: int = 1024 * 1024) -> AsyncIterator[bytes]:
         value = self.objects[key]
         for offset in range(0, len(value), chunk_size):
             yield value[offset : offset + chunk_size]
