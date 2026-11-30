@@ -3,9 +3,10 @@
 from datetime import UTC, datetime, timedelta
 import json
 import re
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import case, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
@@ -74,20 +75,63 @@ class PostgresTaskQueue:
         scopes = sorted(set(delegated_scopes or []))
         if len(scopes) > 100 or any(not _SCOPE.fullmatch(scope) for scope in scopes):
             raise ValueError("Delegated scopes must be bounded resource:action keys")
-        task = TaskRecord(
-            organization_id=organization_id,
-            submitted_by_user_id=submitted_by_user_id,
-            submitted_by_service_identity_id=submitted_by_service_identity_id,
-            execution_target=execution_target,
-            delegated_scopes=scopes,
-            task_type=task_type,
-            payload=payload,
-            idempotency_key=idempotency_key,
-            max_attempts=max_attempts,
+        values = {
+            "id": uuid4(),
+            "organization_id": organization_id,
+            "submitted_by_user_id": submitted_by_user_id,
+            "submitted_by_service_identity_id": submitted_by_service_identity_id,
+            "execution_target": execution_target,
+            "delegated_scopes": scopes,
+            "task_type": task_type,
+            "payload": payload,
+            "idempotency_key": idempotency_key,
+            "max_attempts": max_attempts,
+        }
+        if idempotency_key is None:
+            task = TaskRecord(**{key: value for key, value in values.items() if key != "idempotency_key"})
+            session.add(task)
+            await session.flush()
+            return task
+
+        inserted_id = await session.scalar(
+            pg_insert(TaskRecord)
+            .values(**values)
+            .on_conflict_do_nothing(
+                index_elements=[
+                    TaskRecord.organization_id,
+                    TaskRecord.idempotency_key,
+                ]
+            )
+            .returning(TaskRecord.id)
         )
-        session.add(task)
-        await session.flush()
-        return task
+        if inserted_id is not None:
+            task = await session.get(TaskRecord, inserted_id)
+            if task is None:
+                raise RuntimeError("Inserted task could not be loaded")
+            return task
+
+        existing = await session.scalar(
+            select(TaskRecord)
+            .where(
+                TaskRecord.organization_id == organization_id,
+                TaskRecord.idempotency_key == idempotency_key,
+            )
+            .with_for_update()
+        )
+        if existing is None:
+            raise RuntimeError("Idempotent task conflict could not be resolved")
+        same_request = (
+            existing.task_type == task_type
+            and existing.payload == payload
+            and existing.execution_target == execution_target
+            and existing.delegated_scopes == scopes
+            and existing.submitted_by_user_id == submitted_by_user_id
+            and existing.submitted_by_service_identity_id == submitted_by_service_identity_id
+            and existing.max_attempts == max_attempts
+        )
+        if not same_request:
+            raise ValueError("Idempotency key was already used for a different task request")
+        return existing
 
     async def claim(
         self,
