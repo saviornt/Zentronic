@@ -28,7 +28,7 @@ class TaskRecord(Base):
     __table_args__ = (
         Index("ix_platform_tasks_claim", "status", "available_at"),
         Index("ix_platform_tasks_lease", "status", "lease_expires_at"),
-        UniqueConstraint("organization_id", "idempotency_key"),
+        UniqueConstraint("organization_id", "idempotency_key", name="uq_task_org_idempotency"),
         CheckConstraint(
             "submitted_by_user_id IS NULL OR submitted_by_service_identity_id IS NULL",
             name="ck_platform_tasks_single_initiator",
@@ -74,7 +74,7 @@ class TaskAttempt(Base):
     """Immutable per-attempt execution history."""
 
     __tablename__ = "platform_task_attempts"
-    __table_args__ = (UniqueConstraint("task_id", "attempt_number"),)
+    __table_args__ = (UniqueConstraint("task_id", "attempt_number", name="uq_platform_task_attempts_task_attempt"),)
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     task_id: Mapped[UUID] = mapped_column(
@@ -121,7 +121,7 @@ class ProcessedEvent(Base):
     """Durable inbox deduplication record scoped to one logical consumer."""
 
     __tablename__ = "platform_processed_events"
-    __table_args__ = (UniqueConstraint("consumer_name", "event_id"),)
+    __table_args__ = (UniqueConstraint("consumer_name", "event_id", name="uq_platform_processed_consumer_event"),)
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     consumer_name: Mapped[str] = mapped_column(String(160), nullable=False)
