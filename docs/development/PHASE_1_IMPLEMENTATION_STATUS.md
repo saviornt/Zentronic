@@ -28,7 +28,7 @@ These bullets describe code that exists. They do not imply that every lifecycle,
 
 | Acceptance area | Current evidence | Remaining acceptance work |
 |---|---|---|
-| Reproducible installation | Package metadata and bounded dependency declarations exist. | **Open:** no committed dependency lockfile is present; clean installation is not yet locked and verified. |
+| Reproducible installation | A committed `uv.lock` is generated from `pyproject.toml`; CI installs with `uv sync --locked` and runs tools with `uv run --locked`. A lock-refresh workflow opens a reviewable PR when dependency declarations change. | Verify the locked install on the final PR head and retain the successful CI run. |
 | Quality gates | Ruff, pytest, mypy, Bandit, and pip-audit are configured. | Verify the new non-mutating formatter and strict typing gates pass on the current PR head; retain the exact run as evidence. |
 | Application startup/shutdown | Factory and lifespan implementation; application construction tests. | Add integration coverage for successful startup, mandatory dependency failure, partial-startup cleanup, and bounded shutdown. |
 | Subsystem registration | Registry and unit tests exist. | Add dependency-order and failure-cleanup acceptance evidence at application lifespan level. |
@@ -50,9 +50,9 @@ These bullets describe code that exists. They do not imply that every lifecycle,
 
 Phase 1 remains open until the following work is implemented and verified:
 
-1. Commit and enforce a reproducible dependency lockfile.
+1. Verify the committed lockfile and locked CI installation on the final PR head.
 2. Make the CI quality gates verify committed formatting and strict typing without mutating the checkout or suppressing real errors.
-3. Complete HTTP-level acceptance tests for authentication, MFA, password recovery, service identity, authorization, secrets, and artifacts.
+3. Complete HTTP-level acceptance tests for authentication, MFA, password recovery, service identity, and authorization; service-level acceptance tests now cover encrypted secrets and tenant-scoped artifacts.
 4. Add integration/failure-injection tests for actual worker execution, lease recovery, outbox dispatch, retry, deduplication, and bounded shutdown.
 5. Demonstrate PostgreSQL backup and restore, including validation of restored records.
 6. Add architecture tests for subsystem ownership and security boundaries.
