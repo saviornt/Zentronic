@@ -45,8 +45,8 @@ async def test_application_startup_shutdown_and_database_persistence(tmp_path) -
             transport=httpx.ASGITransport(app=first_app),
             base_url="http://zentronic.test",
         ) as client:
-            live = await client.get("/health/live")
-            ready = await client.get("/health/ready")
+            live = await client.get("/api/v1/health/live")
+            ready = await client.get("/api/v1/health/ready")
             assert live.status_code == 200
             assert live.json() == {"status": "alive"}
             assert ready.status_code == 200
