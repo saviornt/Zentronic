@@ -7,6 +7,8 @@ ROOT = Path(__file__).resolve().parents[2]
 API_MODULES = (
     ROOT / "src/zentronic/api/v1/tasks.py",
     ROOT / "src/zentronic/api/v1/harnesses.py",
+    ROOT / "src/zentronic/api/v1/authorization.py",
+    ROOT / "src/zentronic/api/v1/service_identities.py",
     ROOT / "src/zentronic/api/service_auth.py",
 )
 FORBIDDEN_API_IMPORTS = (
