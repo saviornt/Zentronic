@@ -67,9 +67,12 @@ class LocalEncryptedSecrets:
         if key_length == 0 or len(ciphertext) < end:
             raise ValueError("Encrypted secret envelope is malformed")
         try:
-            return ciphertext[len(_ENVELOPE) + 1 : end].decode("ascii")
+            key_id = ciphertext[len(_ENVELOPE) + 1 : end].decode("ascii")
         except UnicodeError as exc:
             raise ValueError("Invalid encryption key identifier") from exc
+        if not _KEY_ID_PATTERN.fullmatch(key_id):
+            raise ValueError("Invalid encryption key identifier")
+        return key_id
 
     def encrypt(self, secret: bytes, *, context: bytes) -> bytes:
         """Return a versioned nonce-prefixed AES-GCM envelope."""
