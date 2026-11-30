@@ -41,11 +41,15 @@ class WorkflowTaskQueueHandler:
         self._authorization = PersistentAuthorizationService()
         audit = AuditService()
         queue = PostgresTaskQueue()
+        task_submission = TaskSubmissionService(queue, self._authorization, audit)
         self._coordinator = WorkflowExecutionCoordinator(
-            self._authorization, audit, handler_registry=self._registry
+            self._authorization,
+            audit,
+            handler_registry=self._registry,
+            task_submission_service=task_submission,
         )
         self._scheduler = WorkflowTaskScheduler(
-            TaskSubmissionService(queue, self._authorization, audit),
+            task_submission,
             self._coordinator,
             self._registry,
         )
