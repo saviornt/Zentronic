@@ -75,6 +75,14 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                     resource_type="task",
                 )
             )
+            session.add(
+                SubjectGrant(
+                    organization_id=organization.id,
+                    subject_id=user.id,
+                    action="read",
+                    resource_type="artifact",
+                )
+            )
 
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
@@ -151,6 +159,32 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 assert task is not None
                 assert task.submitted_by_service_identity_id == UUID(service_identity_id)
                 assert task.submitted_by_user_id is None
+
+            limited_identity = await client.post(
+                "/api/v1/service-identities",
+                headers=admin_headers,
+                json={"name": "acceptance-read-only", "scopes": ["artifact:read"]},
+            )
+            assert limited_identity.status_code == 201
+            limited_credentials = limited_identity.json()
+            limited_token_response = await client.post(
+                "/api/v1/auth/service-token",
+                json={
+                    "client_id": limited_credentials["client_id"],
+                    "client_secret": limited_credentials["client_secret"],
+                },
+            )
+            assert limited_token_response.status_code == 200
+            limited_token = limited_token_response.json()["access_token"]
+            assert verify_access_token(container.token_policy, limited_token)["scope"] == (
+                "artifact:read"
+            )
+            denied_task = await client.post(
+                "/api/v1/tasks",
+                headers={"Authorization": f"Bearer {limited_token}"},
+                json={"task_type": "service.insufficient-scope", "payload": {}},
+            )
+            assert denied_task.status_code == 403
 
             rotated = await client.post(
                 f"/api/v1/service-identities/{service_identity_id}/credentials/rotate",
