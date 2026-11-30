@@ -6,9 +6,12 @@ Browser sessions remain opaque and server-managed; these helpers do not replace 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Mapping
+import re
 from uuid import uuid4
 
 import jwt
+
+_SCOPE_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,8 +57,10 @@ def issue_access_token(
     if principal_type != "service":
         raise ValueError("Only service identities may receive API access tokens")
     normalized_scopes = tuple(sorted(set(scopes)))
-    if any(not scope or len(scope) > 160 or any(char.isspace() for char in scope) for scope in normalized_scopes):
-        raise ValueError("Token scopes must be non-empty bounded atoms")
+    if not normalized_scopes or any(
+        not _SCOPE_PATTERN.fullmatch(scope) for scope in normalized_scopes
+    ):
+        raise ValueError("At least one valid resource:action scope is required")
     issued_at = now or datetime.now(UTC)
     if issued_at.tzinfo is None:
         raise ValueError("Token timestamps must be timezone-aware")
