@@ -26,7 +26,6 @@ from zentronic.subsystems.authorization.policy import Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.tasks.service import TaskSubmissionService
 from zentronic.subsystems.workflows.coordinator import WorkflowExecutionCoordinator
-from zentronic.subsystems.workflows.definitions import WorkflowTaskType
 from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
 from zentronic.subsystems.workflows.scheduler import WorkflowTaskScheduler
 
