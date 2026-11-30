@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
+from zentronic.infrastructure.tasks.interfaces import TaskQueue
 from zentronic.infrastructure.database.models import TaskRecord
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import (
@@ -49,7 +49,7 @@ class TaskSubmissionService:
 
     def __init__(
         self,
-        queue: PostgresTaskQueue,
+        queue: TaskQueue,
         authorization: PersistentAuthorizationService,
         audit: AuditService,
         harness_registry: HarnessRegistryService | None = None,
