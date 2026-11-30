@@ -128,3 +128,14 @@ def test_empty_audit_history_has_a_verifiable_genesis_checkpoint() -> None:
     assert document["checkpoint"]["event_count"] == 0
     assert document["checkpoint"]["chain_head_hash"] == _GENESIS_HASH
     assert verify_signed_export(document, public_pem)[0] is True
+
+
+def test_signed_export_rejects_unsupported_checkpoint_version() -> None:
+    """Offline verification rejects checkpoint schema versions it does not understand."""
+    private_pem, public_pem = _key_pair()
+    document = create_signed_export(_events(), private_pem)
+    document["checkpoint"]["version"] = 2
+
+    valid, message = verify_signed_export(document, public_pem)
+    assert valid is False
+    assert message == "Unsupported audit checkpoint version"
