@@ -1,57 +1,75 @@
-# Phase 1 Implementation Status
+# Phase 1 Implementation and Acceptance Status
 
-This document records the implementation state of the Phase 1 branch. It does not supersede `01_Platform_Foundation.md` and must not be interpreted as declaring Phase 1 complete.
+**Status: In progress — Phase 1 is not yet accepted.**
 
-## Implemented and validated in the current branch
+This document is an implementation snapshot and acceptance evidence register. It does not replace the authoritative requirements in `docs/development/01_Platform_Foundation.md`, the Architecture Baseline, or the owning specifications. A capability is not accepted merely because its source code or database schema exists.
 
-- Python 3.14+ package metadata, Ruff and pytest configuration.
-- Validated Pydantic Settings, FastAPI application factory/lifespan, request correlation, health/readiness, dependency container, and subsystem registry.
-- SQLAlchemy async PostgreSQL infrastructure and Alembic migrations.
-- Initial organization, user, membership, opaque session, audit, task, task-attempt, and outbox schema.
-- Argon2id password hashing, one-time administrator bootstrap, digest-only opaque session issuance/revocation/resolution primitives.
-- PyJWT dependency and strict short-lived JWT issue/verification helper (not yet wired to API authentication).
-- RFC 6238 TOTP and single-use recovery-code cryptographic primitives; PostgreSQL schema for MFA factors, replay watermark, recovery-code digests, shared throttle state, roles, permissions, role assignments, and explicit subject grants (end-to-end flows and enforcement remain outstanding).
-- Deny-by-default in-memory authorization primitive and transactional audit writer.
-- UUID-keyed filesystem adapter and AES-256-GCM local encryption primitive.
-- PostgreSQL task claiming/leasing/recovery/retry and transactional outbox/dispatcher primitives.
-- OCI runtime interface and Docker Compose PostgreSQL development topology.
-- CI checks for Python 3.14, PostgreSQL 18 migrations, pytest, Ruff, Bandit, pip-audit, Gitleaks, Dependency Review, and Trivy.
+## 1. Implementation present in the repository
 
-## Security reconciliation decisions
+The Phase 1 branch currently contains the following implementation areas:
 
-- `pwdlib[argon2]` / Argon2id is the password hashing baseline.
-- `PyJWT[crypto]` is for short-lived API/service JWTs only; opaque server-side sessions remain the browser-session default.
-- OAuth 2.0 Resource Owner Password Credentials is prohibited. Authorization Code with PKCE is the direction for delegated third-party user access.
-- TOTP MFA is a Phase 1 requirement; privileged human accounts require MFA. WebAuthn/passkeys are preferred but are not considered implemented without complete relying-party flows and tests.
-- RBAC/ABAC must use persisted roles, permissions, assignments, organization-scoped grants, and enforcement at application-service boundaries.
+- **Engineering foundation:** Python 3.14+ package, Pydantic Settings, Ruff, pytest, mypy configuration, Bandit, pip-audit, Gitleaks, Dependency Review, and Trivy workflows.
+- **Application lifecycle:** FastAPI factory, lifespan-managed dependency container, subsystem registry, dependency validation, request correlation, health/readiness routes, and standard API error handling.
+- **Persistence:** SQLAlchemy async PostgreSQL infrastructure and Alembic migration chain for identity, authorization, audit, secrets, artifacts, tasks, attempts, and event delivery state.
+- **Human identity:** Argon2id password hashing, local login, generic invalid-credential responses, digest-only opaque sessions, cookie security settings, CSRF validation, session expiry/rotation/revocation, password recovery, and audit events.
+- **MFA and abuse prevention:** Encrypted TOTP enrollment and verification, replay prevention, single-use recovery codes, privileged-account enrollment enforcement, and PostgreSQL-backed shared authentication throttling.
+- **Service identity:** Separate service principals, digest-only client credentials, scoped short-lived JWT issuance/verification, credential rotation/revocation, and active-identity checks.
+- **Authorization:** Persisted organization-scoped roles, permissions, membership-role assignments, subject grants, deny-by-default policy evaluation, and service-layer authorization checks.
+- **Secrets:** AES-256-GCM encrypted local secret material, context binding, key identifiers, keyring-based decryption, rotation helpers, organization-scoped authorization, and access auditing.
+- **Storage:** Filesystem adapter, bounded/atomic streaming, artifact metadata and versions, organization-scoped authorization, and soft-delete/retention support.
+- **Durable execution:** PostgreSQL task submission, idempotency, explicit initiator/delegation metadata, leases, retries, cancellation, attempt records, supervised platform worker process, and bounded shutdown behavior.
+- **Events:** Transactional outbox, leased dispatcher, at-least-once delivery, per-consumer inbox deduplication, retry, retention, and encrypted password-reset event payload handling.
+- **Operations:** Docker Compose PostgreSQL topology, key-generation and rotation entrypoints, maintenance process, and PostgreSQL backup/restore scripts.
+- **Observability:** Structured request logs, metrics hooks, optional OTLP tracing exporter, and sensitive-field filtering in task payloads.
 
-## Not yet implemented or not acceptance evidence
+These bullets describe code that exists. They do not imply that every lifecycle, failure mode, security property, or operational procedure has passed acceptance testing.
 
-The following work remains open; a primitive, schema declaration, or dependency alone is not acceptance evidence:
+## 2. Acceptance evidence register
 
-1. End-to-end HTTP authentication routes, secure cookie/CSRF handling, logout, session rotation, password reset, and account recovery.
-2. TOTP enrollment/challenge/disablement endpoints, encrypted MFA secret persistence, replay prevention, recovery-code lifecycle, and privileged-account enforcement.
-3. Shared-state authentication rate limiting and brute-force protections.
-4. PyJWT issuer/audience/type/algorithm validation integration, signing-key configuration/rotation, and protected API/service token flows.
-5. Persisted RBAC/ABAC role/grant administration and application-service/API enforcement with cross-organization tests.
-6. Reproducible dependency lockfile and strict type-checking CI gate.
-7. Encrypted-secret persistence, authorization, rotation, and tested recovery.
-8. Supervised long-running worker and outbox dispatcher processes, task cancellation, and bounded shutdown.
-9. Outbox consumer deduplication and retention.
-10. Storage streaming, version metadata, and authorization enforcement.
-11. API-wide error contracts, authentication middleware, and CSRF/CORS configuration.
-12. Metrics/tracing exporters and sensitive-data redaction verification.
-13. PostgreSQL integration/failure-injection tests, backup/restore demonstration, and end-to-end acceptance suite.
+| Acceptance area | Current evidence | Remaining acceptance work |
+|---|---|---|
+| Reproducible installation | Package metadata and bounded dependency declarations exist. | **Open:** no committed dependency lockfile is present; clean installation is not yet locked and verified. |
+| Quality gates | Ruff, pytest, mypy, Bandit, and pip-audit are configured. | Verify the new non-mutating formatter and strict typing gates pass on the current PR head; retain the exact run as evidence. |
+| Application startup/shutdown | Factory and lifespan implementation; application construction tests. | Add integration coverage for successful startup, mandatory dependency failure, partial-startup cleanup, and bounded shutdown. |
+| Subsystem registration | Registry and unit tests exist. | Add dependency-order and failure-cleanup acceptance evidence at application lifespan level. |
+| PostgreSQL and migrations | Async engine, Alembic migrations, and CI migration upgrade. | Add migration upgrade/recovery coverage and persistence-across-restart evidence. |
+| Local authentication and sessions | HTTP routes and identity/session service implementation. | Run and retain end-to-end evidence for login, generic failure, cookies, CSRF, expiry, rotation, logout, and revocation. |
+| MFA and account recovery | MFA lifecycle service/integration tests and HTTP routes. | Complete end-to-end privileged-account, enrollment, replay, recovery-code reuse, password-reset, and abuse-throttle acceptance. |
+| Authorization and tenant isolation | Persisted authorization implementation and organization-scoped integration test. | Expand positive/negative service and HTTP tests for role administration, direct grants, revocation, resource ownership, and cross-tenant denial. |
+| Audit | Transactional audit service and calls from security-sensitive operations. | Verify required event coverage, persistence, redaction, and failure behavior through integration tests. |
+| Secrets | Encryption unit tests, key-rotation primitives, MFA encrypted persistence, and secret API/service implementation. | Add end-to-end secret create/read/update/delete authorization tests, ciphertext-at-rest checks, key-rotation recovery, and audit verification. |
+| Artifact storage | Filesystem streaming/size-limit unit tests and artifact API/service implementation. | Add end-to-end tenant isolation, streaming, version, digest, authorization, and cleanup tests. |
+| Durable task submission | PostgreSQL idempotency and cancellation integration tests. | Add actual supervised worker integration tests for execution, retry, lease expiry, crash recovery, and graceful shutdown. |
+| Harness execution boundary | Harness identity/registration and explicit task delegation are represented. | Harness-targeted tasks must remain outside the platform worker. Actual isolated harness execution is deferred to Phase 5; test that platform workers neither claim nor recover harness leases. |
+| Transactional outbox | Outbox, dispatcher, inbox, and retention implementations exist. | **Open:** add PostgreSQL integration tests for transactional append, successful dispatch, retry/backoff, expired lease recovery, stale lease fencing, consumer deduplication, and retention. |
+| Health and observability | Health/readiness routes, metrics, logging, and optional tracing implementation exist. | Verify readiness against actual dependencies, metrics authentication, telemetry export, and sensitive-data redaction. |
+| Backup and restore | PostgreSQL backup, restore, and verification scripts exist. | **Open:** execute a repeatable backup/restore demonstration in CI or a documented acceptance environment; validate restored data. |
+| Architecture boundaries | Modular packages and explicit service contracts exist. | **Open:** add automated architecture checks for subsystem ownership, forbidden imports, transaction boundaries, and platform/harness execution separation. |
 
-## Operational and security requirements
+## 3. Current blocking work
 
-- Never commit `.env`, live credentials, signing keys, MFA secrets, recovery codes, or the secrets master key.
-- Generate encryption and signing keys outside source control; document key backup, rotation, and recovery.
-- Use TLS for remote PostgreSQL connections and restrict database network exposure.
-- The filesystem adapter is not an authorization boundary; callers must authorize access before reading or writing artifacts.
-- Outbox consumers must deduplicate by immutable event ID because delivery is at-least-once.
-- Run Alembic migrations as an explicit deployment operation before starting the application.
+Phase 1 remains open until the following work is implemented and verified:
 
-## Phase boundary
+1. Commit and enforce a reproducible dependency lockfile.
+2. Make the CI quality gates verify committed formatting and strict typing without mutating the checkout or suppressing real errors.
+3. Complete HTTP-level acceptance tests for authentication, MFA, password recovery, service identity, authorization, secrets, and artifacts.
+4. Add integration/failure-injection tests for actual worker execution, lease recovery, outbox dispatch, retry, deduplication, and bounded shutdown.
+5. Demonstrate PostgreSQL backup and restore, including validation of restored records.
+6. Add architecture tests for subsystem ownership and security boundaries.
+7. Reconcile this document with the final test evidence after each remediation cycle; do not mark an item complete based on implementation presence alone.
 
-The OCI runtime contract is an interface only; actual isolated harness execution remains Phase 5. Durable task/outbox infrastructure is Phase 1; native Workflow orchestration remains Phase 2. OAuth/OIDC federation and enterprise identity lifecycle integrations are deferred; local-first identity, authentication, MFA, authorization, and audit are Phase 1.
+## 4. Architectural boundaries
+
+The following phase boundaries are intentional and must remain explicit:
+
+- **Platform orchestration vs. harness orchestration:** Zentronic owns platform identity, authorization, task submission, durable task state, worker supervision, and platform-level coordination. A harness retains ownership of its internal agent loops, tools, memory, and internal execution decisions.
+- **Phase 1 vs. Phase 2:** Phase 1 delivers durable task, worker, lease, retry, and outbox infrastructure. Native Workflow definitions, workflow state, graph execution, scheduling, and workflow orchestration belong to Phase 2.
+- **Phase 1 vs. Phase 5:** Phase 1 delivers the OCI-compatible runtime contract and harness identity/delegation boundary. Actual isolated harness provisioning and execution belong to Phase 5. A platform worker must not execute a harness-targeted task inside the platform process.
+- **Identity separation:** Human, service, harness, worker, workflow, component, and node identities are distinct. Authority must be explicitly delegated; no identity inherits a user's permissions implicitly.
+- **Local-first operation:** Normal self-hosted operation must not require a Zentronic-hosted identity, security, or orchestration service.
+
+## 5. Completion rule
+
+Phase 1 is complete only when every applicable acceptance criterion in `docs/development/01_Platform_Foundation.md` has implementation evidence and repeatable validation evidence. Any deliberately deferred capability must be identified as out of scope by the governing specifications, not silently treated as complete.
+
+A green CI run is necessary but not sufficient. The final Phase 1 handoff must include the verified dependency/install procedure, migration and deployment instructions, interface contracts, acceptance-test results, backup/restore evidence, audit findings, and known limitations.
