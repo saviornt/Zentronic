@@ -68,9 +68,7 @@ class WorkflowTaskQueueHandler:
             raise ValueError("Workflow queue attempt number must be a positive integer")
         return execution_id, task_execution_id, attempt_number
 
-    async def __call__(
-        self, worker_context: TaskExecutionContext, payload: dict[str, Any]
-    ) -> None:
+    async def __call__(self, worker_context: TaskExecutionContext, payload: dict[str, Any]) -> None:
         """Run or recover one logical task; queue delivery is not task completion."""
         worker_context.require_scope("workflow:execute")
         if worker_context.submitted_by_user_id is None:
@@ -99,8 +97,7 @@ class WorkflowTaskQueueHandler:
                 execution = await session.scalar(
                     select(WorkflowExecutionRecord).where(
                         WorkflowExecutionRecord.id == execution_id,
-                        WorkflowExecutionRecord.organization_id
-                        == worker_context.organization_id,
+                        WorkflowExecutionRecord.organization_id == worker_context.organization_id,
                     )
                 )
                 task_row = await session.scalar(
@@ -126,9 +123,7 @@ class WorkflowTaskQueueHandler:
                         await session.scalars(
                             select(WorkflowTaskExecutionRecord).where(
                                 WorkflowTaskExecutionRecord.execution_id == execution_id,
-                                WorkflowTaskExecutionRecord.task_id.in_(
-                                    task_definition.depends_on
-                                ),
+                                WorkflowTaskExecutionRecord.task_id.in_(task_definition.depends_on),
                             )
                         )
                     ).all()
@@ -138,9 +133,7 @@ class WorkflowTaskQueueHandler:
                 task_outputs: dict[str, dict[str, object]] = {}
                 for dependency in dependency_rows:
                     if dependency.status not in {"succeeded", "skipped"}:
-                        raise ValueError(
-                            "Workflow task dependency has not completed successfully"
-                        )
+                        raise ValueError("Workflow task dependency has not completed successfully")
                     task_outputs[dependency.task_id] = dependency.output_data or {}
                 handler = self._registry.resolve(
                     task_definition.type, frozenset(worker_context.delegated_scopes)
