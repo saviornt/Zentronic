@@ -132,6 +132,7 @@ async def test_registry_health_reports_started_subsystem_health() -> None:
 @pytest.mark.asyncio
 async def test_registry_continues_health_checks_after_one_subsystem_raises(caplog) -> None:
     """One failed probe is isolated and later subsystem checks still run."""
+
     class FailingHealthModule(Module):
         async def health_check(self) -> dict[str, object]:
             raise RuntimeError("sensitive diagnostic")
@@ -154,6 +155,7 @@ async def test_registry_continues_health_checks_after_one_subsystem_raises(caplo
 @pytest.mark.asyncio
 async def test_registry_logs_shutdown_failure_without_exception_message(caplog) -> None:
     """Shutdown diagnostics identify the subsystem but redact exception details."""
+
     class FailingStopModule(Module):
         async def stop(self) -> None:
             raise RuntimeError("sensitive shutdown diagnostic")
