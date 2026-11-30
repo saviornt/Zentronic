@@ -298,6 +298,7 @@ async def test_worker_cancels_handler_and_fences_lost_lease() -> None:
             assert attempt.status == "abandoned"
             assert attempt.error == "LEASE_LOST"
             persisted.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+            await session.flush()
             recovered = await PostgresTaskQueue().recover_expired(session)
             assert recovered >= 1
 
