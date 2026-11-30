@@ -8,7 +8,11 @@ down_revision = "0007_platform_secrets"
 branch_labels = None
 depends_on = None
 
-_PERMISSION_KEYS = ["secret:create","secret:read","secret:update","secret:delete","artifact:create","artifact:read","artifact:update","artifact:delete","task:submit","task:read","task:cancel","outbox:read"]
+_PERMISSION_KEYS = [
+    "secret:create", "secret:read", "secret:update", "secret:delete",
+    "artifact:create", "artifact:read", "artifact:update", "artifact:delete",
+    "task:submit", "task:read", "task:cancel", "outbox:read",
+]
 
 
 def upgrade() -> None:
@@ -41,7 +45,11 @@ def upgrade() -> None:
         SELECT gen_random_uuid(), role.id, permission.id
         FROM security_roles AS role
         JOIN security_permissions AS permission
-          ON permission.permission_key IN ('secret:create', 'secret:read', 'secret:update', 'secret:delete', 'artifact:create', 'artifact:read', 'artifact:update', 'artifact:delete', 'task:submit', 'task:read', 'task:cancel', 'outbox:read')
+          ON permission.permission_key IN (
+              'secret:create', 'secret:read', 'secret:update', 'secret:delete',
+              'artifact:create', 'artifact:read', 'artifact:update', 'artifact:delete',
+              'task:submit', 'task:read', 'task:cancel', 'outbox:read'
+          )
         WHERE role.name = 'organization-admin'
           AND role.is_system = TRUE
         ON CONFLICT (role_id, permission_id) DO NOTHING
@@ -72,7 +80,14 @@ def downgrade() -> None:
     op.execute(
         """
         DELETE FROM security_permissions AS permission
-        WHERE permission.permission_key IN ('secret:create', 'secret:read', 'secret:update', 'secret:delete', 'artifact:create', 'artifact:read', 'artifact:update', 'artifact:delete', 'task:submit', 'task:read', 'task:cancel', 'outbox:read', 'service_identity:create', 'service_identity:read', 'service_identity:rotate', 'service_identity:revoke', 'harness:create', 'harness:read', 'harness:revoke')
+        WHERE permission.permission_key IN (
+            'secret:create', 'secret:read', 'secret:update', 'secret:delete',
+            'artifact:create', 'artifact:read', 'artifact:update', 'artifact:delete',
+            'task:submit', 'task:read', 'task:cancel', 'outbox:read',
+            'service_identity:create', 'service_identity:read',
+            'service_identity:rotate', 'service_identity:revoke',
+            'harness:create', 'harness:read', 'harness:revoke'
+        )
           AND NOT EXISTS (
               SELECT 1 FROM security_role_permissions AS link
               WHERE link.permission_id = permission.id
