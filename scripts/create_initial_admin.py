@@ -28,8 +28,18 @@ async def main() -> None:
 
         factory = async_sessionmaker(engine, expire_on_commit=False)
         email = os.environ.get("ZENTRONIC_INITIAL_ADMIN_EMAIL", "").strip().casefold()
-        organization_name = os.environ.get("ZENTRONIC_INITIAL_ORGANIZATION", "Default")
+        organization_name = os.environ.get("ZENTRONIC_INITIAL_ORGANIZATION", "Default").strip()
         password = getpass.getpass("Initial administrator password: ")
+        if (
+            len(email) > 320
+            or "@" not in email
+            or email.startswith("@")
+            or email.endswith("@")
+            or any(char.isspace() for char in email)
+        ):
+            raise SystemExit("Set a valid ZENTRONIC_INITIAL_ADMIN_EMAIL.")
+        if not organization_name or len(organization_name) > 160:
+            raise SystemExit("Initial organization name must contain 1 to 160 characters.")
         if len(password) < 12:
             raise SystemExit("Password must contain at least 12 characters.")
         async with factory() as session, session.begin():
