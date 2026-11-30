@@ -406,6 +406,7 @@ class WorkflowExecutionCoordinator:
         execution = await self._require_initiator_execution(
             session, principal, execution_id=execution_id
         )
+        await session.flush()
         task_statuses = list(
             (
                 await session.scalars(
