@@ -42,7 +42,10 @@ class _Handler:
         return None
 
     async def recover(
-        self, task_execution_id: UUID, context: WorkflowTaskExecutionContext
+        self,
+        task_execution_id: UUID,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult | None:
         return None
 
