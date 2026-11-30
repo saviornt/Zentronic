@@ -58,8 +58,8 @@ class GrantCreateRequest(BaseModel):
 class AuthorizationCheckRequest(BaseModel):
     """Ask the policy engine to evaluate one explicit operation."""
 
-    action: str = Field(min_length=1, max_length=160)
-    resource_type: str = Field(min_length=1, max_length=120)
+    action: str = Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")
+    resource_type: str = Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")
     resource_id: str | None = Field(default=None, max_length=160)
 
 
