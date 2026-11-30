@@ -40,6 +40,7 @@ class WorkflowTaskQueueHandler:
 
         Args:
             session_factory: Async session factory used for coordinator-owned transactions.
+
         """
         self._session_factory = session_factory
         self._registry = WorkflowTaskHandlerRegistry()
@@ -71,6 +72,7 @@ class WorkflowTaskQueueHandler:
 
         Raises:
             ValueError: If the payload shape, UUID values, or attempt number is invalid.
+
         """
         if set(payload) != {"execution_id", "task_execution_id", "attempt_number"}:
             raise ValueError("Workflow queue payload has an invalid shape")
@@ -103,6 +105,7 @@ class WorkflowTaskQueueHandler:
             PermissionError: If the worker lacks workflow delegation or initiating identity.
             ValueError: If the payload or persisted workflow/task contract is inconsistent.
             AuthorizationDenied: If the initiating principal is no longer authorized.
+
         """
         worker_context.require_scope("workflow:execute")
         if worker_context.submitted_by_user_id is None:
