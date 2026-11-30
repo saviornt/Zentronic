@@ -1,10 +1,12 @@
 """PostgreSQL acceptance for transactional audit persistence."""
 
 import os
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
@@ -66,5 +68,39 @@ async def test_audit_events_commit_and_rollback_with_the_protected_transaction()
             assert committed.outcome == "success"
             assert committed.detail == "rotated_records=1"
             assert rolled_back is None
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_audit_persistence_failure_rolls_back_protected_work(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed audit write aborts the business transaction rather than failing open."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    organization_name = f"audit-failure-{uuid4()}"
+    try:
+        with pytest.raises(SQLAlchemyError, match="audit store unavailable"):
+            async with factory() as session, session.begin():
+                organization = Organization(name=organization_name)
+                session.add(organization)
+                await session.flush()
+                monkeypatch.setattr(
+                    session,
+                    "flush",
+                    AsyncMock(side_effect=SQLAlchemyError("audit store unavailable")),
+                )
+                await AuditService().record(
+                    session,
+                    action="acceptance.audit.failure",
+                    outcome="success",
+                )
+
+        async with factory() as session:
+            persisted = await session.scalar(
+                select(Organization.id).where(Organization.name == organization_name)
+            )
+            assert persisted is None
     finally:
         await engine.dispose()
