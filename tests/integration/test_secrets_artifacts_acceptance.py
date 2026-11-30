@@ -126,9 +126,7 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             rotated_count, _ = await rotated_service.rotate_encryption_batch(session, limit=100)
             assert rotated_count >= 1
             assert rotated_encryption.ciphertext_key_id(updated_secret.ciphertext) == "v2"
-            _, rotated_value = await rotated_service.read(
-                session, principal, secret_id=secret.id
-            )
+            _, rotated_value = await rotated_service.read(session, principal, secret_id=secret.id)
             assert rotated_value == b"rotated-secret-value"
             rotation_audit = await session.scalar(
                 select(AuditEvent.id).where(AuditEvent.action == "secret.encryption_key_rotated")
