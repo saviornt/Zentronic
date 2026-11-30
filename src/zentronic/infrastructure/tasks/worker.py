@@ -77,6 +77,7 @@ class TaskWorker:
         lease_seconds: int = 60,
         cancellation_grace_seconds: int = 10,
         shutdown_grace_seconds: int = 30,
+        organization_id: UUID | None = None,
     ) -> None:
         if not worker_id or len(worker_id) > 128:
             raise ValueError("Invalid worker identity")
@@ -92,6 +93,7 @@ class TaskWorker:
         self._lease_seconds = lease_seconds
         self._cancellation_grace_seconds = cancellation_grace_seconds
         self._shutdown_grace_seconds = shutdown_grace_seconds
+        self._organization_id = organization_id
         self._queue = PostgresTaskQueue()
 
     async def _heartbeat(
@@ -129,11 +131,12 @@ class TaskWorker:
 
         cancellation_requested = asyncio.Event()
         async with self._factory() as session, session.begin():
-            await self._queue.recover_expired(session)
+            await self._queue.recover_expired(session, organization_id=self._organization_id)
             task = await self._queue.claim(
                 session,
                 worker_id=self._worker_id,
                 lease_seconds=self._lease_seconds,
+                organization_id=self._organization_id,
                 task_types=tuple(self._handlers),
             )
             if task is None:
