@@ -193,6 +193,66 @@ class TaskSubmissionService:
             )
         return result
 
+    async def submit_for_workflow(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        workflow_id: UUID,
+        execution_id: UUID,
+        task_execution_id: UUID,
+        delegated_scopes: list[str],
+    ) -> TaskSubmissionResult:
+        """Queue one Workflow task under the initiating user's explicit delegation.
+
+        This internal path does not require the human to hold the generic task:submit
+        permission. It requires workflow:execute and every handler-declared scope.
+        """
+        scopes = sorted(set(delegated_scopes))
+        if "workflow:execute" not in scopes:
+            raise AuthorizationDenied("Workflow task delegation requires workflow:execute")
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="execute",
+            resource_type="workflow",
+            resource_id=str(workflow_id),
+        )
+        for scope in scopes:
+            try:
+                resource_type, action = scope.split(":", 1)
+            except ValueError as exc:
+                raise ValueError("Delegated scopes must use resource:action keys") from exc
+            if scope != "workflow:execute":
+                await self._authorization.authorize(
+                    session,
+                    principal,
+                    action=action,
+                    resource_type=resource_type,
+                )
+        idempotency_key = f"workflow-task:{execution_id}:{task_execution_id}"
+        task = await self._queue.submit(
+            session,
+            organization_id=principal.organization_id,
+            task_type="workflow.task.execute",
+            payload={
+                "execution_id": str(execution_id),
+                "task_execution_id": str(task_execution_id),
+            },
+            idempotency_key=idempotency_key,
+            max_attempts=1,
+            submitted_by_user_id=principal.user_id,
+            delegated_scopes=scopes,
+        )
+        await self._audit.record(
+            session,
+            action="workflow.task.queued",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return TaskSubmissionResult(task_id=task.id, status=task.status)
+
     async def submit_for_human(
         self,
         session: AsyncSession,

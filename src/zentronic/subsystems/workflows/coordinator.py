@@ -253,6 +253,56 @@ class WorkflowExecutionCoordinator:
         )
         return self._projection(execution)
 
+    async def queue_execution(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        execution_id: UUID,
+    ) -> WorkflowExecutionProjection:
+        """Authorize and move a newly created execution into the durable queue state."""
+        execution = await session.scalar(
+            select(WorkflowExecutionRecord)
+            .where(
+                WorkflowExecutionRecord.id == execution_id,
+                WorkflowExecutionRecord.organization_id == principal.organization_id,
+            )
+            .with_for_update()
+        )
+        if execution is None:
+            raise KeyError("Workflow execution not found")
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="execute",
+            resource_type="workflow",
+            resource_id=str(execution.workflow_id),
+        )
+        current = WorkflowExecutionStatus(execution.status)
+        if current in {WorkflowExecutionStatus.QUEUED, WorkflowExecutionStatus.RUNNING}:
+            return self._projection(execution)
+        if current != WorkflowExecutionStatus.CREATED:
+            raise WorkflowExecutionTransitionError(
+                f"Workflow execution cannot be queued from {current.value}"
+            )
+        WorkflowExecutionStateMachine.transition(current, WorkflowExecutionStatus.QUEUED)
+        execution.status = WorkflowExecutionStatus.QUEUED.value
+        await self._append_event(
+            session,
+            execution,
+            event_type="execution.queued",
+            actor_user_id=principal.user_id,
+            metadata={"status": WorkflowExecutionStatus.QUEUED.value},
+        )
+        await self._audit.record(
+            session,
+            action="workflow.execution.queued",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return self._projection(execution)
+
     async def transition_execution(
         self,
         session: AsyncSession,

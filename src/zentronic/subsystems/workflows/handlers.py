@@ -278,6 +278,16 @@ class WorkflowTaskHandlerRegistry:
             )
         return registration.handler
 
+    def required_scopes_for(self, task_type: WorkflowTaskType) -> tuple[str, ...]:
+        """Return the immutable least-privilege scope requirements for a handler."""
+        task_type = WorkflowTaskType(task_type)
+        registration = self._handlers.get(task_type)
+        if registration is None:
+            raise WorkflowTaskHandlerUnavailable(
+                f"Workflow task type {task_type.value} has no registered handler"
+            )
+        return registration.required_scopes
+
     def resolve(
         self,
         task_type: WorkflowTaskType,
