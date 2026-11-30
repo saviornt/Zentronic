@@ -48,6 +48,7 @@ async def test_execution_state_and_attempt_history_are_persisted() -> None:
             )
             session.add_all([organization, user])
             await session.flush()
+            creator_user_id = user.id
             workflow = WorkflowRecord(
                 id=workflow_id,
                 organization_id=organization.id,
@@ -148,7 +149,7 @@ async def test_execution_state_and_attempt_history_are_persisted() -> None:
                 trigger_type="manual",
                 input_data={},
                 context_data={},
-                created_by_user_id=(await session.get(WorkflowExecutionRecord, execution_id)).created_by_user_id,
+                created_by_user_id=creator_user_id,
             )
             session.add(invalid_execution)
             with pytest.raises(DBAPIError):
