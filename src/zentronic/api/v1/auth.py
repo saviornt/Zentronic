@@ -748,10 +748,16 @@ async def request_password_reset(
                         ),
                     },
                 )
+        if locked:
+            reset_outcome = "denied"
+        elif container.secrets is None:
+            reset_outcome = "failure"
+        else:
+            reset_outcome = "success"
         await container.audit.record(
             session,
             action="identity.password_reset.requested",
-            outcome="denied" if locked else "success" if container.secrets is not None else "failure",
+            outcome=reset_outcome,
             request_id=getattr(request.state, "request_id", None),
         )
     return {"message": "If the account exists, recovery instructions will be sent."}
