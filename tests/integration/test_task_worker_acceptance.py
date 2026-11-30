@@ -2,7 +2,7 @@
 
 import os
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -13,7 +13,7 @@ from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 from zentronic.infrastructure.database.models_identity import Organization
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
-from zentronic.infrastructure.tasks.worker import TaskHandlerRegistration, TaskWorker
+from zentronic.infrastructure.tasks.worker import (\n    TaskExecutionContext,\n    TaskHandlerRegistration,\n    TaskWorker,\n)
 
 
 pytestmark = pytest.mark.skipif(
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.mark.asyncio
-async def test_platform_worker_executes_records_attempts_and_retries(tmp_path) -> None:
+async def test_platform_worker_executes_records_attempts_and_retries() -> None:
     """Run a real worker iteration against PostgreSQL and verify durable retry state."""
     settings = get_settings()
     engine = create_database_engine(settings)
@@ -31,7 +31,7 @@ async def test_platform_worker_executes_records_attempts_and_retries(tmp_path) -
     calls = 0
     observed: list[tuple[int, dict[str, object]]] = []
 
-    async def handler(context, payload: dict[str, object]) -> None:
+    async def handler(\n        context: TaskExecutionContext, payload: dict[str, object]\n    ) -> None:
         nonlocal calls
         calls += 1
         observed.append((context.attempt_number, payload))
@@ -44,7 +44,7 @@ async def test_platform_worker_executes_records_attempts_and_retries(tmp_path) -
         worker_id=f"acceptance-{uuid4()}",
         lease_seconds=15,
     )
-    task_id = None
+    task_id: UUID | None = None
     try:
         async with factory() as session, session.begin():
             organization = Organization(name=f"worker-acceptance-{uuid4()}")
@@ -59,7 +59,7 @@ async def test_platform_worker_executes_records_attempts_and_retries(tmp_path) -
             )
             task_id = task.id
 
-        assert await worker.run_once() is True
+        assert task_id is not None\n        assert await worker.run_once() is True
         async with factory() as session, session.begin():
             task = await session.get(TaskRecord, task_id)
             assert task is not None
