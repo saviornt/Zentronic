@@ -3,7 +3,7 @@
 **Product:** Zentronic — An AI Harness Platform  
 **Document ID:** Workflow Specification  
 **Version:** 0.1.0  
-**Status:** Initial technical specification draft  
+**Status:** Ratified Phase 2 technical baseline — staged implementation  
 **Parent Specification:** Platform Architecture Specification  
 **Scope:** Workflow definition, orchestration, execution, scheduling, event triggers, task management, component coordination, state persistence, retries, approvals, recovery, and execution observability.
 
@@ -54,7 +54,7 @@ The Workflow subsystem coordinates work across Zentronic but does not replace th
 | Subsystem | Workflow relationship |
 |---|---|
 | Universal Component | Resolves component identity, versions, dependencies, and interfaces |
-| Data Plane | Stores workflow definitions, execution artifacts, and durable state where appropriate |
+| Data Plane | Stores artifact contents and governed data resources referenced by workflows |
 | Model | Provides inference and model-related operations |
 | Security | Authenticates principals and authorizes workflow actions |
 | Harness Runtime | Executes harness-level operations |
@@ -119,7 +119,7 @@ Neither orchestration level may bypass the shared Security System or elevate per
 
 ## 3. Core workflow entities
 
-The subsystem must distinguish workflow definitions from executions and individual task instances.
+The Workflow subsystem owns workflow definitions, immutable versions, execution metadata, task execution state, transitions, triggers, signals, approvals, and recovery records. The Data Plane owns artifact contents and governed data resources; Workflow stores authorized immutable references to those resources. Workflow state is not delegated to the Data Plane.
 
 ### 3.1 Workflow definition
 
@@ -419,26 +419,27 @@ The workflow engine must support a defined set of built-in task types while allo
 
 ### 6.1 Initial task types
 
-| Task type | Purpose |
-|---|---|
-| `harness.invoke` | Invoke a harness operation |
-| `agent.invoke` | Execute an agent operation |
-| `model.invoke` | Request model inference |
-| `mcp.invoke` | Invoke an authorized MCP tool |
-| `connector.invoke` | Execute a connector operation |
-| `skill.execute` | Execute a supported skill operation |
-| `data.read` | Retrieve an authorized Data Plane resource |
-| `data.write` | Create or update an authorized data resource |
-| `condition` | Evaluate a conditional expression |
-| `transform` | Transform workflow data |
-| `parallel` | Execute independent branches |
-| `loop` | Execute a controlled repeated operation |
-| `approval` | Request human approval |
-| `wait` | Wait for a signal or condition |
-| `event.publish` | Publish a platform event |
-| `workflow.invoke` | Invoke another workflow |
+The task registry is extensible, but a task type is executable only when a real handler is registered and its owning subsystem contract is available.
 
-The initial release does not need to implement every task type simultaneously.
+| Task type | Staging | Purpose / dependency |
+|---|---|---|
+| `condition` | Phase 2 core | Evaluate the restricted deterministic expression language |
+| `transform` | Phase 2 core | Apply bounded, deterministic data transformations; no arbitrary Python or shell |
+| `parallel` | Phase 2 core | Coordinate independent workflow branches |
+| `loop` | Phase 2 core | Execute bounded iteration with explicit limits |
+| `wait` | Phase 2 core | Persist waiting state and resume from an authorized signal/condition |
+| `workflow.invoke` | Phase 2 core, after immutable versioning | Invoke an exact published workflow version |
+| `approval` | Phase 2 staged | Request an authorized, auditable human decision |
+| `event.publish` | Phase 2 staged | Publish through the existing platform event/outbox contract |
+| `agent.invoke` | Deferred integration | Only for separately registered platform components; not private harness agents |
+| `harness.invoke` | Deferred to Phase 5 contract availability | Invoke through Harness Management/Runtime; preserve harness-level orchestration |
+| `model.invoke` | Deferred to Phase 4 contract availability | Invoke through Model Gateway |
+| `mcp.invoke` | Deferred to MCP Gateway contract availability | Gateway owns tool authorization and server trust |
+| `connector.invoke` | Deferred to Connector contract availability | Connector subsystem owns provider credentials and lifecycle |
+| `skill.execute` | Deferred to owning component/skill contract | Must not become arbitrary code execution |
+| `data.read` / `data.write` | Deferred to Phase 3 Data Plane contract | Access through Data Access Gateway and resource policy |
+
+The initial core implementation does not need to ship every integration task type. Schema recognition alone does not mean a task type is supported: definitions using an unavailable handler must be rejected at validation/publication or explicitly marked unavailable without execution. No no-op, mock-as-production, or placeholder handler may be registered.
 
 The task type registry must allow future additions without requiring changes to the workflow definition's core structure.
 
@@ -1261,6 +1262,8 @@ All operations must:
 
 ## 21. Visual workflow editor
 
+**Phase staging:** The visual workflow editor is not a Phase 2 backend deliverable. It is a later frontend/UI workstream and must consume the canonical workflow definition schema and Document 10 APIs. It must not create a parallel execution engine.
+
 Zentronic SHOULD provide a visual workflow editor as a first-party user interface.
 
 The visual editor is an interface to the workflow definition and execution system, not a separate execution engine.
@@ -1510,13 +1513,32 @@ The initial Workflow subsystem will be considered functionally acceptable when:
 |---|---|
 | Platform Architecture Specification | Defines overall platform architecture and subsystem boundaries |
 | Universal Component Specification | Defines component identity, installation, and invocation contracts |
-| Data Plane Specification | Stores workflow definitions, execution artifacts, and persistent data |
+| Data Plane Specification | Stores artifact contents and governed data resources referenced by workflows |
 | Model Specification | Defines model invocation and model profile contracts |
 | Security Specification | Defines identity, authorization, secret handling, and audit requirements |
 
 The Workflow subsystem is a coordination layer across Zentronic. It must not become a hidden dependency for the independent operation of every harness or component.
 
 Its execution engine must remain replaceable, its workflow definitions portable, and its execution state durable.
+
+## 27. Phase 2 implementation staging and dependency gates
+
+The Workflow System owns workflow definitions, versions, execution state, task coordination, scheduling, recovery, triggers, approvals, and execution history. PostgreSQL is authoritative for workflow metadata and state. Phase 1 task queue and outbox services provide delivery/event transport only.
+
+Phase 2 implements the native core engine: canonical definition validation, immutable publication, durable execution state, sequential/parallel/conditional/bounded-loop control flow, registered task handlers, queue scheduling, retries, idempotency, leases, recovery, manual/API/schedule/event triggers, signals, approvals, suspension, cancellation, and observability.
+
+Cross-subsystem task handlers are staged behind their owning subsystem contracts:
+
+- Component lifecycle and invocation management belong to Phase 3 Universal Component.
+- Data catalog, data access, and artifact contents belong to Phase 3 Data Plane.
+- Model registry, provider adapters, routing, and inference belong to Phase 4 Model.
+- Harness provisioning, isolation, and runtime execution belong to Phase 5 Harness Management/Runtime; Workflow invokes a harness operation but never owns internal agent orchestration.
+- MCP authorization/server trust and Connector credentials/provider operations belong to their owning gateway/subsystems and are not reimplemented by Workflow.
+- Visual editor implementation belongs to a separate frontend/UI plan.
+
+Until an owning contract exists, the corresponding task type may be described in the extensible schema but cannot be published/executed as supported. Phase 2 may use explicit test doubles in contract-level tests; it must not claim production integration or introduce no-op adapters.
+
+Document 10 remains the canonical external REST route catalog. This specification defines domain behavior and does not create a competing public route catalog.
 
 ## Contract boundaries to carry forward
 

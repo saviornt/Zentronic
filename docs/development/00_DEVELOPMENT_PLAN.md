@@ -85,6 +85,8 @@ The platform will be developed through six major phases. The phases describe the
 
 ### Phase 1 — Platform Foundation
 
+**Status:** Repository implementation acceptance complete on `f2a31c983c580d4710c9590f1300956ab11b177e`; full CI #1294 passed. Production deployment acceptance remains a separate environment-specific gate in `docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md`.
+
 **Objective:** Establish the runnable, secure, modular application foundation on which all other platform capabilities depend.
 
 Major areas:
@@ -108,6 +110,8 @@ Major areas:
 **Key dependencies:** P0 decisions and the Platform Foundation Implementation Specification.
 
 ### Phase 2 — Durable Execution and Workflow Foundation
+
+**Status:** Entry baseline ratified in `02_Durable_Execution_and_Workflow.md` and `docs/specs/04 - Workflow Specification.md`; implementation begins with the Workflow-owned core and staged task-handler contracts. Cross-subsystem integrations remain gated on the later owning phases.
 
 **Objective:** Build Zentronic's native workflow orchestration subsystem on the durable task, worker, and event infrastructure established in Phase 1.
 
@@ -318,7 +322,7 @@ Development branches should be based on the current `main` branch. Work should n
 
 ## 9. Phase entry, exit, and progression
 
-A phase may begin when its scope is sufficiently understood, its governing contracts are available, and its prerequisites are implemented or explicitly scheduled.
+A phase may begin when its scope is sufficiently understood, its governing contracts are available, and its prerequisites are implemented or explicitly scheduled. Phase 2's scope and dependency staging are ratified in the Phase 2 plan and Workflow Specification; its initial implementation is limited to Workflow-owned persistence, validation, execution coordination, and the core handler/graph contracts.
 
 A phase may be considered complete when:
 
