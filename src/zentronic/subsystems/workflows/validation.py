@@ -30,6 +30,7 @@ class WorkflowDefinitionValidator:
         Raises:
             WorkflowDefinitionValidationError: If identifiers, dependencies, or graph
                 structure are invalid or contain a cycle.
+
         """
         tasks_by_id: dict[str, WorkflowTaskDefinition] = {}
         declaration_order: list[str] = []
