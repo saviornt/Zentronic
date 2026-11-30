@@ -91,11 +91,11 @@ async def test_pending_and_leased_tasks_support_cooperative_cancellation() -> No
                 payload={},
             )
             claimed = await queue.claim(
-                    session,
-                    worker_id="test-worker",
-                    lease_seconds=30,
-                    organization_id=organization.id,
-                )
+                session,
+                worker_id="test-worker",
+                lease_seconds=30,
+                organization_id=organization.id,
+            )
             assert claimed is not None and claimed.id == leased.id
             assert (
                 await queue.request_cancel(
