@@ -207,9 +207,7 @@ async def test_worker_shutdown_is_bounded_and_expired_lease_is_recoverable() -> 
             shutdown_grace_seconds=1,
         )
         stop_event = asyncio.Event()
-        supervisor = asyncio.create_task(
-            worker.run_forever(stop_event, poll_interval_seconds=0.1)
-        )
+        supervisor = asyncio.create_task(worker.run_forever(stop_event, poll_interval_seconds=0.1))
         await asyncio.wait_for(handler_started.wait(), timeout=5)
         stop_event.set()
         await asyncio.wait_for(supervisor, timeout=3)
