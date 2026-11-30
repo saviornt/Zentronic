@@ -1,6 +1,6 @@
 """Explicit, startup-registered contracts for executable Workflow task handlers."""
 
-from collections.abc import Awaitable, Callable
+import asyncio
 from dataclasses import dataclass
 import re
 from typing import Protocol
@@ -29,11 +29,17 @@ class WorkflowTaskExecutionContext:
     input_data: dict[str, object]
     workflow_context: dict[str, object]
     delegated_scopes: frozenset[str]
+    cancellation_requested: asyncio.Event
 
     def require_scope(self, scope: str) -> None:
         """Fail closed when a handler attempts an operation not explicitly delegated."""
         if scope not in self.delegated_scopes:
             raise PermissionError("Workflow task execution lacks the required delegated scope")
+
+    def raise_if_cancelled(self) -> None:
+        """Allow cooperative handlers to stop when execution cancellation is requested."""
+        if self.cancellation_requested.is_set():
+            raise asyncio.CancelledError
 
 
 class WorkflowTaskHandler(Protocol):
