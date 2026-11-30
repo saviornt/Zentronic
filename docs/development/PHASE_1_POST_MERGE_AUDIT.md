@@ -28,7 +28,7 @@ The following findings are evidence gaps unless the follow-up tests demonstrate 
 |---|---|---|---|---|
 | P1-A01 | Reproducible install and quality | `uv.lock`; locked install; Ruff format/lint; mypy; pytest; Bandit; pip-audit all configured in CI | Retain exact current-main run as evidence; no further implementation gap identified in this area by this audit | Evidence captured |
 | P1-A02 | Backup/restore | CI performs PostgreSQL custom-format backup, restores into a separate database, and checks a restored marker; `POSTGRES_BACKUP_RESTORE_RUNBOOK.md` now documents operator steps, key recovery, and validation | Runbook is added; deployment owners must still define RPO/RTO, retention, access controls, and prove periodic full-environment restore drills | Partially addressed / operational ownership |
-| P1-A03 | Application lifecycle | Lifespan acceptance covers readiness transitions, mandatory database startup failure, telemetry/engine cleanup, and registry rollback; the registry now isolates per-subsystem health-check exceptions, logs shutdown failures with subsystem name and exception type without logging exception messages, and the application registers the real filesystem artifact-storage adapter with a non-destructive writable-root probe; unit and PostgreSQL-backed HTTP acceptance assert actual subsystem readiness (PR #19 validation pending) | Add further real managed subsystems only with clear lifecycle ownership; exercise deployment-level shutdown diagnostics and verify optional-vs-required subsystem readiness policy | Remediation implemented; current-head CI pending |
+| P1-A03 | Application lifecycle | Lifespan acceptance covers readiness transitions, mandatory database startup failure, telemetry/engine cleanup, and registry rollback; the registry now isolates per-subsystem health-check exceptions, logs shutdown failures with subsystem name and exception type without logging exception messages, and the application registers the real filesystem artifact-storage adapter with a non-destructive writable-root probe; unit and PostgreSQL-backed HTTP acceptance assert actual subsystem readiness (PR #19 validation pending) | Add further real managed subsystems only with clear lifecycle ownership; exercise deployment-level shutdown diagnostics and verify optional-vs-required subsystem readiness policy | Remediation implemented and CI passed; deployment-level operational verification remains |
 | P1-A04 | Migrations and persistence | CI upgrades from `0001_platform_foundation` after inserting representative identity, audit, task, and outbox records and verifies their preservation; new isolated PostgreSQL CI scenario deliberately fails `0002_outbox_leases`, verifies Alembic remains at revision 0001 and the injected pre-existing column remains intact, then removes the conflict and successfully retries to head; PR #18 CI #46368787474 and #46368807184 passed | Additional failure points and any separately supported historical deployment snapshots remain to be enumerated; operational recovery still depends on backups | Partially addressed / CI passed |
 | P1-A05 | Human authentication/session | HTTP acceptance covers login, cookie flags, CSRF, privileged MFA, logout, recovery codes, encrypted password-reset delivery, one-time reset, session revocation, password replacement, replay rejection, generic unknown-account response, idle-session expiry, reset-token expiry, request/completion throttle boundaries and window expiry, revoke-others, session rotation, and absolute-expiry enforcement; CI #46359721823 passed (77 tests) | Production SMTP delivery and deployment-specific session/throttle policy tuning remain operational verification items | Acceptance coverage passed / operational verification open |
 | P1-A06 | MFA and abuse controls | TOTP replay rejection, encrypted factor persistence, single-use recovery codes, shared throttle state, and HTTP-level lockout plus throttle-window recovery; CI #46356163548 passed (70 tests) | Cross-worker MFA abuse scenarios and operator alerting/response remain operational verification items | Acceptance coverage passed |
@@ -55,15 +55,16 @@ These are non-negotiable while closing the findings:
 
 ## 4. Remediation sequence
 
-1. Continue application lifecycle acceptance with real subsystem health probes and observable shutdown failures; migration failure/retry coverage has been added in PR #18.
-2. Complete authentication/session, MFA, password recovery/throttling, service identity, authorization, and audit acceptance matrices; retain isolated PostgreSQL identities for throttle tests.
-3. Add key-rotation and artifact API/retention acceptance tests.
-4. Complete real worker failure-injection coverage for lease expiry/crash, heartbeat loss, and bounded shutdown; preserve the platform/harness boundary.
-5. Complete outbox concurrency and inbox rollback coverage; validate retention and stale fencing.
-6. Expand architecture checks to subsystem ownership, DB/table ownership, and transaction boundaries; validate the new restore runbook against the actual scripts.
-7. Fix every defect revealed by those tests.
-8. Run the full CI suite on the final PR head.
-9. Repeat the source/spec/test/documentation audit and update the acceptance register with exact evidence.
+1. Extend lifecycle acceptance only where additional managed subsystems have explicit ownership; PR #19 now verifies real filesystem storage readiness and redacted shutdown diagnostics. Migration failure/retry coverage is in PR #18.
+2. Complete the service-principal resource ownership and cross-organization authorization matrix (P1-A07/P1-A08); prove resource-type scoping, ownership, delegation, revocation, and denial paths with PostgreSQL-backed HTTP acceptance.
+3. Complete authentication/session, MFA, password recovery/throttling, service identity, authorization, and audit acceptance matrices; retain isolated PostgreSQL identities for throttle tests.
+4. Add key-rotation and artifact API/retention acceptance tests.
+5. Complete real worker failure-injection coverage for lease expiry/crash, heartbeat loss, and bounded shutdown; preserve the platform/harness boundary.
+6. Complete outbox concurrency and inbox rollback coverage; validate retention and stale fencing.
+7. Expand architecture checks to subsystem ownership, DB/table ownership, and transaction boundaries; validate the new restore runbook against the actual scripts.
+8. Fix every defect revealed by those tests.
+9. Run the full CI suite on the final PR head.
+10. Repeat the source/spec/test/documentation audit and update the acceptance register with exact evidence.
 
 ## 5. Completion rule
 
