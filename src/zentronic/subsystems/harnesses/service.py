@@ -1,6 +1,7 @@
 """Application service for the platform-owned external harness registry."""
 
 from dataclasses import dataclass
+import re
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -46,7 +47,7 @@ class HarnessRegistryService:
         """Register one external harness boundary within the principal's organization."""
         if not 2 <= len(name.strip()) <= 160 or name != name.strip():
             raise ValueError("Harness name is invalid")
-        if not 2 <= len(adapter_type) <= 120:
+        if not 2 <= len(adapter_type) <= 120 or not re.fullmatch(r"[a-zA-Z0-9._-]+", adapter_type):
             raise ValueError("Harness adapter type is invalid")
         await self._authorization.authorize(
             session, principal, action="create", resource_type="harness"
