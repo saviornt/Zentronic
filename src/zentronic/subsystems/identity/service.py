@@ -164,9 +164,19 @@ class IdentityService:
         )
         if record is None:
             return None
-        user_id = record.user_id
-        record.revoked_at = datetime.now(UTC)
-        await session.flush()
-        return await self.create_session(
-            session, user_id=user_id, csrf_token=csrf_token, mfa_verified=mfa_verified
+        now = datetime.now(UTC)
+        record.revoked_at = now
+        raw_token = secrets.token_urlsafe(48)
+        session.add(
+            AuthSession(
+                user_id=record.user_id,
+                token_digest=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+                csrf_digest=hashlib.sha256(csrf_token.encode("utf-8")).hexdigest(),
+                expires_at=record.expires_at,
+                idle_expires_at=min(record.expires_at, now + self._idle_timeout),
+                last_seen_at=now,
+                mfa_verified=mfa_verified,
+            )
         )
+        await session.flush()
+        return raw_token
