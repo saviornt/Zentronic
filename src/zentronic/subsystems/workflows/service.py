@@ -27,7 +27,17 @@ _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 @dataclass(frozen=True, slots=True)
 class WorkflowProjection:
-    """Tenant-scoped workflow metadata without exposing persistence models."""
+    """Tenant-scoped workflow metadata without exposing persistence models.
+
+    Attributes:
+        workflow_id: Stable workflow identity.
+        organization_id: Tenant that owns the workflow.
+        name: Human-readable workflow name.
+        slug: Tenant-unique workflow key.
+        description: Human-readable workflow description.
+        created_at: Creation timestamp.
+        archived_at: Archive timestamp, when the workflow is archived.
+    """
 
     workflow_id: UUID
     organization_id: UUID
@@ -40,7 +50,16 @@ class WorkflowProjection:
 
 @dataclass(frozen=True, slots=True)
 class WorkflowVersionProjection:
-    """Immutable workflow version metadata without exposing mutable ORM entities."""
+    """Immutable workflow version metadata without exposing mutable ORM entities.
+
+    Attributes:
+        version_id: Stable identity of the immutable version record.
+        workflow_id: Workflow that owns this version.
+        version_number: Monotonically increasing version number within the workflow.
+        definition_hash: SHA-256 digest of the canonical definition document.
+        created_at: Draft creation timestamp.
+        published_at: Publication timestamp, or None while the version is a draft.
+    """
 
     version_id: UUID
     workflow_id: UUID
@@ -60,6 +79,14 @@ class WorkflowRegistryService:
         validator: WorkflowDefinitionValidator | None = None,
         handler_registry: WorkflowTaskHandlerRegistry | None = None,
     ) -> None:
+        """Initialize the registry with authorization, audit, and validation owners.
+
+        Args:
+            authorization: Persistent authorization service for workflow operations.
+            audit: Audit service that writes within the caller's transaction.
+            validator: Optional canonical workflow-definition validator.
+            handler_registry: Optional allow-list used to validate executable task types.
+        """
         self._authorization = authorization
         self._audit = audit
         self._validator = validator or WorkflowDefinitionValidator()
@@ -67,7 +94,14 @@ class WorkflowRegistryService:
 
     @staticmethod
     def _workflow_projection(workflow: WorkflowRecord) -> WorkflowProjection:
-        """Map a workflow row to a stable application-service projection."""
+        """Map a workflow row to a stable application-service projection.
+
+        Args:
+            workflow: Tenant-scoped workflow persistence record.
+
+        Returns:
+            Safe workflow metadata without exposing the ORM entity.
+        """
         return WorkflowProjection(
             workflow_id=workflow.id,
             organization_id=workflow.organization_id,
@@ -80,7 +114,14 @@ class WorkflowRegistryService:
 
     @staticmethod
     def _version_projection(version: WorkflowVersionRecord) -> WorkflowVersionProjection:
-        """Map a version row to a stable application-service projection."""
+        """Map a version row to a stable application-service projection.
+
+        Args:
+            version: Immutable workflow version persistence record.
+
+        Returns:
+            Safe version metadata without exposing the ORM entity.
+        """
         return WorkflowVersionProjection(
             version_id=version.id,
             workflow_id=version.workflow_id,
@@ -94,7 +135,14 @@ class WorkflowRegistryService:
     def _canonical_definition(
         definition: WorkflowDefinitionDocument,
     ) -> tuple[dict[str, object], str]:
-        """Serialize the validated document canonically and return its SHA-256 digest."""
+        """Serialize a workflow definition canonically and calculate its SHA-256 digest.
+
+        Args:
+            definition: Validated workflow definition document.
+
+        Returns:
+            A tuple containing the JSON-compatible document and its SHA-256 digest.
+        """
         document = definition.model_dump(mode="json")
         canonical = json.dumps(
             document,
@@ -114,7 +162,22 @@ class WorkflowRegistryService:
         slug: str,
         description: str = "",
     ) -> WorkflowProjection:
-        """Create an organization-owned workflow identity and audit the change."""
+        """Create an organization-owned workflow identity and audit the change.
+
+        Args:
+            session: Active database session; transaction ownership remains with caller.
+            principal: Authenticated principal whose organization owns the workflow.
+            name: Human-readable workflow name.
+            slug: Lowercase, hyphen-separated tenant-unique workflow key.
+            description: Optional human-readable description.
+
+        Returns:
+            Safe projection of the created workflow identity.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot create workflows.
+            ValueError: If the name, slug, or description is invalid or the slug exists.
+        """
         if not name or name != name.strip() or len(name) > 160:
             raise ValueError("Workflow name must be 1-160 trimmed characters")
         if not _SLUG.fullmatch(slug) or len(slug) > 160:
@@ -165,7 +228,22 @@ class WorkflowRegistryService:
         workflow_id: UUID,
         definition: WorkflowDefinitionDocument,
     ) -> WorkflowVersionProjection:
-        """Create the next draft version under a tenant lock and audit the change."""
+        """Create the next draft version under a tenant lock and audit the change.
+
+        Args:
+            session: Active database session; transaction ownership remains with caller.
+            principal: Authenticated principal authorized to update the workflow.
+            workflow_id: Workflow receiving the new version.
+            definition: Canonical definition document to validate and persist.
+
+        Returns:
+            Projection of the newly created immutable-version identity.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot update the workflow.
+            KeyError: If the workflow is unavailable in the principal's organization.
+            ValueError: If the definition graph or handler contracts are invalid.
+        """
         await self._authorization.authorize(
             session,
             principal,
@@ -218,7 +296,22 @@ class WorkflowRegistryService:
         workflow_id: UUID,
         version_id: UUID,
     ) -> WorkflowVersionProjection:
-        """Validate and publish a draft version; the database freezes it on commit."""
+        """Validate and publish a draft version; the database freezes it on commit.
+
+        Args:
+            session: Active database session; transaction ownership remains with caller.
+            principal: Authenticated principal authorized to publish the workflow.
+            workflow_id: Workflow that owns the draft version.
+            version_id: Draft version to validate and publish.
+
+        Returns:
+            Projection of the published immutable version.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot publish the workflow.
+            KeyError: If the workflow or version is unavailable in the organization.
+            ValueError: If the definition, handler registration, or digest is invalid.
+        """
         await self._authorization.authorize(
             session,
             principal,
