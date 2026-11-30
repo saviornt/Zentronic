@@ -511,6 +511,14 @@ async def disable_totp(
             is not None
         )
     if is_admin:
+        async with session.begin():
+            await container.audit.record(
+                session,
+                action="identity.mfa.disabled",
+                outcome="denied",
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
+            )
         raise HTTPException(
             status_code=403,
             detail="Administrator MFA cannot be disabled without an alternate factor",
