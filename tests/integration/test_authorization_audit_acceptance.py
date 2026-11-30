@@ -154,6 +154,7 @@ async def test_authorization_admin_routes_cannot_mutate_another_organization(
                 (admin_membership, foreign_membership, foreign_role, foreign_grant)
             )
             await session.flush()
+            foreign_member_id = foreign_member.id
             foreign_membership_id = foreign_membership.id
             foreign_role_id = foreign_role.id
             foreign_grant_id = foreign_grant.id
@@ -189,7 +190,7 @@ async def test_authorization_admin_routes_cannot_mutate_another_organization(
                 "/api/v1/authorization/grants",
                 headers=headers,
                 json={
-                    "subject_id": str(foreign_member.id),
+                    "subject_id": str(foreign_member_id),
                     "action": "read",
                     "resource_type": "artifact",
                 },
