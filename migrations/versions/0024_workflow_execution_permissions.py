@@ -3,7 +3,7 @@
 from alembic import op
 from sqlalchemy import text
 
-revision = "0024_workflow_execution_permissions"
+revision = "0024_workflow_exec_perms"
 down_revision = "0023_workflow_execution_state"
 branch_labels = None
 depends_on = None
