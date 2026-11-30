@@ -15,7 +15,7 @@ from zentronic.infrastructure.database.models_identity import User
 from zentronic.infrastructure.database.models_security import PasswordResetToken
 from zentronic.infrastructure.email.outbox import PASSWORD_RESET_EVENT
 from zentronic.infrastructure.events.outbox import Outbox
-from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.infrastructure.security.passwords import hash_password
 from zentronic.subsystems.identity.service import IdentityService
 
@@ -36,7 +36,7 @@ class PasswordResetService:
         identity: IdentityService,
         *,
         token_lifetime: timedelta = timedelta(minutes=30),
-        secrets: LocalEncryptedSecrets | None = None,
+        secrets: SecretEncryption | None = None,
     ) -> None:
         if not timedelta(minutes=5) <= token_lifetime <= timedelta(hours=2):
             raise ValueError("Password reset lifetime must be between 5 minutes and 2 hours")
