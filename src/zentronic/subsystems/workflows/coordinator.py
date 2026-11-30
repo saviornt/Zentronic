@@ -387,6 +387,13 @@ class WorkflowExecutionCoordinator:
         execution = await self._require_initiator_execution(
             session, principal, execution_id=execution_id
         )
+        if WorkflowExecutionStatus(execution.status) not in {
+            WorkflowExecutionStatus.RUNNING,
+            WorkflowExecutionStatus.CANCELLING,
+        }:
+            raise WorkflowExecutionTransitionError(
+                "Task lifecycle events require a running or cancelling execution"
+            )
         await self._append_event(
             session,
             execution,
