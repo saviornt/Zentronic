@@ -40,3 +40,43 @@ def test_api_lifespan_does_not_start_background_execution_processes() -> None:
     imports = _imported_modules(LIFESPAN)
     assert "zentronic.infrastructure.tasks.worker" not in imports
     assert "zentronic.infrastructure.events.outbox" not in imports
+
+
+
+def test_core_layer_has_no_platform_runtime_dependencies() -> None:
+    """Core configuration and domain primitives must not depend on outer layers."""
+    core = ROOT / "src/zentronic/core"
+    forbidden = ("zentronic.api", "zentronic.bootstrap", "zentronic.infrastructure", "zentronic.subsystems")
+    for source in core.rglob("*.py"):
+        imports = _imported_modules(source)
+        assert not any(
+            module == prefix or module.startswith(f"{prefix}.")
+            for module in imports
+            for prefix in forbidden
+        ), source.relative_to(ROOT)
+
+
+def test_infrastructure_does_not_depend_on_api_or_bootstrap() -> None:
+    """Infrastructure adapters stay below composition and transport layers."""
+    infrastructure = ROOT / "src/zentronic/infrastructure"
+    forbidden = ("zentronic.api", "zentronic.bootstrap", "zentronic.subsystems")
+    for source in infrastructure.rglob("*.py"):
+        imports = _imported_modules(source)
+        assert not any(
+            module == prefix or module.startswith(f"{prefix}.")
+            for module in imports
+            for prefix in forbidden
+        ), source.relative_to(ROOT)
+
+
+def test_subsystems_do_not_depend_on_transport_or_composition() -> None:
+    """Subsystem services remain reusable without importing FastAPI or the app factory."""
+    subsystems = ROOT / "src/zentronic/subsystems"
+    forbidden = ("zentronic.api", "zentronic.bootstrap")
+    for source in subsystems.rglob("*.py"):
+        imports = _imported_modules(source)
+        assert not any(
+            module == prefix or module.startswith(f"{prefix}.")
+            for module in imports
+            for prefix in forbidden
+        ), source.relative_to(ROOT)
