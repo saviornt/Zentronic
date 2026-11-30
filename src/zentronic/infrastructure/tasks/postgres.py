@@ -133,6 +133,53 @@ class PostgresTaskQueue:
             raise ValueError("Idempotency key was already used for a different task request")
         return existing
 
+    async def request_cancel(
+        self,
+        session: AsyncSession,
+        *,
+        task_id: UUID,
+        organization_id: UUID,
+    ) -> str | None:
+        """Request cancellation only within the owning organization."""
+        task = await session.scalar(
+            select(TaskRecord)
+            .where(
+                TaskRecord.id == task_id,
+                TaskRecord.organization_id == organization_id,
+            )
+            .with_for_update()
+        )
+        if task is None:
+            return None
+        if task.status == "pending":
+            task.status = "cancelled"
+            task.cancel_requested_at = datetime.now(UTC)
+            task.available_at = datetime.now(UTC)
+            await session.flush()
+            return "cancelled"
+        if task.status == "leased":
+            task.cancel_requested_at = task.cancel_requested_at or datetime.now(UTC)
+            await session.flush()
+            return "requested"
+        return task.status
+
+    async def cancellation_requested(
+        self,
+        session: AsyncSession,
+        *,
+        task_id: UUID,
+        worker_id: str,
+    ) -> bool:
+        """Check cancellation intent for the currently leased task owner."""
+        value = await session.scalar(
+            select(TaskRecord.cancel_requested_at).where(
+                TaskRecord.id == task_id,
+                TaskRecord.status == "leased",
+                TaskRecord.worker_id == worker_id,
+            )
+        )
+        return value is not None
+
     async def claim(
         self,
         session: AsyncSession,
@@ -231,6 +278,7 @@ class PostgresTaskQueue:
                 TaskRecord.status == "leased",
                 TaskRecord.worker_id == worker_id,
                 TaskRecord.lease_expires_at > now,
+                TaskRecord.cancel_requested_at.is_(None),
             )
             .values(lease_expires_at=now + timedelta(seconds=lease_seconds))
         )
@@ -248,7 +296,14 @@ class PostgresTaskQueue:
                 TaskRecord.worker_id == worker_id,
                 TaskRecord.lease_expires_at > now,
             )
-            .values(status="completed", worker_id=None, lease_expires_at=None)
+            .values(
+                status=case(
+                    (TaskRecord.cancel_requested_at.is_not(None), "cancelled"),
+                    else_="completed",
+                ),
+                worker_id=None,
+                lease_expires_at=None,
+            )
         )
         return result.rowcount == 1
 
@@ -283,7 +338,9 @@ class PostgresTaskQueue:
         task.last_error = error_code
         task.worker_id = None
         task.lease_expires_at = None
-        if task.attempts >= task.max_attempts:
+        if task.cancel_requested_at is not None:
+            task.status = "cancelled"
+        elif task.attempts >= task.max_attempts:
             task.status = "failed"
         else:
             task.status = "pending"
