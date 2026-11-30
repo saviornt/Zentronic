@@ -75,6 +75,14 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                     resource_type="task",
                 )
             )
+            session.add(
+                SubjectGrant(
+                    organization_id=organization.id,
+                    subject_id=user.id,
+                    action="read",
+                    resource_type="artifact",
+                )
+            )
 
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
