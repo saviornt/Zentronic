@@ -253,14 +253,14 @@ class WorkflowExecutionCoordinator:
         )
         return self._projection(execution)
 
-    async def queue_execution(
+    async def _require_initiator_execution(
         self,
         session: AsyncSession,
         principal: Principal,
         *,
         execution_id: UUID,
-    ) -> WorkflowExecutionProjection:
-        """Authorize and move a newly created execution into the durable queue state."""
+    ) -> WorkflowExecutionRecord:
+        """Lock an execution and re-authorize its initiating human principal."""
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
             .where(
@@ -272,13 +272,26 @@ class WorkflowExecutionCoordinator:
         if execution is None:
             raise KeyError("Workflow execution not found")
         if execution.created_by_user_id != principal.user_id:
-            raise AuthorizationDenied("Only the initiating user may queue this execution")
+            raise AuthorizationDenied("Only the initiating user may advance this execution")
         await self._authorization.authorize(
             session,
             principal,
             action="execute",
             resource_type="workflow",
             resource_id=str(execution.workflow_id),
+        )
+        return execution
+
+    async def queue_execution(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        execution_id: UUID,
+    ) -> WorkflowExecutionProjection:
+        """Authorize and move a newly created execution into the durable queue state."""
+        execution = await self._require_initiator_execution(
+            session, principal, execution_id=execution_id
         )
         current = WorkflowExecutionStatus(execution.status)
         if current in {WorkflowExecutionStatus.QUEUED, WorkflowExecutionStatus.RUNNING}:
@@ -299,6 +312,186 @@ class WorkflowExecutionCoordinator:
         await self._audit.record(
             session,
             action="workflow.execution.queued",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return self._projection(execution)
+
+    async def start_execution_from_worker(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        execution_id: UUID,
+    ) -> WorkflowExecutionProjection:
+        """Move a queued execution to running after a delegated worker claims its task."""
+        execution = await self._require_initiator_execution(
+            session, principal, execution_id=execution_id
+        )
+        current = WorkflowExecutionStatus(execution.status)
+        if current == WorkflowExecutionStatus.RUNNING:
+            return self._projection(execution)
+        if current != WorkflowExecutionStatus.QUEUED:
+            raise WorkflowExecutionTransitionError(
+                f"Worker cannot start Workflow execution from {current.value}"
+            )
+        WorkflowExecutionStateMachine.transition(current, WorkflowExecutionStatus.RUNNING)
+        execution.status = WorkflowExecutionStatus.RUNNING.value
+        execution.started_at = datetime.now(UTC)
+        await self._append_event(
+            session,
+            execution,
+            event_type="execution.started",
+            actor_user_id=principal.user_id,
+            metadata={
+                "from_status": current.value,
+                "to_status": WorkflowExecutionStatus.RUNNING.value,
+            },
+        )
+        await self._audit.record(
+            session,
+            action="workflow.execution.started",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return self._projection(execution)
+
+    async def record_task_event(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        execution_id: UUID,
+        task_id: str,
+        event_type: str,
+        metadata: dict[str, object] | None = None,
+    ) -> None:
+        """Append one allow-listed task lifecycle event to the execution history."""
+        allowed_events = {
+            "task.started",
+            "task.succeeded",
+            "task.failed",
+            "task.cancelled",
+            "task.recovered",
+        }
+        if event_type not in allowed_events:
+            raise ValueError("Unsupported Workflow task event type")
+        if not task_id or len(task_id) > 64:
+            raise ValueError("Workflow task event requires a valid task ID")
+        details = metadata or {}
+        if "task_id" in details:
+            raise ValueError("Task event metadata cannot override task_id")
+        self._validate_json_object("task event metadata", details)
+        execution = await self._require_initiator_execution(
+            session, principal, execution_id=execution_id
+        )
+        await self._append_event(
+            session,
+            execution,
+            event_type=event_type,
+            actor_user_id=principal.user_id,
+            metadata={"task_id": task_id, **details},
+        )
+
+    async def complete_execution_from_worker(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        execution_id: UUID,
+    ) -> bool:
+        """Complete an execution only after every logical task has succeeded or skipped."""
+        execution = await self._require_initiator_execution(
+            session, principal, execution_id=execution_id
+        )
+        task_statuses = list(
+            (
+                await session.scalars(
+                    select(WorkflowTaskExecutionRecord.status).where(
+                        WorkflowTaskExecutionRecord.execution_id == execution.id
+                    )
+                )
+            ).all()
+        )
+        if not task_statuses or any(
+            status not in {"succeeded", "skipped"} for status in task_statuses
+        ):
+            return False
+        current = WorkflowExecutionStatus(execution.status)
+        if current == WorkflowExecutionStatus.COMPLETED:
+            return True
+        if current != WorkflowExecutionStatus.RUNNING:
+            raise WorkflowExecutionTransitionError(
+                f"Worker cannot complete Workflow execution from {current.value}"
+            )
+        WorkflowExecutionStateMachine.transition(current, WorkflowExecutionStatus.COMPLETED)
+        execution.status = WorkflowExecutionStatus.COMPLETED.value
+        execution.completed_at = datetime.now(UTC)
+        await self._append_event(
+            session,
+            execution,
+            event_type="execution.completed",
+            actor_user_id=principal.user_id,
+            metadata={
+                "from_status": current.value,
+                "to_status": WorkflowExecutionStatus.COMPLETED.value,
+                "task_count": len(task_statuses),
+            },
+        )
+        await self._audit.record(
+            session,
+            action="workflow.execution.completed",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return True
+
+    async def fail_execution_from_worker(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        execution_id: UUID,
+        failure_code: str,
+    ) -> WorkflowExecutionProjection:
+        """Persist a terminal worker failure without requiring manage_execution."""
+        if not failure_code or len(failure_code) > 100:
+            raise ValueError("Workflow failure code must contain 1-100 characters")
+        execution = await self._require_initiator_execution(
+            session, principal, execution_id=execution_id
+        )
+        current = WorkflowExecutionStatus(execution.status)
+        if current == WorkflowExecutionStatus.FAILED:
+            return self._projection(execution)
+        if current not in {
+            WorkflowExecutionStatus.QUEUED,
+            WorkflowExecutionStatus.RUNNING,
+            WorkflowExecutionStatus.CANCELLING,
+        }:
+            raise WorkflowExecutionTransitionError(
+                f"Worker cannot fail Workflow execution from {current.value}"
+            )
+        WorkflowExecutionStateMachine.transition(current, WorkflowExecutionStatus.FAILED)
+        execution.status = WorkflowExecutionStatus.FAILED.value
+        execution.failure_code = failure_code
+        execution.completed_at = datetime.now(UTC)
+        await self._append_event(
+            session,
+            execution,
+            event_type="execution.failed",
+            actor_user_id=principal.user_id,
+            metadata={
+                "from_status": current.value,
+                "to_status": WorkflowExecutionStatus.FAILED.value,
+                "failure_code": failure_code,
+            },
+        )
+        await self._audit.record(
+            session,
+            action="workflow.execution.failed",
             outcome="success",
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
