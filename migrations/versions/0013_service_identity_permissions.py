@@ -3,7 +3,7 @@
 from alembic import op
 from sqlalchemy import text
 
-revision = "0013_service_identity_permissions"
+revision = "0013_service_identity_perms"
 down_revision = "0012_service_identities"
 branch_labels = None
 depends_on = None
