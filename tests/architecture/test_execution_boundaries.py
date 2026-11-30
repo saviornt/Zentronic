@@ -42,11 +42,15 @@ def test_api_lifespan_does_not_start_background_execution_processes() -> None:
     assert "zentronic.infrastructure.events.outbox" not in imports
 
 
-
 def test_core_layer_has_no_platform_runtime_dependencies() -> None:
     """Core configuration and domain primitives must not depend on outer layers."""
     core = ROOT / "src/zentronic/core"
-    forbidden = ("zentronic.api", "zentronic.bootstrap", "zentronic.infrastructure", "zentronic.subsystems")
+    forbidden = (
+        "zentronic.api",
+        "zentronic.bootstrap",
+        "zentronic.infrastructure",
+        "zentronic.subsystems",
+    )
     for source in core.rglob("*.py"):
         imports = _imported_modules(source)
         assert not any(
