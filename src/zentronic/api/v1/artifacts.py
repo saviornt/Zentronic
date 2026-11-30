@@ -79,7 +79,8 @@ async def add_artifact_version(
                 principal,
                 artifact_id=artifact_id,
                 chunks=request.stream(),
-                media_type=request.headers.get("content-type", "application/octet-stream").split(";")[0],
+                media_type=request.headers.get("content-type", "application/octet-stream")
+                .split(";")[0],
             )
             storage_key = version.storage_key
     except AuthorizationDenied as exc:
