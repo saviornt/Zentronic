@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from collections.abc import Mapping
 
 import sqlalchemy as sa
 from alembic import op
@@ -14,7 +15,7 @@ depends_on = None
 _GENESIS_HASH = "0" * 64
 
 
-def _event_hash(row: sa.RowMapping, previous_hash: str) -> str:
+def _event_hash(row: Mapping[str, object], previous_hash: str) -> str:
     """Calculate the canonical digest used by the runtime audit writer."""
     payload = {
         "id": str(row["id"]),
@@ -95,6 +96,7 @@ def upgrade() -> None:
         BEGIN
             RAISE EXCEPTION 'security_audit_events is append-only'
                 USING ERRCODE = '55000';
+            RETURN NULL;
         END;
         $$
         """
