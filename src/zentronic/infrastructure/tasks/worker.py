@@ -131,9 +131,7 @@ class TaskWorker:
 
         cancellation_requested = asyncio.Event()
         async with self._factory() as session, session.begin():
-            await self._queue.recover_expired(
-                session, organization_id=self._organization_id
-            )
+            await self._queue.recover_expired(session, organization_id=self._organization_id)
             task = await self._queue.claim(
                 session,
                 worker_id=self._worker_id,
