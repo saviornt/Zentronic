@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from zentronic.infrastructure.database.models_security import SecretRecord
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 
 _SECRET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$")
@@ -34,6 +34,43 @@ class SecretService:
         """Bind ciphertext to the exact tenant and secret record."""
         return f"zentronic:secret:{organization_id}:{secret_id}".encode("ascii")
 
+    async def _record_denial(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        action: str,
+    ) -> None:
+        """Record a tenant-scoped secret access denial without exposing resource details."""
+        await self._audit.record(
+            session,
+            action=f"secret.{action}",
+            outcome="denied",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+
+    async def _authorize(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        action: str,
+        resource_id: str | None = None,
+    ) -> None:
+        """Enforce secret authorization and persist denials in the caller transaction."""
+        try:
+            await self._authorization.authorize(
+                session,
+                principal,
+                action=action,
+                resource_type="secret",
+                resource_id=resource_id,
+            )
+        except AuthorizationDenied:
+            await self._record_denial(session, principal, action=action)
+            raise
+
     async def create(
         self,
         session: AsyncSession,
@@ -47,9 +84,7 @@ class SecretService:
             raise ValueError("Secret name contains unsupported characters")
         if not value or len(value) > 1_048_576:
             raise ValueError("Secret value must contain between 1 byte and 1 MiB")
-        await self._authorization.authorize(
-            session, principal, action="create", resource_type="secret"
-        )
+        await self._authorize(session, principal, action="create")
         existing = await session.scalar(
             select(SecretRecord.id).where(
                 SecretRecord.organization_id == principal.organization_id,
@@ -97,12 +132,12 @@ class SecretService:
             )
         )
         if record is None:
+            await self._record_denial(session, principal, action="read")
             raise KeyError("Secret not found")
-        await self._authorization.authorize(
+        await self._authorize(
             session,
             principal,
             action="read",
-            resource_type="secret",
             resource_id=str(secret_id),
         )
         try:
@@ -149,12 +184,12 @@ class SecretService:
             .with_for_update()
         )
         if record is None:
+            await self._record_denial(session, principal, action="update")
             raise KeyError("Secret not found")
-        await self._authorization.authorize(
+        await self._authorize(
             session,
             principal,
             action="update",
-            resource_type="secret",
             resource_id=str(secret_id),
         )
         record.ciphertext = self._encryption.encrypt(
@@ -189,12 +224,12 @@ class SecretService:
             .with_for_update()
         )
         if record is None:
+            await self._record_denial(session, principal, action="delete")
             raise KeyError("Secret not found")
-        await self._authorization.authorize(
+        await self._authorize(
             session,
             principal,
             action="delete",
-            resource_type="secret",
             resource_id=str(secret_id),
         )
         record.deleted_at = datetime.now(UTC)
