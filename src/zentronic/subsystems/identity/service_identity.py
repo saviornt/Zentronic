@@ -20,8 +20,6 @@ from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import Principal, ServicePrincipal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 
-
-
 @dataclass(frozen=True, slots=True)
 class ServiceIdentityProjection:
     """Tenant-scoped service identity response without credential material."""
