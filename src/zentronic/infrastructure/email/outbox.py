@@ -82,6 +82,7 @@ def build_transport() -> SMTPOutboxTransport:
     encryption = LocalEncryptedSecrets(
         settings.secrets_master_key.get_secret_value(),
         key_id=settings.secrets_master_key_id,
+        legacy_key_id=settings.secrets_legacy_key_id,
         decryption_keys={
             key_id: key.get_secret_value()
             for key_id, key in settings.secrets_decryption_keys.items()
