@@ -107,6 +107,8 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
             recovery_codes = confirmation.json()["recovery_codes"]
             assert len(recovery_codes) == 10
 
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
             admin_disable = await client.post(
                 "/api/v1/auth/mfa/totp/disable",
                 json={
