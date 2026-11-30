@@ -62,6 +62,8 @@ async def test_registry_rolls_back_initialized_modules_after_start_failure() -> 
     assert failing.events == ["initialize", "start", "stop"]
 
 
+
+
 @pytest.mark.asyncio
 async def test_registry_stops_all_modules_when_one_shutdown_fails() -> None:
     """A failing subsystem cannot prevent dependent cleanup or leave stale states."""
