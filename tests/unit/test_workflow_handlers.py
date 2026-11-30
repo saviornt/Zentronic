@@ -153,7 +153,9 @@ async def test_transform_handler_projects_inputs_and_direct_dependency_outputs()
     result = await handler.execute(task, execution_context)
 
     assert result.output_data == {"customer_name": "Ada", "previous_id": "record-17"}
-    assert (await handler.recover(uuid4(), task, execution_context)).output_data == result.output_data
+    assert (
+        await handler.recover(uuid4(), task, execution_context)
+    ).output_data == result.output_data
 
 
 @pytest.mark.asyncio

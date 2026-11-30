@@ -169,9 +169,7 @@ class WorkflowTransformTaskHandler:
         """Copy selected fields into a bounded JSON object without coercion or side effects."""
         context.raise_if_cancelled()
         assignments = self._assignments(task_definition)
-        output = {
-            target: self._resolve(source, context) for target, source in assignments.items()
-        }
+        output = {target: self._resolve(source, context) for target, source in assignments.items()}
         try:
             serialized = json.dumps(
                 output,
