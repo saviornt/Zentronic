@@ -60,3 +60,29 @@ async def test_registry_rolls_back_initialized_modules_after_start_failure() -> 
 
     assert dependency.events == ["initialize", "start", "stop"]
     assert failing.events == ["initialize", "start", "stop"]
+
+
+@pytest.mark.asyncio
+async def test_registry_stops_all_modules_when_one_shutdown_fails() -> None:
+    """A failing subsystem cannot prevent dependent cleanup or leave stale states."""
+
+    class FailingStopModule(Module):
+        async def stop(self) -> None:
+            self.events.append("stop")
+            raise RuntimeError("shutdown failed")
+
+    dependency = Module("dependency")
+    failing = FailingStopModule("failing", ("dependency",))
+    registry = SubsystemRegistry([dependency, failing])
+    await registry.initialize_and_start(object())
+
+    with pytest.raises(ExceptionGroup, match="shutdowns failed"):
+        await registry.stop()
+
+    assert failing.events == ["initialize", "start", "stop"]
+    assert dependency.events == ["initialize", "start", "stop"]
+    health = await registry.health()
+    assert health == {
+        "dependency": {"state": "registered", "healthy": False},
+        "failing": {"state": "registered", "healthy": False},
+    }
