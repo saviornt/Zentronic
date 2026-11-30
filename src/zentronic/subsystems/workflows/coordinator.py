@@ -383,18 +383,26 @@ class WorkflowExecutionCoordinator:
                 WorkflowExecutionRecord.id == execution_id,
                 WorkflowExecutionRecord.organization_id == claim.organization_id,
                 WorkflowExecutionRecord.created_by_user_id == claim.submitted_by_user_id,
-            ).with_for_update()
+            )
+            .with_for_update()
         )
         if execution is None:
             raise AuthorizationDenied("Workflow execution does not belong to the initiating user")
-        await self._authorization.authorize(session, principal, action="execute", resource_type="workflow", resource_id=str(execution.workflow_id))
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="execute",
+            resource_type="workflow",
+            resource_id=str(execution.workflow_id),
+        )
         task = await session.scalar(
             select(WorkflowTaskExecutionRecord)
             .where(
                 WorkflowTaskExecutionRecord.id == task_execution_id,
                 WorkflowTaskExecutionRecord.execution_id == execution.id,
                 WorkflowTaskExecutionRecord.queue_task_id == queue_task.id,
-            ).with_for_update()
+            )
+            .with_for_update()
         )
         if task is None:
             raise ValueError("Queue task is not linked to this Workflow task execution")
@@ -404,7 +412,8 @@ class WorkflowExecutionCoordinator:
                 WorkflowTaskAttemptRecord.task_execution_id == task.id,
                 WorkflowTaskAttemptRecord.attempt_number == claim.attempt_number,
                 WorkflowTaskAttemptRecord.queue_task_id == queue_task.id,
-            ).with_for_update()
+            )
+            .with_for_update()
         )
         if attempt is None:
             raise ValueError("Workflow task attempt does not match the durable queue task")
@@ -420,7 +429,10 @@ class WorkflowExecutionCoordinator:
     ) -> WorkflowTaskStartResult:
         """Start or recover a leased task attempt without duplicating completed work."""
         _, execution, task, attempt, principal = await self._load_worker_task_claim(
-            session, claim, execution_id=execution_id, task_execution_id=task_execution_id
+            session,
+            claim,
+            execution_id=execution_id,
+            task_execution_id=task_execution_id,
         )
         if task.status == "succeeded" and attempt.status == "succeeded":
             return WorkflowTaskStartResult(recovery_required=False, already_succeeded=True)
@@ -511,9 +523,7 @@ class WorkflowExecutionCoordinator:
         unfinished = await session.scalar(
             select(func.count(WorkflowTaskExecutionRecord.id)).where(
                 WorkflowTaskExecutionRecord.execution_id == execution.id,
-                WorkflowTaskExecutionRecord.status.not_in(
-                    ("succeeded", "skipped", "compensated")
-                ),
+                WorkflowTaskExecutionRecord.status.not_in(("succeeded", "skipped", "compensated")),
             )
         )
         completed = not unfinished
@@ -586,11 +596,7 @@ class WorkflowExecutionCoordinator:
             error_code,
         )
         current = WorkflowExecutionStatus(execution.status)
-        target = (
-            WorkflowExecutionStatus.CANCELLED
-            if cancelled
-            else WorkflowExecutionStatus.FAILED
-        )
+        target = WorkflowExecutionStatus.CANCELLED if cancelled else WorkflowExecutionStatus.FAILED
         WorkflowExecutionStateMachine.transition(current, target)
         execution.status, execution.failure_code, execution.completed_at = (
             target.value,
