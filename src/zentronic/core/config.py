@@ -78,7 +78,12 @@ class Settings(BaseSettings):
         return None if value == "" else value
 
     @field_validator(
-        "smtp_host", "smtp_sender", "smtp_username", "otlp_endpoint", "secrets_legacy_key_id", mode="before"
+        "smtp_host",
+        "smtp_sender",
+        "smtp_username",
+        "otlp_endpoint",
+        "secrets_legacy_key_id",
+        mode="before"
     )
     @classmethod
     def empty_optional_strings_are_unset(cls, value: object) -> object:
@@ -184,10 +189,17 @@ class Settings(BaseSettings):
         if self.jwt_signing_key is not None and self.jwt_algorithm.startswith(("RS", "ES")):
             if self.jwt_active_key_id not in self.jwt_verification_keys:
                 raise ValueError("Active asymmetric JWT public key is required")
-            if "PUBLIC KEY" not in self.jwt_verification_keys[self.jwt_active_key_id].get_secret_value():
+            active_public_key = self.jwt_verification_keys[
+                self.jwt_active_key_id
+            ].get_secret_value()
+            if "PUBLIC KEY" not in active_public_key:
                 raise ValueError("Active asymmetric JWT verification key must be a PEM public key")
         for key_id in self.jwt_verification_keys:
-            if not key_id or len(key_id) > 64 or any(not (char.isalnum() or char in "_-") for char in key_id):
+            if (
+                not key_id
+                or len(key_id) > 64
+                or any(not (char.isalnum() or char in "_-") for char in key_id)
+            ):
                 raise ValueError("JWT verification key ID is invalid")
         if self.otlp_endpoint is not None:
             parsed_otlp = urlsplit(self.otlp_endpoint)
@@ -222,7 +234,9 @@ class Settings(BaseSettings):
                     "Public base URL must be a credential-free HTTPS URL outside development"
                 )
             if self.smtp_host is None or self.smtp_sender is None:
-                raise ValueError("SMTP delivery is required for account recovery outside development")
+                raise ValueError(
+                    "SMTP delivery is required for account recovery outside development"
+                )
         if len(self.auth_throttle_key.get_secret_value().encode("utf-8")) < 32:
             raise ValueError("Authentication throttle key must contain at least 32 bytes")
         if self.session_idle_timeout_seconds > self.session_absolute_timeout_seconds:
