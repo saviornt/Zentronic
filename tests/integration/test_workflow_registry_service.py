@@ -49,9 +49,7 @@ async def test_registry_creates_validated_versions_and_publishes_immutably() -> 
             )
             session.add_all([organization, user])
             await session.flush()
-            session.add(
-                Membership(organization_id=organization.id, user_id=user.id, role="admin")
-            )
+            session.add(Membership(organization_id=organization.id, user_id=user.id, role="admin"))
             session.add_all(
                 SubjectGrant(
                     organization_id=organization.id,
