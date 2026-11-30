@@ -60,3 +60,27 @@ def test_encryption_key_rotation_preserves_old_ciphertext_access() -> None:
     rotated = rotated_encryption.reencrypt(ciphertext, context=b"rotation:test")
     assert rotated_encryption.ciphertext_key_id(rotated) == "v2"
     assert rotated_encryption.decrypt(rotated, context=b"rotation:test") == b"rotatable"
+
+
+@pytest.mark.asyncio
+async def test_streaming_storage_is_atomic_and_enforces_size_limit(tmp_path) -> None:
+    """Oversized streams leave no partial object in the storage root."""
+    storage = FilesystemStorage(tmp_path, max_artifact_bytes=4)
+    key = str(uuid4())
+
+    async def oversized_chunks():
+        yield b"abc"
+        yield b"de"
+
+    with pytest.raises(ValueError):
+        await storage.put_stream(key, oversized_chunks())
+    assert not await storage.exists(key)
+
+    async def valid_chunks():
+        yield b"ab"
+        yield b"cd"
+
+    digest, size = await storage.put_stream(key, valid_chunks())
+    assert size == 4
+    assert digest == __import__("hashlib").sha256(b"abcd").hexdigest()
+    assert await storage.get(key) == b"abcd"
