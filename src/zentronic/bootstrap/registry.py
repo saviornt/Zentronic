@@ -2,7 +2,10 @@
 
 from collections.abc import Iterable
 from enum import StrEnum
+import logging
 from typing import Protocol
+
+logger = logging.getLogger(__name__)
 
 
 class Subsystem(Protocol):
@@ -103,6 +106,10 @@ class SubsystemRegistry:
                 try:
                     await self._modules[name].stop()
                 except BaseException as exc:
+                    logger.error(
+                        "Subsystem shutdown failed",
+                        extra={"subsystem": name, "error_type": type(exc).__name__},
+                    )
                     errors.append(exc)
                 finally:
                     self._states[name] = SubsystemState.REGISTERED
@@ -118,5 +125,12 @@ class SubsystemRegistry:
             if self._states[name] != SubsystemState.STARTED:
                 result[name] = {"state": self._states[name].value, "healthy": False}
             else:
-                result[name] = await module.health_check()
+                try:
+                    result[name] = await module.health_check()
+                except Exception as exc:
+                    logger.warning(
+                        "Subsystem health check failed",
+                        extra={"subsystem": name, "error_type": type(exc).__name__},
+                    )
+                    result[name] = {"healthy": False, "state": "health_check_failed"}
         return result

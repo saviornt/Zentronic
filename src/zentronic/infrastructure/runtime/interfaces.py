@@ -1,7 +1,7 @@
 """Provider-neutral OCI runtime contract for later runtime adapters."""
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 
 @dataclass(frozen=True, slots=True)
@@ -12,6 +12,7 @@ class RuntimeInstance:
     state: str
 
 
+@runtime_checkable
 class ContainerRuntime(Protocol):
     """Minimal infrastructure boundary; no Docker SDK types escape this interface."""
 

@@ -127,3 +127,50 @@ async def test_registry_health_reports_started_subsystem_health() -> None:
     assert await registry.health() == {"identity": {"healthy": True}}
 
     await registry.stop()
+
+
+@pytest.mark.asyncio
+async def test_registry_continues_health_checks_after_one_subsystem_raises(caplog) -> None:
+    """One failed probe is isolated and later subsystem checks still run."""
+
+    class FailingHealthModule(Module):
+        async def health_check(self) -> dict[str, object]:
+            raise RuntimeError("sensitive diagnostic")
+
+    healthy = Module("healthy")
+    failing = FailingHealthModule("failing")
+    registry = SubsystemRegistry([healthy, failing])
+    await registry.initialize_and_start(object())
+
+    result = await registry.health()
+
+    assert result == {
+        "failing": {"healthy": False, "state": "health_check_failed"},
+        "healthy": {"healthy": True},
+    }
+    assert "sensitive diagnostic" not in caplog.text
+    assert "Subsystem health check failed" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_registry_logs_shutdown_failure_without_exception_message(caplog) -> None:
+    """Shutdown diagnostics identify the subsystem but redact exception details."""
+
+    class FailingStopModule(Module):
+        async def stop(self) -> None:
+            raise RuntimeError("sensitive shutdown diagnostic")
+
+    module = FailingStopModule("storage")
+    registry = SubsystemRegistry([module])
+    await registry.initialize_and_start(object())
+
+    with pytest.raises(ExceptionGroup):
+        await registry.stop()
+
+    shutdown_records = [
+        record for record in caplog.records if record.message == "Subsystem shutdown failed"
+    ]
+    assert len(shutdown_records) == 1
+    assert shutdown_records[0].subsystem == "storage"
+    assert shutdown_records[0].error_type == "RuntimeError"
+    assert "sensitive shutdown diagnostic" not in caplog.text

@@ -1,28 +1,19 @@
 """Local account authentication, session, CSRF, and TOTP API routes."""
 
-import asyncio
-import base64
 import hashlib
 import hmac
 import secrets
-from datetime import UTC, datetime
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
 from urllib.parse import quote
-from uuid import UUID, uuid4
+from uuid import UUID
 from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, SecretStr
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.bootstrap.container import ApplicationContainer
-from zentronic.infrastructure.database.models_identity import AuthSession, Membership, User
-from zentronic.infrastructure.database.models_security import MFAFactor
-from zentronic.infrastructure.email.outbox import PASSWORD_RESET_EVENT
-from zentronic.infrastructure.events.outbox import Outbox
-from zentronic.infrastructure.security.passwords import verify_password
+from zentronic.subsystems.identity.service import ResolvedSessionProjection
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -69,12 +60,7 @@ class MFADisableRequest(BaseModel):
     code: str = Field(min_length=6, max_length=6)
 
 
-@dataclass(frozen=True, slots=True)
-class SessionContext:
-    """Validated human session and its current user."""
-
-    record: AuthSession
-    user: User
+SessionContext = ResolvedSessionProjection
 
 
 async def get_database_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -104,42 +90,20 @@ async def resolve_session(
     if not token:
         raise HTTPException(status_code=401, detail="Authentication required")
     async with session.begin():
-        resolved = await container.identity.resolve_session_record(session, token=token)
+        resolved = await container.identity.resolve_session_context(session, token=token)
         if resolved is not None:
-            record, user = resolved
-            is_admin = (
-                await session.scalar(
-                    select(Membership.id)
-                    .where(
-                        Membership.user_id == user.id,
-                        Membership.role.in_(("admin", "security_admin")),
-                    )
-                    .limit(1)
-                )
-                is not None
-            )
-            has_mfa = (
-                await session.scalar(
-                    select(MFAFactor.id)
-                    .where(
-                        MFAFactor.user_id == user.id,
-                        MFAFactor.factor_type == "totp",
-                        MFAFactor.confirmed_at.is_not(None),
-                    )
-                    .limit(1)
-                )
-                is not None
-            )
-            if has_mfa and not record.mfa_verified:
+            flags = await container.identity.authentication_flags(session, user_id=resolved.user.id)
+            if flags.has_confirmed_mfa and not resolved.record.mfa_verified:
                 raise HTTPException(status_code=403, detail="Additional authentication required")
-            if is_admin and not has_mfa and not allow_mfa_setup:
+            if flags.is_admin and not flags.has_confirmed_mfa and not allow_mfa_setup:
                 raise HTTPException(status_code=403, detail="Administrator MFA enrollment required")
-            if not record.mfa_verified and not (is_admin and not has_mfa and allow_mfa_setup):
+            if not resolved.record.mfa_verified and not (
+                flags.is_admin and not flags.has_confirmed_mfa and allow_mfa_setup
+            ):
                 raise HTTPException(status_code=403, detail="Additional authentication required")
     if resolved is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    record, user = resolved
-    return SessionContext(record=record, user=user)
+    return resolved
 
 
 def require_csrf(request: Request, context: SessionContext) -> None:
@@ -228,7 +192,7 @@ async def login(
         ) or await container.throttle.is_locked(session, identifier=ip_identifier):
             failure_status = status.HTTP_429_TOO_MANY_REQUESTS
         else:
-            user = await container.identity.verify_credentials(
+            user = await container.identity.authenticate_user(
                 session, email=identifier, password=payload.password
             )
             if user is None:
@@ -249,18 +213,8 @@ async def login(
                     status.HTTP_429_TOO_MANY_REQUESTS if locked else status.HTTP_401_UNAUTHORIZED
                 )
             else:
-                has_mfa = (
-                    await session.scalar(
-                        select(MFAFactor.id)
-                        .where(
-                            MFAFactor.user_id == user.id,
-                            MFAFactor.factor_type == "totp",
-                            MFAFactor.confirmed_at.is_not(None),
-                        )
-                        .limit(1)
-                    )
-                    is not None
-                )
+                flags = await container.identity.authentication_flags(session, user_id=user.id)
+                has_mfa = flags.has_confirmed_mfa
                 mfa_valid = not has_mfa
                 if has_mfa and container.mfa is not None:
                     if payload.totp_code:
@@ -292,17 +246,7 @@ async def login(
                         else status.HTTP_401_UNAUTHORIZED
                     )
                 else:
-                    is_admin = (
-                        await session.scalar(
-                            select(Membership.id)
-                            .where(
-                                Membership.user_id == user.id,
-                                Membership.role.in_(("admin", "security_admin")),
-                            )
-                            .limit(1)
-                        )
-                        is not None
-                    )
+                    is_admin = flags.is_admin
                     mfa_setup_required = is_admin and not has_mfa
                     if mfa_setup_required and container.mfa is None:
                         failure_status = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -499,17 +443,8 @@ async def disable_totp(
     context = await resolve_session(request, session)
     require_csrf(request, context)
     async with session.begin():
-        is_admin = (
-            await session.scalar(
-                select(Membership.id)
-                .where(
-                    Membership.user_id == context.user.id,
-                    Membership.role.in_(("admin", "security_admin")),
-                )
-                .limit(1)
-            )
-            is not None
-        )
+        flags = await container.identity.authentication_flags(session, user_id=context.user.id)
+        is_admin = flags.is_admin
     if is_admin:
         async with session.begin():
             await container.audit.record(
@@ -534,9 +469,10 @@ async def disable_totp(
             session, identifier=throttle_identifier
         ) or await container.throttle.is_locked(session, identifier=ip_identifier):
             raise HTTPException(status_code=429, detail="MFA management is temporarily unavailable")
-    password_valid = await asyncio.to_thread(
-        verify_password, payload.password, context.user.password_hash
-    )
+    async with session.begin():
+        password_valid = await container.identity.verify_user_password(
+            session, user_id=context.user.id, password=payload.password
+        )
     if not password_valid:
         async with session.begin():
             await container.throttle.record_failure(session, identifier=throttle_identifier)
@@ -589,21 +525,9 @@ async def list_sessions(
 ) -> list[dict[str, object]]:
     """List the current user's active sessions without exposing bearer material."""
     context = await resolve_session(request, session, allow_mfa_setup=True)
-    now = datetime.now(UTC)
     async with session.begin():
-        records = list(
-            (
-                await session.scalars(
-                    select(AuthSession)
-                    .where(
-                        AuthSession.user_id == context.user.id,
-                        AuthSession.revoked_at.is_(None),
-                        AuthSession.expires_at > now,
-                        AuthSession.idle_expires_at > now,
-                    )
-                    .order_by(AuthSession.created_at.desc())
-                )
-            ).all()
+        records = await get_container(request).identity.list_active_sessions(
+            session, user_id=context.user.id
         )
     return [
         {
@@ -629,18 +553,11 @@ async def revoke_session_by_id(
     context = await resolve_session(request, session, allow_mfa_setup=True)
     require_csrf(request, context)
     async with session.begin():
-        record = await session.scalar(
-            select(AuthSession)
-            .where(
-                AuthSession.id == session_id,
-                AuthSession.user_id == context.user.id,
-                AuthSession.revoked_at.is_(None),
-            )
-            .with_for_update()
+        revoked = await container.identity.revoke_session_by_id(
+            session, user_id=context.user.id, session_id=session_id
         )
-        if record is None:
+        if not revoked:
             raise HTTPException(status_code=404, detail="Session not found")
-        record.revoked_at = datetime.now(UTC)
         await container.audit.record(
             session,
             action="identity.session.revoked",
@@ -648,7 +565,7 @@ async def revoke_session_by_id(
             principal_id=context.user.id,
             request_id=getattr(request.state, "request_id", None),
         )
-    if record.id == context.record.id:
+    if session_id == context.record.id:
         clear_session_cookies(response, container)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
@@ -735,26 +652,14 @@ async def request_password_reset(
             delivery = await container.recovery.issue(session, email=email)
             if delivery is not None:
                 recipient, raw_token = delivery
-                event_id = uuid4()
-                encrypted_token = container.secrets.encrypt(
-                    raw_token.encode("ascii"),
-                    context=f"zentronic:outbox:{event_id}".encode("ascii"),
-                )
-                await Outbox().append(
+                await container.recovery.enqueue_delivery(
                     session,
-                    organization_id=None,
-                    event_type=PASSWORD_RESET_EVENT,
-                    event_id=event_id,
-                    payload={
-                        "recipient": recipient,
-                        "encrypted_token": base64.urlsafe_b64encode(encrypted_token).decode(
-                            "ascii"
-                        ),
-                        "endpoint": (
-                            f"{container.settings.public_base_url.rstrip('/')}"
-                            "/api/v1/auth/password-reset/complete"
-                        ),
-                    },
+                    recipient=recipient,
+                    raw_token=raw_token,
+                    endpoint=(
+                        f"{container.settings.public_base_url.rstrip('/')}"
+                        "/api/v1/auth/password-reset/complete"
+                    ),
                 )
         if locked:
             reset_outcome = "denied"

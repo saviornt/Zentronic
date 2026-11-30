@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
+from zentronic.infrastructure.tasks.interfaces import TaskQueue
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.observability.metrics import TASK_EXECUTIONS
 
@@ -78,6 +79,7 @@ class TaskWorker:
         cancellation_grace_seconds: int = 10,
         shutdown_grace_seconds: int = 30,
         organization_id: UUID | None = None,
+        queue: TaskQueue | None = None,
     ) -> None:
         if not worker_id or len(worker_id) > 128:
             raise ValueError("Invalid worker identity")
@@ -94,7 +96,7 @@ class TaskWorker:
         self._cancellation_grace_seconds = cancellation_grace_seconds
         self._shutdown_grace_seconds = shutdown_grace_seconds
         self._organization_id = organization_id
-        self._queue = PostgresTaskQueue()
+        self._queue = queue if queue is not None else PostgresTaskQueue()
 
     async def _heartbeat(
         self,

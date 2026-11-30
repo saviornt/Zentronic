@@ -6,8 +6,6 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.database.models_security import SecretRecord
-
 from zentronic.api.v1.auth import (
     get_container,
     get_database_session,
@@ -47,7 +45,7 @@ async def create_secret(
         raise HTTPException(status_code=503, detail="Secret encryption is unavailable")
     principal = Principal(context.user.id, organization_id)
     denied = False
-    record: SecretRecord | None = None
+    record = None
     async with session.begin():
         try:
             record = await container.secret_service.create(
@@ -85,7 +83,7 @@ async def read_secret(
     denied = False
     not_found = False
     integrity_failed = False
-    record: SecretRecord | None = None
+    record = None
     value: bytes | None = None
     async with session.begin():
         try:
@@ -134,7 +132,7 @@ async def update_secret(
     principal = Principal(context.user.id, organization_id)
     denied = False
     not_found = False
-    record: SecretRecord | None = None
+    record = None
     async with session.begin():
         try:
             record = await container.secret_service.update(

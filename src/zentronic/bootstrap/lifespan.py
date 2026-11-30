@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.bootstrap.container import ApplicationContainer
+from zentronic.bootstrap.modules import ArtifactStorageSubsystem
 from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.engine import create_database_engine
@@ -20,6 +21,7 @@ from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.identity.security import AuthenticationThrottleService, MFAService
 from zentronic.subsystems.identity.service import IdentityService
+from zentronic.subsystems.harnesses.service import HarnessRegistryService
 from zentronic.subsystems.identity.recovery import PasswordResetService
 from zentronic.subsystems.identity.service_identity import ServiceIdentityService
 from zentronic.subsystems.secrets.service import SecretService
@@ -36,7 +38,7 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
     """Initialize mandatory services and release acquired resources on failure."""
 
     engine = create_database_engine(settings)
-    registry = SubsystemRegistry()
+    registry = SubsystemRegistry([ArtifactStorageSubsystem()])
     container: ApplicationContainer | None = None
     telemetry_shutdown = None
     try:
@@ -68,8 +70,8 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             idle_timeout=timedelta(seconds=settings.session_idle_timeout_seconds),
             absolute_timeout=timedelta(seconds=settings.session_absolute_timeout_seconds),
         )
-        authorization = PersistentAuthorizationService()
         audit = AuditService()
+        authorization = PersistentAuthorizationService(identity)
         storage = FilesystemStorage(settings.storage_root)
         signing_key = (
             settings.jwt_signing_key.get_secret_value()
@@ -95,6 +97,15 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             if signing_key is not None
             else None
         )
+        service_identity = ServiceIdentityService(authorization, audit, token_policy)
+        harness_registry = HarnessRegistryService(authorization, audit)
+        task_submission = TaskSubmissionService(
+            PostgresTaskQueue(),
+            authorization,
+            audit,
+            harness_registry,
+            service_identity,
+        )
         container = ApplicationContainer(
             settings=settings,
             database_engine=engine,
@@ -102,9 +113,9 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             storage=storage,
             secrets=secrets,
             identity=identity,
-            recovery=PasswordResetService(identity),
+            recovery=PasswordResetService(identity, secrets=secrets),
             token_policy=token_policy,
-            service_identity=ServiceIdentityService(authorization, audit, token_policy),
+            service_identity=service_identity,
             mfa=MFAService(secrets) if secrets is not None else None,
             throttle=AuthenticationThrottleService(
                 digest_key=settings.auth_throttle_key.get_secret_value().encode("utf-8"),
@@ -116,7 +127,8 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             audit=audit,
             secret_service=SecretService(secrets, authorization, audit) if secrets else None,
             artifact_service=ArtifactService(storage, authorization, audit),
-            task_submission=TaskSubmissionService(PostgresTaskQueue(), authorization, audit),
+            task_submission=task_submission,
+            harness_registry=harness_registry,
             registry=registry,
         )
         app.state.container = container

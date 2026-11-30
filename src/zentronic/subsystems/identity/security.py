@@ -15,7 +15,7 @@ from zentronic.infrastructure.database.models_security import (
     MFAFactor,
     MFARecoveryCode,
 )
-from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.infrastructure.security.mfa import (
     generate_recovery_codes,
     new_totp_secret,
@@ -111,7 +111,7 @@ class AuthenticationThrottleService:
 class MFAService:
     """Manage encrypted TOTP factors and one-time recovery credentials."""
 
-    def __init__(self, secrets: LocalEncryptedSecrets) -> None:
+    def __init__(self, secrets: SecretEncryption) -> None:
         self._secrets = secrets
 
     @staticmethod

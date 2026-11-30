@@ -12,6 +12,8 @@ from uuid import uuid4
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
+from zentronic.infrastructure.database import models_identity as _identity_models  # noqa: F401
+from zentronic.infrastructure.database import models_security as _security_models  # noqa: F401
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.tasks.worker import TaskHandlerRegistration, TaskWorker
 

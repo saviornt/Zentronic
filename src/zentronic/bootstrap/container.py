@@ -6,10 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
-from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.infrastructure.security.tokens import TokenPolicy
-from zentronic.infrastructure.storage.filesystem import FilesystemStorage
+from zentronic.infrastructure.storage.interfaces import ArtifactStorage
 from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.harnesses.service import HarnessRegistryService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.identity.security import (
     AuthenticationThrottleService,
@@ -30,8 +31,8 @@ class ApplicationContainer:
     settings: Settings
     database_engine: AsyncEngine
     session_factory: async_sessionmaker[AsyncSession]
-    storage: FilesystemStorage
-    secrets: LocalEncryptedSecrets | None
+    storage: ArtifactStorage
+    secrets: SecretEncryption | None
     identity: IdentityService
     recovery: PasswordResetService
     token_policy: TokenPolicy | None
@@ -39,6 +40,7 @@ class ApplicationContainer:
     secret_service: SecretService | None
     artifact_service: ArtifactService
     task_submission: TaskSubmissionService
+    harness_registry: HarnessRegistryService
     mfa: MFAService | None
     throttle: AuthenticationThrottleService
     authorization: PersistentAuthorizationService

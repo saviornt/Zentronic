@@ -117,6 +117,9 @@ async def test_lifespan_cleans_up_after_subsystem_initialization_failure(
     registry_stops: list[bool] = []
 
     class FailingRegistry:
+        def __init__(self, modules=()) -> None:
+            self.modules = tuple(modules)
+
         async def initialize_and_start(self, container: object) -> None:
             raise RuntimeError("subsystem startup failed")
 
@@ -160,6 +163,9 @@ async def test_lifespan_disposes_resources_when_subsystem_shutdown_fails(
     registry_stops: list[bool] = []
 
     class FailingStopRegistry:
+        def __init__(self, modules=()) -> None:
+            self.modules = tuple(modules)
+
         async def initialize_and_start(self, container: object) -> None:
             return None
 

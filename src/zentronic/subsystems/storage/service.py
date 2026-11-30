@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models_security import ArtifactRecord, ArtifactVersion
-from zentronic.infrastructure.storage.filesystem import FilesystemStorage
+from zentronic.infrastructure.storage.interfaces import ArtifactStorage
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
@@ -22,7 +22,7 @@ class ArtifactService:
 
     def __init__(
         self,
-        storage: FilesystemStorage,
+        storage: ArtifactStorage,
         authorization: PersistentAuthorizationService,
         audit: AuditService,
     ) -> None:
