@@ -16,7 +16,9 @@ class Subsystem(Protocol):
 
     async def initialize(self, container: object) -> None: ...
     async def start(self) -> None: ...
-    async def stop(self) -> None: ...
+    async def stop(self) -> None:
+        """Release acquired resources, including after partial initialization."""
+        ...
     async def health_check(self) -> dict[str, object]: ...
 
 
@@ -99,7 +101,7 @@ class SubsystemRegistry:
             raise
 
     async def stop(self) -> None:
-        """Stop started/initialized modules in reverse dependency order."""
+        """Stop started, initialized, or partially initialized modules in reverse order."""
 
         errors: list[BaseException] = []
         for name in reversed(self._order):
