@@ -223,6 +223,124 @@ jobs:
 
           asyncio.run(main())
           PY
+      - name: Verify migration failure rollback and retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --locked python - <<'PY'
+          import asyncio
+          import os
+
+          import asyncpg
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              admin_dsn = dsn.rsplit("/", 1)[0] + "/postgres"
+              connection = await asyncpg.connect(admin_dsn)
+              try:
+                  await connection.execute("CREATE DATABASE zentronic_migration_recovery")
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+          export ZENTRONIC_DATABASE_URL="${ZENTRONIC_DATABASE_URL%/*}/zentronic_migration_recovery"
+          uv run --locked alembic upgrade 0001_platform_foundation
+          uv run --locked python - <<'PY'
+          import asyncio
+          import os
+
+          import asyncpg
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              connection = await asyncpg.connect(dsn)
+              try:
+                  await connection.execute(
+                      "ALTER TABLE platform_outbox_events "
+                      "ADD COLUMN lease_expires_at TIMESTAMPTZ NULL"
+                  )
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+          if uv run --locked alembic upgrade 0002_outbox_leases; then
+            echo "Expected the deliberately conflicting migration to fail."
+            exit 1
+          fi
+          uv run --locked python - <<'PY'
+          import asyncio
+          import os
+
+          import asyncpg
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              connection = await asyncpg.connect(dsn)
+              try:
+                  revision = await connection.fetchval(
+                      "SELECT version_num FROM alembic_version"
+                  )
+                  assert revision == "0001_platform_foundation", revision
+                  column_exists = await connection.fetchval(
+                      """
+                      SELECT EXISTS (
+                          SELECT 1
+                          FROM information_schema.columns
+                          WHERE table_name = 'platform_outbox_events'
+                            AND column_name = 'lease_expires_at'
+                      )
+                      """
+                  )
+                  assert column_exists is True
+                  await connection.execute(
+                      "ALTER TABLE platform_outbox_events DROP COLUMN lease_expires_at"
+                  )
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
+          uv run --locked alembic upgrade head
+          uv run --locked python - <<'PY'
+          import asyncio
+          import os
+
+          import asyncpg
+
+          async def main() -> None:
+              dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
+                  "postgresql+asyncpg://", "postgresql://", 1
+              )
+              connection = await asyncpg.connect(dsn)
+              try:
+                  revision = await connection.fetchval(
+                      "SELECT version_num FROM alembic_version"
+                  )
+                  assert revision == "0020_audit_integrity", revision
+                  column_exists = await connection.fetchval(
+                      """
+                      SELECT EXISTS (
+                          SELECT 1
+                          FROM information_schema.columns
+                          WHERE table_name = 'platform_outbox_events'
+                            AND column_name = 'lease_expires_at'
+                      )
+                      """
+                  )
+                  assert column_exists is True
+              finally:
+                  await connection.close()
+
+          asyncio.run(main())
+          PY
       - name: Verify PostgreSQL backup and restore
         shell: bash
         run: |
