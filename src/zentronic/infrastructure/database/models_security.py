@@ -22,7 +22,11 @@ class SecurityRole(Base):
     """Organization-scoped role; null organization denotes a platform role."""
 
     __tablename__ = "security_roles"
-    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_security_roles_organization_id_name"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "name", name="uq_security_roles_organization_id_name"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     organization_id: Mapped[UUID | None] = mapped_column(
@@ -47,7 +51,13 @@ class SecurityRolePermission(Base):
     """Many-to-many role permission assignment."""
 
     __tablename__ = "security_role_permissions"
-    __table_args__ = (UniqueConstraint("role_id", "permission_id", name="uq_security_role_permissions_role_id_permission_id"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "role_id",
+            "permission_id",
+            name="uq_security_role_permissions_role_id_permission_id",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     role_id: Mapped[UUID] = mapped_column(
@@ -64,7 +74,13 @@ class MembershipRole(Base):
     """Role assignment to a membership, scoped through its organization."""
 
     __tablename__ = "security_membership_roles"
-    __table_args__ = (UniqueConstraint("membership_id", "role_id", name="uq_security_membership_roles_membership_id_role_id"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "membership_id",
+            "role_id",
+            name="uq_security_membership_roles_membership_id_role_id",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     membership_id: Mapped[UUID] = mapped_column(
@@ -100,7 +116,11 @@ class MFAFactor(Base):
     """Encrypted TOTP material and replay-prevention watermark for a human user."""
 
     __tablename__ = "identity_mfa_factors"
-    __table_args__ = (UniqueConstraint("user_id", "factor_type", name="uq_identity_mfa_factors_user_id_factor_type"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "factor_type", name="uq_identity_mfa_factors_user_id_factor_type"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(
@@ -166,7 +186,11 @@ class SecretRecord(Base):
     """Organization-owned encrypted secret metadata; plaintext is never persisted."""
 
     __tablename__ = "platform_secrets"
-    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_platform_secrets_organization_name"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "name", name="uq_platform_secrets_organization_name"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     organization_id: Mapped[UUID] = mapped_column(
@@ -210,11 +234,19 @@ class ArtifactVersion(Base):
     """Immutable content metadata for one stored artifact version."""
 
     __tablename__ = "platform_artifact_versions"
-    __table_args__ = (UniqueConstraint("artifact_id", "version_number", name="uq_platform_artifact_versions_artifact_version"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "artifact_id",
+            "version_number",
+            name="uq_platform_artifact_versions_artifact_version",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     artifact_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("platform_artifacts.id", ondelete="CASCADE"), nullable=False
+        PGUUID(as_uuid=True),
+        ForeignKey("platform_artifacts.id", ondelete="CASCADE"),
+        nullable=False
     )
     version_number: Mapped[int] = mapped_column(Integer, nullable=False)
     storage_key: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), unique=True, nullable=False)
@@ -230,7 +262,11 @@ class ServiceIdentity(Base):
     """Organization-owned non-human principal with an independent lifecycle."""
 
     __tablename__ = "platform_service_identities"
-    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_platform_service_org_name"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "name", name="uq_platform_service_org_name"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     organization_id: Mapped[UUID] = mapped_column(
@@ -273,7 +309,11 @@ class HarnessIdentity(Base):
     """Registered harness boundary; internal harness orchestration remains external."""
 
     __tablename__ = "platform_harness_identities"
-    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_platform_harness_organization_name"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "name", name="uq_platform_harness_organization_name"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     organization_id: Mapped[UUID] = mapped_column(
