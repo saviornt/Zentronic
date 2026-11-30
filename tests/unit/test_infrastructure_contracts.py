@@ -1,8 +1,8 @@
 """Acceptance tests for provider-neutral infrastructure adapter contracts."""
 
 from collections.abc import AsyncIterable, AsyncIterator
-from typing import cast
 from types import SimpleNamespace
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
