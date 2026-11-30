@@ -40,3 +40,23 @@ def test_registry_rejects_cycles_and_missing_dependencies() -> None:
         SubsystemRegistry([Module("a", ("b",)), Module("b", ("a",))]).resolve_order()
     with pytest.raises(ValueError, match="Unknown"):
         SubsystemRegistry([Module("a", ("missing",))]).resolve_order()
+
+
+@pytest.mark.asyncio
+async def test_registry_rolls_back_initialized_modules_after_start_failure() -> None:
+    """A partial startup failure stops every acquired module in reverse order."""
+
+    class FailingModule(Module):
+        async def start(self) -> None:
+            self.events.append("start")
+            raise RuntimeError("startup failed")
+
+    dependency = Module("dependency")
+    failing = FailingModule("failing", ("dependency",))
+    registry = SubsystemRegistry([dependency, failing])
+
+    with pytest.raises(RuntimeError, match="startup failed"):
+        await registry.initialize_and_start(object())
+
+    assert dependency.events == ["initialize", "start", "stop"]
+    assert failing.events == ["initialize", "start", "stop"]
