@@ -1200,6 +1200,8 @@ Audit logs must not become an uncontrolled repository of sensitive user data.
 
 Sensitive values should be redacted or represented through references and hashes where practical.
 
+Audit metadata MUST be bounded, explicitly allowlisted, and non-sensitive. Raw credentials, passwords, session or recovery tokens, secret values, email addresses, and request/response bodies MUST NOT be recorded. The audit writer MUST reject free-form metadata; each additional metadata field requires an explicit schema and validation rule.
+
 ### 16.6 Audit availability
 
 Self-hosted deployments must retain local audit functionality without depending on an external monitoring service. Operational logs, metrics, and traces are owned by Observability; security audit records remain independently retained and governed by Security.
