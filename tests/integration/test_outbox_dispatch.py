@@ -144,6 +144,7 @@ async def test_concurrent_dispatchers_do_not_publish_the_same_lease() -> None:
     transport = BlockingTransport()
     first_dispatcher = OutboxDispatcher(factory, transport, lease_seconds=30)
     second_dispatcher = OutboxDispatcher(factory, transport, lease_seconds=30)
+    first_attempt: asyncio.Task[int] | None = None
     try:
         async with factory() as session, session.begin():
             await Outbox().append(
@@ -170,6 +171,8 @@ async def test_concurrent_dispatchers_do_not_publish_the_same_lease() -> None:
             assert event.attempts == 1
     finally:
         transport.release.set()
+        if first_attempt is not None:
+            await asyncio.gather(first_attempt, return_exceptions=True)
         await engine.dispose()
 
 
