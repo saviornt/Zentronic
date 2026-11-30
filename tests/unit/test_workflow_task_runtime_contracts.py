@@ -94,7 +94,7 @@ def test_handler_registry_resolves_only_with_required_delegated_scopes() -> None
 
 
 def test_handler_registry_rejects_invalid_scopes_duplicates_and_post_seal_changes() -> None:
-    registry = WorkflowTaskHandlerRegistry()
+    registry = WorkflowTaskHandlerRegistry(handlers={})
     with pytest.raises(ValueError, match="resource:action"):
         WorkflowTaskHandlerRegistration(
             handler=_Handler(),
