@@ -24,12 +24,12 @@ def _atomic_write(path: Path, content: bytes) -> None:
         raise ValueError("Audit export destination must not be a symbolic link")
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     try:
+        os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary_name, path)
-        os.chmod(path, 0o600)
     except BaseException:
         Path(temporary_name).unlink(missing_ok=True)
         raise
