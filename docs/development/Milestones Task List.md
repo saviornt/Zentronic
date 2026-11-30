@@ -272,6 +272,7 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Validate authorization, delegated scopes, tenant isolation, revocation, and secret redaction.
 - [ ] Validate native workflow operation without a mandatory external workflow engine.
 - [ ] Integrate Component, Data Plane, Model, Harness Runtime, MCP, and Connector only through their published owning contracts.
+- [ ] Emit and verify explicit terminal `execution.failed` / `execution.cancelled` events alongside task-attempt outcomes ([Issue #90](https://github.com/saviornt/Zentronic/issues/90)).
 - [ ] Complete end-to-end acceptance, architecture review, security review, documentation, and handoff to Phase 3.
 
 **Phase 2 exit gate:** A native Workflow can be defined, validated, immutably published, invoked, executed, inspected, suspended, cancelled, and recovered with durable state and verifiable authorization. Every acceptance criterion in [Phase 2 plan](02_Durable_Execution_and_Workflow.md) and [Workflow specification](../specs/04%20-%20Workflow%20Specification.md) must be demonstrated.
