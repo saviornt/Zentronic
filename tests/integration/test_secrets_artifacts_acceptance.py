@@ -476,16 +476,16 @@ async def test_historical_secret_key_restore_and_database_rotation(tmp_path) -> 
             )
             assert unchanged_ciphertext == original_ciphertext
 
-    restored_key_app = create_app(
-        settings(new_key, "v2", {"v1": SecretStr(old_key)})
-    )
+    restored_key_app = create_app(settings(new_key, "v2", {"v1": SecretStr(old_key)}))
     async with restored_key_app.router.lifespan_context(restored_key_app):
         container = restored_key_app.state.container
         assert container.secret_service is not None
         assert container.secrets is not None
         async with container.session_factory() as session, session.begin():
             _, recovered_value = await container.secret_service.read(
-                session, principal, secret_id=secret_id
+                session,
+                principal,
+                secret_id=secret_id,
             )
             assert recovered_value == original_value
             rotated_count, _ = await container.secret_service.rotate_encryption_batch(
