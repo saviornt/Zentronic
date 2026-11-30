@@ -166,9 +166,7 @@ class StubRuntime:
 class StubEventTransport:
     """Transport test double implementing the event delivery contract."""
 
-    async def publish(
-        self, *, event_id: UUID, event_type: str, payload: dict[str, object]
-    ) -> None:
+    async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
         return None
 
 
