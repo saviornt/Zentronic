@@ -56,6 +56,7 @@ class TaskWorkerClaimProjection:
         submitted_by_user_id: Human principal that initiated the Workflow execution.
         delegated_scopes: Canonical scopes persisted for this queue task.
         cancel_requested_at: Timestamp of an explicit cancellation request, if any.
+
     """
 
     task_id: UUID
@@ -245,6 +246,7 @@ class TaskSubmissionService:
             AuthorizationDenied: If the task is not leased by this worker or its initiator
                 and delegated scopes differ from persisted values.
             ValueError: If the persisted queue payload differs from the expected payload.
+
         """
         if not worker_id or submitted_by_user_id is None:
             raise AuthorizationDenied("Workflow queue claim requires a worker and human initiator")
@@ -313,6 +315,7 @@ class TaskSubmissionService:
             AuthorizationDenied: If the principal cannot execute the Workflow or lacks a
                 required handler-declared scope.
             ValueError: If the attempt number or delegated-scope format is invalid.
+
         """
         if attempt_number < 1:
             raise ValueError("Workflow task attempt number must be positive")
