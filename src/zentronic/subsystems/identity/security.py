@@ -76,8 +76,7 @@ class AuthenticationThrottleService:
             window_started_at=now,
             locked_until=None,
             updated_at=now,
-        )
-        statement = statement.on_conflict_do_update(
+        ).on_conflict_do_update(
             index_elements=[AuthenticationThrottle.identifier_digest],
             set_={
                 "failures": next_failures,
