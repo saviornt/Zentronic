@@ -21,6 +21,7 @@ from zentronic.infrastructure.database.models_security import (
     MFARecoveryCode,
     PasswordResetToken,
     ServiceCredential,
+    SecretRecord,
 )
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 
@@ -67,6 +68,26 @@ async def _run() -> None:
                 purged_artifacts = await artifact_service.purge_deleted(
                     session, deleted_before=retention_cutoff, limit=100
                 )
+                deleted_secrets = list(
+                    (
+                        await session.scalars(
+                            select(SecretRecord)
+                            .where(SecretRecord.deleted_at < retention_cutoff)
+                            .order_by(SecretRecord.deleted_at)
+                            .with_for_update(skip_locked=True)
+                            .limit(1000)
+                        )
+                    ).all()
+                )
+                for secret in deleted_secrets:
+                    await audit.record(
+                        session,
+                        action="secret.purged",
+                        outcome="success",
+                        organization_id=secret.organization_id,
+                    )
+                    await session.delete(secret)
+                await session.flush()
                 throttle_ids = select(AuthenticationThrottle.identifier_digest).where(
                     AuthenticationThrottle.updated_at < retention_cutoff
                 ).limit(1000)
@@ -107,7 +128,7 @@ async def _run() -> None:
                 "purged_failed_outbox=%d purged_inbox=%d purged_throttles=%d "
                 "purged_sessions=%d purged_reset_tokens=%d "
                 "purged_service_credentials=%d purged_recovery_codes=%d "
-                "purged_artifacts=%d",
+                "purged_artifacts=%d purged_secrets=%d",
                 recovered,
                 delivered,
                 failed_outbox,
@@ -118,6 +139,7 @@ async def _run() -> None:
                 credentials.rowcount or 0,
                 recovery_codes.rowcount or 0,
                 purged_artifacts,
+                len(deleted_secrets),
             )
             try:
                 await asyncio.wait_for(stop_event.wait(), timeout=3600)
