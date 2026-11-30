@@ -75,6 +75,8 @@ async def test_coordinator_creates_idempotent_execution_and_serializes_transitio
                 slug=f"coordinator-{uuid4().hex[:8]}",
                 created_by_user_id=user.id,
             )
+            session.add(workflow)
+            await session.flush()
             version = WorkflowVersionRecord(
                 workflow_id=workflow.id,
                 version_number=1,
@@ -90,8 +92,6 @@ async def test_coordinator_creates_idempotent_execution_and_serializes_transitio
                 created_by_user_id=user.id,
                 published_at=datetime.now(UTC),
             )
-            session.add(workflow)
-            await session.flush()
             session.add(version)
             await session.flush()
 
@@ -231,6 +231,8 @@ async def test_coordinator_rejects_unauthorized_execution_creation() -> None:
                 slug=f"denied-{uuid4().hex[:8]}",
                 created_by_user_id=user.id,
             )
+            session.add(workflow)
+            await session.flush()
             version = WorkflowVersionRecord(
                 workflow_id=workflow.id,
                 version_number=1,
@@ -243,8 +245,6 @@ async def test_coordinator_rejects_unauthorized_execution_creation() -> None:
                 created_by_user_id=user.id,
                 published_at=datetime.now(UTC),
             )
-            session.add(workflow)
-            await session.flush()
             session.add(version)
             await session.flush()
 
