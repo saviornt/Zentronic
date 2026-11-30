@@ -17,7 +17,7 @@ from zentronic.infrastructure.database.models_security import (
 )
 from zentronic.infrastructure.security.tokens import TokenPolicy, issue_access_token
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import Principal, ServicePrincipal
+from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal, ServicePrincipal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 
 
@@ -264,7 +264,7 @@ class ServiceIdentityService:
         if lock:
             query = query.with_for_update()
         if await session.scalar(query) is None:
-            raise PermissionError("The service identity is no longer active")
+            raise AuthorizationDenied("The service identity is no longer active")
 
     async def list_for_principal(
         self, session: AsyncSession, principal: Principal
