@@ -35,6 +35,7 @@ async def _assert_denied(
     *,
     action: str,
     resource_type: str,
+    resource_id: str | None = None,
 ) -> None:
     """Assert denial without retaining a pytest exception traceback and session."""
     try:
@@ -43,6 +44,7 @@ async def _assert_denied(
             principal,
             action=action,
             resource_type=resource_type,
+            resource_id=resource_id,
         )
     except AuthorizationDenied:
         return
