@@ -124,9 +124,8 @@ class WorkflowTransformTaskHandler:
                 and cls._TASK_ID.fullmatch(segments[1]) is not None
                 and segments[1] in task_definition.depends_on
             )
-            if (
-                not (is_input_reference or is_dependency_reference)
-                or any(not cls._FIELD.fullmatch(segment) for segment in segments[1:])
+            if not (is_input_reference or is_dependency_reference) or any(
+                not cls._FIELD.fullmatch(segment) for segment in segments[1:]
             ):
                 raise ValueError(
                     "Transform sources must use input.<path> or "
