@@ -74,4 +74,50 @@ async def submit_task(
             raise HTTPException(status_code=404, detail="Execution target not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Invalid task submission") from exc
+    return {"task_id": str(task.id), "status": task.status}@router.post("", status_code=status.HTTP_202_ACCEPTED)
+async def submit_task(
+    payload: TaskSubmitRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID | None = Header(default=None, alias="X-Organization-ID"),
+) -> dict[str, str]:
+    """Submit a task as a human or service without inheriting harness authority."""
+    container = get_container(request)
+    authorization = request.headers.get("authorization")
+    try:
+        if authorization:
+            async with session.begin():
+                service_principal = await resolve_service_principal(
+                    request, session, required_scope="task:submit"
+                )
+                task = await container.task_submission.submit_for_service(
+                    session,
+                    service_principal,
+                    task_type=payload.task_type,
+                    payload=payload.payload,
+                    execution_target=payload.execution_target,
+                    delegated_scopes=payload.delegated_scopes,
+                    idempotency_key=payload.idempotency_key,
+                )
+        else:
+            if organization_id is None:
+                raise HTTPException(status_code=400, detail="Organization scope is required")
+            context = await resolve_session(request, session)
+            require_csrf(request, context)
+            async with session.begin():
+                task = await container.task_submission.submit_for_human(
+                    session,
+                    Principal(context.user.id, organization_id),
+                    task_type=payload.task_type,
+                    payload=payload.payload,
+                    execution_target=payload.execution_target,
+                    delegated_scopes=payload.delegated_scopes,
+                    idempotency_key=payload.idempotency_key,
+                )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Execution target not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid task submission") from exc
     return {"task_id": str(task.id), "status": task.status}
