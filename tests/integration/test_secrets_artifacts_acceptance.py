@@ -110,6 +110,7 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             )
             assert updated_secret.version == 2
 
+            assert settings.secrets_master_key is not None
             old_key = settings.secrets_master_key.get_secret_value()
             new_key = base64.urlsafe_b64encode(
                 b"0123456789abcdef0123456789abcdef"
