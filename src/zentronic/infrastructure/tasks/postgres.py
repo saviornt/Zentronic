@@ -256,21 +256,23 @@ class PostgresTaskQueue:
         *,
         worker_id: str,
         lease_seconds: int = 60,
+        organization_id: UUID | None = None,
     ) -> TaskRecord | None:
         """Atomically claim one due task using SKIP LOCKED semantics."""
 
         if not worker_id or len(worker_id) > 128 or not 5 <= lease_seconds <= 3600:
             raise ValueError("Invalid worker or lease configuration")
         now = datetime.now(UTC)
-        task = await session.scalar(
-            select(TaskRecord)
-            .where(
+        statement = select(TaskRecord).where(
                 TaskRecord.status == "pending",
                 TaskRecord.execution_target == "platform",
                 TaskRecord.available_at <= now,
                 TaskRecord.attempts < TaskRecord.max_attempts,
             )
-            .order_by(TaskRecord.available_at, TaskRecord.created_at)
+        if organization_id is not None:
+            statement = statement.where(TaskRecord.organization_id == organization_id)
+        task = await session.scalar(
+            statement.order_by(TaskRecord.available_at, TaskRecord.created_at)
             .with_for_update(skip_locked=True)
             .limit(1)
         )
