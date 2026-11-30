@@ -1,7 +1,5 @@
 """Bearer-token authentication for non-human service principals."""
 
-from dataclasses import dataclass
-from uuid import UUID
 
 import jwt
 from fastapi import HTTPException, Request
@@ -11,15 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from zentronic.api.v1.auth import get_container
 from zentronic.infrastructure.database.models_security import ServiceIdentity
 from zentronic.infrastructure.security.tokens import verify_access_token
-
-
-@dataclass(frozen=True, slots=True)
-class ServicePrincipal:
-    """Validated service identity and its short-lived delegated scopes."""
-
-    service_identity_id: UUID
-    organization_id: UUID
-    scopes: frozenset[str]
+from zentronic.subsystems.authorization.policy import ServicePrincipal
 
 
 async def resolve_service_principal(
