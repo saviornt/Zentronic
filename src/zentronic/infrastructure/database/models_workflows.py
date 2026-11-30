@@ -218,12 +218,6 @@ class WorkflowTaskExecutionRecord(Base):
 
     __tablename__ = "workflow_task_executions"
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["execution_id"],
-            ["workflow_executions.id"],
-            name="fk_workflow_task_executions_execution",
-            ondelete="RESTRICT",
-        ),
         UniqueConstraint(
             "execution_id",
             "task_id",
@@ -283,12 +277,6 @@ class WorkflowTaskAttemptRecord(Base):
 
     __tablename__ = "workflow_task_attempts"
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["task_execution_id"],
-            ["workflow_task_executions.id"],
-            name="fk_workflow_task_attempts_task_execution",
-            ondelete="RESTRICT",
-        ),
         UniqueConstraint(
             "task_execution_id",
             "attempt_number",
@@ -326,12 +314,6 @@ class WorkflowExecutionEventRecord(Base):
 
     __tablename__ = "workflow_execution_events"
     __table_args__ = (
-        ForeignKeyConstraint(
-            ["execution_id"],
-            ["workflow_executions.id"],
-            name="fk_workflow_execution_events_execution",
-            ondelete="RESTRICT",
-        ),
         UniqueConstraint(
             "execution_id",
             "sequence_number",
@@ -358,7 +340,9 @@ class WorkflowExecutionEventRecord(Base):
     )
     sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
     event_type: Mapped[str] = mapped_column(String(100), nullable=False)
-    metadata: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict)
+    event_metadata: Mapped[dict[str, object]] = mapped_column(
+        "metadata", JSONB, nullable=False, default=dict
+    )
     actor_user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
     )
