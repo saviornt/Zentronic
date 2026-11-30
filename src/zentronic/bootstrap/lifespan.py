@@ -14,12 +14,14 @@ from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.infrastructure.security.tokens import TokenPolicy
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.identity.security import AuthenticationThrottleService, MFAService
 from zentronic.subsystems.identity.service import IdentityService
 from zentronic.subsystems.identity.recovery import PasswordResetService
+from zentronic.subsystems.identity.service_identity import ServiceIdentityService
 from zentronic.subsystems.secrets.service import SecretService
 from zentronic.subsystems.storage.service import ArtifactService
 from zentronic.observability.tracing import configure_tracing
@@ -70,6 +72,31 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
         authorization = PersistentAuthorizationService()
         audit = AuditService()
         storage = FilesystemStorage(settings.storage_root)
+        signing_key = (
+            settings.jwt_signing_key.get_secret_value()
+            if settings.jwt_signing_key is not None
+            else None
+        )
+        verification_keys = {
+            key_id: key.get_secret_value()
+            for key_id, key in settings.jwt_verification_keys.items()
+        }
+        if signing_key is not None and settings.jwt_algorithm.startswith("HS"):
+            verification_keys.setdefault(settings.jwt_active_key_id, signing_key)
+        token_policy = (
+            TokenPolicy(
+                issuer=settings.jwt_issuer,
+                audience=settings.jwt_audience,
+                algorithm=settings.jwt_algorithm,
+                signing_key=signing_key,
+                verification_key=verification_keys[settings.jwt_active_key_id],
+                verification_keys=verification_keys,
+                key_id=settings.jwt_active_key_id,
+                access_ttl=timedelta(seconds=settings.jwt_access_ttl_seconds),
+            )
+            if signing_key is not None
+            else None
+        )
         container = ApplicationContainer(
             settings=settings,
             database_engine=engine,
@@ -78,6 +105,8 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             secrets=secrets,
             identity=identity,
             recovery=PasswordResetService(identity),
+            token_policy=token_policy,
+            service_identity=ServiceIdentityService(authorization, audit, token_policy),
             mfa=MFAService(secrets) if secrets is not None else None,
             throttle=AuthenticationThrottleService(
                 digest_key=settings.auth_throttle_key.get_secret_value().encode("utf-8"),
