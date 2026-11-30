@@ -244,7 +244,9 @@ class TaskSubmissionService:
                 "attempt_number": attempt_number,
             },
             idempotency_key=idempotency_key,
-            max_attempts=1,
+            # Queue delivery retries recover interrupted worker leases; Workflow owns
+            # the separate logical task-attempt counter and retry policy.
+            max_attempts=5,
             submitted_by_user_id=principal.user_id,
             delegated_scopes=scopes,
         )
