@@ -60,6 +60,6 @@ These are deployment-owned activities; CI does not prove an external provider, p
 
 ## Completion decision
 
-**Phase 1 implementation acceptance is satisfied and the stack is ready for sequential review and merge in the documented order.** Phase 1 is not declared fully complete until the stack has been merged into main, final main-branch CI passes, and the post-merge acceptance audit confirms the merged repository still satisfies the original criteria. Phase 1 is not declared fully complete until the stack has been merged into main, final main-branch CI passes, and the post-merge acceptance audit confirms the merged repository still satisfies the original criteria.
+**Phase 1 implementation acceptance is satisfied and the stack is ready for sequential review and merge in the documented order.** Phase 1 is not declared fully complete until the stack has been merged into main, final main-branch CI passes, and the post-merge acceptance audit confirms the merged repository still satisfies the original criteria.
 
 No Phase 2 work is authorized by this document.
