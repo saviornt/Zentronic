@@ -24,7 +24,10 @@ class AuditService:
     ) -> AuditEvent:
         """Add audit record to the same transaction as the protected operation."""
 
-        if not action or len(action) > 160 or outcome not in {"success", "failure", "denied"}:
+        if (
+            re.fullmatch(r"[a-z][a-z0-9_.-]{0,159}", action) is None
+            or outcome not in {"success", "failure", "denied"}
+        ):
             raise ValueError("Invalid audit action or outcome")
         if (
             detail is not None
