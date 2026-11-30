@@ -1,7 +1,8 @@
 """Acceptance tests for optional OTLP tracing configuration and shutdown flush."""
 
-import pytest
 from typing import cast
+
+import pytest
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http import trace_exporter
 from opentelemetry.sdk.trace import TracerProvider
