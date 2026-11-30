@@ -108,7 +108,9 @@ async def _run() -> None:
                     .limit(1000)
                 )
                 sessions = await session.scalars(
-                    delete(AuthSession).where(AuthSession.id.in_(session_ids)).returning(AuthSession.id)
+                    delete(AuthSession)
+                    .where(AuthSession.id.in_(session_ids))
+                    .returning(AuthSession.id)
                 )
                 session_count = len(sessions.all())
                 reset_ids = (
