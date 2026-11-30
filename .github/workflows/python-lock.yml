@@ -1,0 +1,36 @@
+name: Python Dependency Lock
+
+on:
+  push:
+    paths:
+      - "pyproject.toml"
+      - ".github/workflows/python-lock.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: python-lock-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  lock:
+    name: Resolve and commit uv lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Resolve dependencies
+        run: uv lock --python 3.14
+      - name: Commit lockfile when changed
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_message: "build: update Python dependency lockfile"
+          file_pattern: uv.lock
