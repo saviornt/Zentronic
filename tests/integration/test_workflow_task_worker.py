@@ -237,5 +237,57 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             persisted_execution = await session.get(WorkflowExecutionRecord, execution_id)
             assert persisted_execution is not None
             assert persisted_execution.status == "completed"
+
+        async with factory() as session, session.begin():
+            failing_execution = await coordinator.create_execution(
+                session,
+                Principal(user_id, organization_id),
+                workflow_id=workflow.id,
+                workflow_version_id=version.id,
+                input_data={},
+            )
+            failure_schedule = await scheduler.schedule_ready_tasks(
+                session,
+                Principal(user_id, organization_id),
+                execution_id=failing_execution.execution_id,
+            )
+            assert len(failure_schedule.queued_task_execution_ids) == 1
+            failing_execution_id = failing_execution.execution_id
+
+        # The transform references input.value, so the absent field must fail the
+        # Workflow task and execution without marking the generic queue delivery failed.
+        assert await worker.run_once() is True
+        async with factory() as session:
+            failed_execution = await session.get(
+                WorkflowExecutionRecord, failing_execution_id
+            )
+            assert failed_execution is not None
+            assert failed_execution.status == "failed"
+            assert failed_execution.failure_code == "ValueError"
+            failed_task = await session.scalar(
+                select(WorkflowTaskExecutionRecord).where(
+                    WorkflowTaskExecutionRecord.execution_id == failing_execution_id
+                )
+            )
+            assert failed_task is not None and failed_task.status == "failed"
+            failed_attempt = await session.scalar(
+                select(WorkflowTaskAttemptRecord).where(
+                    WorkflowTaskAttemptRecord.task_execution_id == failed_task.id
+                )
+            )
+            assert failed_attempt is not None and failed_attempt.status == "failed"
+            failed_event_types = list(
+                (
+                    await session.scalars(
+                        select(WorkflowExecutionEventRecord.event_type)
+                        .where(
+                            WorkflowExecutionEventRecord.execution_id == failing_execution_id
+                        )
+                        .order_by(WorkflowExecutionEventRecord.sequence_number)
+                    )
+                ).all()
+            )
+            assert "task.failed" in failed_event_types
+            assert "execution.failed" in failed_event_types
     finally:
         await engine.dispose()
