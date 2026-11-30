@@ -287,4 +287,3 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
             for event in audit_events:
                 detail = event.detail or ""
                 assert all(value not in detail for value in sensitive_values)
-
