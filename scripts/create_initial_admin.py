@@ -72,6 +72,9 @@ async def main() -> None:
                 "service_identity:read",
                 "service_identity:rotate",
                 "service_identity:revoke",
+                "harness:create",
+                "harness:read",
+                "harness:revoke",
             )
             for permission_key in permission_keys:
                 permission = await session.scalar(
