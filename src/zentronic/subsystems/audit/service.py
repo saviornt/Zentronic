@@ -1,5 +1,6 @@
 """Security audit writer."""
 
+import re
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,8 @@ class AuditService:
 
         if not action or len(action) > 160 or outcome not in {"success", "failure", "denied"}:
             raise ValueError("Invalid audit action or outcome")
+        if detail is not None and re.fullmatch(r"rotated_records=[0-9]{1,10}", detail) is None:
+            raise ValueError("Audit detail must use approved non-sensitive metadata")
         event = AuditEvent(
             action=action,
             outcome=outcome,
