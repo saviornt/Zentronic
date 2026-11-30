@@ -134,20 +134,14 @@ async def test_worker_shutdown_is_bounded_and_expired_lease_is_recovered() -> No
         assert task_id is not None
         worker = TaskWorker(
             factory,
-            {
-                "acceptance.blocked": TaskHandlerRegistration(
-                    blocked_handler, required_scopes=()
-                )
-            },
+            {"acceptance.blocked": TaskHandlerRegistration(blocked_handler, required_scopes=())},
             worker_id=f"shutdown-{uuid4()}",
             lease_seconds=15,
             shutdown_grace_seconds=1,
             organization_id=organization_id,
         )
         stop_event = asyncio.Event()
-        runner = asyncio.create_task(
-            worker.run_forever(stop_event, poll_interval_seconds=0.1)
-        )
+        runner = asyncio.create_task(worker.run_forever(stop_event, poll_interval_seconds=0.1))
         await asyncio.wait_for(started.wait(), timeout=5)
         stop_event.set()
         await asyncio.wait_for(runner, timeout=5)
@@ -158,9 +152,7 @@ async def test_worker_shutdown_is_bounded_and_expired_lease_is_recovered() -> No
             assert task.status == "leased"
             task.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
             assert (
-                await PostgresTaskQueue().recover_expired(
-                    session, organization_id=organization_id
-                )
+                await PostgresTaskQueue().recover_expired(session, organization_id=organization_id)
                 == 1
             )
 
@@ -170,9 +162,7 @@ async def test_worker_shutdown_is_bounded_and_expired_lease_is_recovered() -> No
             assert task.status == "pending"
             attempts = list(
                 (
-                    await session.scalars(
-                        select(TaskAttempt).where(TaskAttempt.task_id == task_id)
-                    )
+                    await session.scalars(select(TaskAttempt).where(TaskAttempt.task_id == task_id))
                 ).all()
             )
             assert len(attempts) == 1
