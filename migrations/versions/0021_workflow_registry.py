@@ -53,10 +53,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["created_by_service_identity_id"],
             ["platform_service_identities.id"],
-            name=(
-                "fk_workflow_definitions_created_by_service_identity_id_"
-                "platform_service_identities"
-            ),
+            name="fk_workflow_definitions_created_by_service_identity_id_platform_service_identities",
             ondelete="RESTRICT",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_workflow_definitions"),
@@ -114,10 +111,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["created_by_service_identity_id"],
             ["platform_service_identities.id"],
-            name=(
-                "fk_workflow_versions_created_by_service_identity_id_"
-                "platform_service_identities"
-            ),
+            name="fk_workflow_versions_created_by_service_identity_id_platform_service_identities",
             ondelete="RESTRICT",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_workflow_versions"),
