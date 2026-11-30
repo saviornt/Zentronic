@@ -217,8 +217,16 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 "artifact.version_created",
                 "artifact.read",
                 "artifact.deleted",
-                "artifact.purged",
             }.issubset(actions)
+            assert (
+                await session.scalar(
+                    select(AuditEvent.id).where(
+                        AuditEvent.organization_id == organization.id,
+                        AuditEvent.action == "artifact.purged",
+                    )
+                )
+                is not None
+            )
             for event in audit_events:
                 detail = event.detail or ""
                 assert "secret-value" not in detail
