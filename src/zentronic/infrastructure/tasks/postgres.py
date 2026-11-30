@@ -132,10 +132,10 @@ class PostgresTaskQueue:
             .returning(TaskRecord.id)
         )
         if inserted_id is not None:
-            task = await session.get(TaskRecord, inserted_id)
-            if task is None:
+            inserted_task = await session.get(TaskRecord, inserted_id)
+            if inserted_task is None:
                 raise RuntimeError("Inserted task could not be loaded")
-            return task
+            return inserted_task
 
         existing = await session.scalar(
             select(TaskRecord)
@@ -362,8 +362,9 @@ class PostgresTaskQueue:
                 TaskRecord.cancel_requested_at.is_(None),
             )
             .values(lease_expires_at=now + timedelta(seconds=lease_seconds))
+            .returning(TaskRecord.id)
         )
-        return result.rowcount == 1
+        return result.scalar_one_or_none() is not None
 
     async def complete(self, session: AsyncSession, *, task_id: UUID, worker_id: str) -> bool:
         """Complete only a task with a live lease owned by the calling worker."""
@@ -385,8 +386,9 @@ class PostgresTaskQueue:
                 worker_id=None,
                 lease_expires_at=None,
             )
+            .returning(TaskRecord.id)
         )
-        return result.rowcount == 1
+        return result.scalar_one_or_none() is not None
 
     async def fail(
         self,
