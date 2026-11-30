@@ -4,8 +4,8 @@
 **Authoritative baseline branch:** `main`  
 **Authoritative baseline commit:** `613ba34a0a0c0ea04abe89db9be872fda0be18b6`  
 **Current-main CI:** [Run #1261](https://github.com/saviornt/Zentronic/actions/runs/46464092123) — passed the Python 3.14/PostgreSQL job, formatting, lint, strict typing, migration upgrade and rollback/retry, PostgreSQL backup/restore, tests, Bandit, dependency audit, secret detection, and Trivy repository analysis. Dependency Review was skipped for this push-triggered run.  
-**JWT acceptance remediation:** PR #34; [push CI #1263](https://github.com/saviornt/Zentronic/actions/runs/46466205880) and [PR-event CI #1264](https://github.com/saviornt/Zentronic/actions/runs/46466230339) passed all jobs. Merge remains pending.  
-**Subsystem lifecycle remediation:** PR #35; [push CI #1268](https://github.com/saviornt/Zentronic/actions/runs/46466537919) and [PR-event CI #1269](https://github.com/saviornt/Zentronic/actions/runs/46466565456) passed all jobs. Merge remains pending.  
+**JWT acceptance remediation:** PR #34; [push CI #1276](https://github.com/saviornt/Zentronic/actions/runs/46466205880) and [PR-event CI #1277](https://github.com/saviornt/Zentronic/actions/runs/46466230339) passed all jobs. Merge remains pending.  
+**Subsystem lifecycle remediation:** PR #35; [push CI #1280](https://github.com/saviornt/Zentronic/actions/runs/46466537919) and [PR-event CI #1281](https://github.com/saviornt/Zentronic/actions/runs/46466565456) passed all jobs. Merge remains pending.  
 **Disposition:** The Phase 1 implementation stack is merged. The final acceptance audit has identified one lifecycle defect and one security-test evidence gap; their fixes have passing CI in open PRs but are not yet in `main`. Phase 1 is not declared complete.
 
 ## 1. Audit method
@@ -29,7 +29,7 @@ The following findings are evidence gaps unless the follow-up tests demonstrate 
 |---|---|---|---|---|
 | P1-A01 | Reproducible install and quality | Current-main CI #1261 passed locked installation, Python 3.14 compilation, Ruff format/lint, strict typing, migration upgrade and rollback/retry, PostgreSQL backup/restore, tests, Bandit, dependency audit, secret detection, and Trivy analysis. | Re-run the full workflow against `main` after PRs #34/#35 and the final audit documentation merge; PR-event Dependency Review must pass. | Current-main push CI #1261 passed; PR #34/#35 event CI passed. |
 | P1-A02 | Backup/restore | CI performs PostgreSQL custom-format backup, restores into a separate database, and checks a restored marker; `POSTGRES_BACKUP_RESTORE_RUNBOOK.md` now documents operator steps, key recovery, and validation | Automated PostgreSQL backup/restore and data-integrity acceptance passed; production RPO/RTO and full-environment restore drills are deployment-owned. | Phase 1 backup/restore acceptance passed; deployment evidence remains. |
-| P1-A03 | Application lifecycle | Registry unit tests cover ordering, cycle/missing-dependency rejection, rollback after start failure, shutdown failure isolation, health-probe isolation, and cleanup logging. Lifespan integration tests cover mandatory database failure, resource disposal, readiness transitions, PostgreSQL-backed health, and persistence across application restarts. | Audit found that a module whose `initialize()` partially acquired resources and then raised was skipped by rollback. PR #35 adds an `INITIALIZING` state and failure-injection coverage; merge and post-merge validation remain pending. | Implementation defect confirmed; PR #35 push CI #1268 and PR-event CI #1269 passed. |
+| P1-A03 | Application lifecycle | Registry unit tests cover ordering, cycle/missing-dependency rejection, rollback after start failure, shutdown failure isolation, health-probe isolation, and cleanup logging. Lifespan integration tests cover mandatory database failure, resource disposal, readiness transitions, PostgreSQL-backed health, and persistence across application restarts. | Audit found that a module whose `initialize()` partially acquired resources and then raised was skipped by rollback. PR #35 adds an `INITIALIZING` state and failure-injection coverage; merge and post-merge validation remain pending. | Implementation defect confirmed; PR #35 push CI #1280 and PR-event CI #1281 passed. |
 | P1-A04 | Migrations and persistence | CI upgrades from `0001_platform_foundation` after inserting representative identity, audit, task, and outbox records and verifies their preservation; new isolated PostgreSQL CI scenario deliberately fails `0002_outbox_leases`, verifies Alembic remains at revision 0001 and the injected pre-existing column remains intact, then removes the conflict and successfully retries to head; PR #18 current-head CI #46369032529 passed | Migration upgrade, failure rollback and retry acceptance passed; add historical-baseline coverage when additional supported deployment baselines are declared. | Phase 1 migration acceptance passed. |
 | P1-A05 | Human authentication/session | HTTP acceptance covers login, cookie flags, CSRF, privileged MFA, logout, recovery codes, encrypted password-reset delivery, one-time reset, session revocation, password replacement, replay rejection, generic unknown-account response, idle-session expiry, reset-token expiry, request/completion throttle boundaries and window expiry, revoke-others, session rotation, and absolute-expiry enforcement; PR #10 current-head CI #46364583028 passed | Outbox persistence, retries and notification enqueueing are covered; production SMTP/provider delivery remains deployment-owned. | Phase 1 authentication/session acceptance passed; SMTP delivery remains deployment-owned. |
 | P1-A06 | Authentication, sessions, and MFA | PostgreSQL tests cover session rotation/revocation, CSRF, TOTP enrollment/replay, one-time recovery codes, shared database-backed throttling, and administrator MFA enforcement; PR #27 adds replay and recovery-code rejection across independent MFAService instances/database sessions and shared throttling across independent sessions; CI #46381466578 passed. | Deployment-specific operator alerting/response remains deployment-owned; no outstanding cross-worker implementation gap was found in this audit. | Cross-worker authentication and MFA acceptance passed. |
@@ -57,6 +57,40 @@ All comparisons below use `main` at `613ba34a0a0c0ea04abe89db9be872fda0be18b6` a
 | `audit/phase-1-key-recovery` | 23 / 13 | `fe7893f28700992ee2ec8bdf07632e3959113564` | Four Phase 1 documentation files only | Contains the historical PR #28 merge and key-recovery history; implementation/test changes are already represented in main. Its documentation snapshot is superseded by this consolidated baseline. |
 
 The three branches are therefore reconciled by preserving their relevant evidence in the current status/audit documents, not by merging their divergent histories. Their historical commits remain available in GitHub until cleanup is performed after Phase 1 acceptance and Phase 2 entry readiness. No branch deletion is part of this PR.
+
+### Legacy branch cleanup inventory
+
+The repository currently has 31 branches: `main`, the three active PR branches for #34–#36, and these 27 legacy Phase 1 branches:
+
+- `audit/phase-1-acceptance-reconciliation`
+- `audit/phase-1-api-service-boundaries`
+- `audit/phase-1-artifact-stream-limits`
+- `audit/phase-1-audit-integrity`
+- `audit/phase-1-auth-secret-service-boundaries`
+- `audit/phase-1-authorization-boundaries`
+- `audit/phase-1-authorization-service-boundaries`
+- `audit/phase-1-ci-quality-gates`
+- `audit/phase-1-cross-worker-mfa`
+- `audit/phase-1-cross-worker-mfa-rebased`
+- `audit/phase-1-infrastructure-contracts`
+- `audit/phase-1-key-recovery`
+- `audit/phase-1-lifecycle-health`
+- `audit/phase-1-metrics-scrape`
+- `audit/phase-1-migration-recovery`
+- `audit/phase-1-otlp-flush`
+- `audit/phase-1-post-merge-acceptance`
+- `audit/phase-1-secret-recovery-evidence`
+- `audit/phase-1-service-principal-boundaries`
+- `audit/phase-1-signed-audit-checkpoints`
+- `audit/phase-1-table-ownership-boundaries`
+- `audit/phase-1-worker-concurrency`
+- `audit/phase-1-worker-process-recovery`
+- `docs/phase-1-main-reconciliation`
+- `docs/phase-1-merge-readiness`
+- `docs/phase-1-merge-readiness-rebased`
+- `feat/platform-foundation-phase-1`
+
+After PRs #34–#36 are merged and Phase 2 entry readiness is confirmed, remove all legacy Phase 1 branches and the now-merged PR branches, retain `main`, and create a fresh Phase 2 working branch from the verified main commit. Branch deletion is intentionally deferred until those conditions are met.
 
 ## 4. Architecture constraints to preserve
 
@@ -88,4 +122,4 @@ The historical implementation stack is merged into `main`, and current-main CI #
 
 Phase 1 may be declared complete only after PRs #34 and #35 and the documentation reconciliation PR are merged, the resulting `main` commit passes the full required CI workflow (including PR-event Dependency Review on the relevant PRs), and the final audit confirms every applicable criterion in Documents 01, 08, and the Phase 1 Security baseline. Deployment-owned controls in `docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md` remain required before production use but are not represented as repository CI evidence.
 
-The Phase 2 plan and Workflow specification exist and define a bounded native Workflow scope. Phase 2 execution remains gated on formal Phase 1 acceptance.
+The Phase 2 plan (`docs/development/02_Durable_Execution_and_Workflow.md`), Workflow specification (`docs/specs/04 - Workflow Specification.md`), and P0 decisions TADR-007/008/010/011/012 exist and define a bounded native Workflow scope. Phase 2 can begin after formal Phase 1 acceptance. Before cross-subsystem integration work, reconcile the Workflow specification's harness, model, MCP, and Data Plane invocation acceptance items with the phase plan's later owning-subsystem dependencies: validate stable contracts with explicit test doubles where appropriate, and defer production end-to-end integrations until those owning subsystems exist. Do not introduce placeholders or claim integrations that are not implemented.
