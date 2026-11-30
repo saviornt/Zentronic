@@ -81,9 +81,7 @@ class AuditService:
             {"lock_key": _AUDIT_ADVISORY_LOCK_KEY},
         )
         latest = await session.scalar(
-            select(AuditEvent)
-            .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
-            .limit(1)
+            select(AuditEvent).order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc()).limit(1)
         )
         previous_hash = latest.event_hash if latest is not None else _GENESIS_HASH
         created_at = datetime.now(UTC)
