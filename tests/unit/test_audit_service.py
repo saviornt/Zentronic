@@ -34,6 +34,26 @@ async def test_audit_rejects_unapproved_or_sensitive_detail(detail: str) -> None
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action", "outcome"),
+    (
+        ("", "success"),
+        (" ", "success"),
+        ("Identity.Login", "success"),
+        ("password=secret", "success"),
+        ("identity.login", "unknown"),
+    ),
+)
+async def test_audit_rejects_invalid_action_or_outcome(action: str, outcome: str) -> None:
+    """Audit taxonomy fields cannot contain free-form or unsupported values."""
+    mock_session = AsyncMock(spec=AsyncSession)
+    session = cast(AsyncSession, mock_session)
+    with pytest.raises(ValueError, match="Invalid audit action or outcome"):
+        await AuditService().record(session, action=action, outcome=outcome)
+    mock_session.add.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_audit_accepts_allowlisted_aggregate_metadata() -> None:
     """Approved numeric lifecycle counts can be recorded without raw identifiers."""
     mock_session = AsyncMock(spec=AsyncSession)
