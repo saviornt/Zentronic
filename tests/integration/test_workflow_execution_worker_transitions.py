@@ -149,12 +149,10 @@ async def test_worker_transitions_start_complete_and_fail_with_initiator_authori
             assert task is not None
             task.status = "succeeded"
             task.output_data = {"value": "ok"}
-            assert (
-                await coordinator.complete_execution_from_worker(
-                    session,
-                    principal,
-                    execution_id=execution.execution_id,
-                )
+            assert await coordinator.complete_execution_from_worker(
+                session,
+                principal,
+                execution_id=execution.execution_id,
             )
             completed = await session.get(WorkflowExecutionRecord, execution.execution_id)
             assert completed is not None
