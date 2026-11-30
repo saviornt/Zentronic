@@ -13,15 +13,30 @@ from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 
 _SENSITIVE_KEYS = {
     "password",
+    "password_hash",
     "passwd",
     "secret",
+    "secret_value",
+    "secret_key",
+    "secret_material",
     "client_secret",
     "access_token",
     "refresh_token",
+    "id_token",
+    "token",
     "api_key",
     "authorization",
     "credential",
     "credentials",
+    "private_key",
+    "privatekey",
+    "bearer_token",
+    "cookie",
+    "session_cookie",
+    "session_token",
+    "database_url",
+    "connection_string",
+    "smtp_password",
 }
 _SCOPE = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
