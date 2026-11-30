@@ -38,6 +38,9 @@ async def test_filesystem_storage_round_trip_and_rejects_traversal(tmp_path) -> 
     key = str(uuid4())
     assert await storage.put(key, b"payload")
     assert await storage.get(key) == b"payload"
+    with pytest.raises(FileExistsError):
+        await storage.put(key, b"replacement")
+    assert await storage.get(key) == b"payload"
     with pytest.raises(ValueError):
         await storage.get("../etc/passwd")
 
