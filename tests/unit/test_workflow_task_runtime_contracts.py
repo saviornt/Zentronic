@@ -81,10 +81,13 @@ def test_handler_registry_resolves_only_with_required_delegated_scopes() -> None
     )
 
     assert registry.get(WorkflowTaskType.TRANSFORM) is handler
-    assert registry.resolve(
-        WorkflowTaskType.TRANSFORM,
-        frozenset({"workflow:execute"}),
-    ) is handler
+    assert (
+        registry.resolve(
+            WorkflowTaskType.TRANSFORM,
+            frozenset({"workflow:execute"}),
+        )
+        is handler
+    )
     with pytest.raises(PermissionError, match="not delegated"):
         registry.resolve(WorkflowTaskType.TRANSFORM, frozenset())
 
