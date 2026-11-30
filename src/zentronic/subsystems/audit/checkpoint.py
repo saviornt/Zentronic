@@ -93,9 +93,7 @@ def create_signed_export(events: list[Any], private_key_pem: bytes) -> dict[str,
     }
 
 
-def verify_signed_export(
-    document: dict[str, Any], public_key_pem: bytes
-) -> tuple[bool, str]:
+def verify_signed_export(document: dict[str, Any], public_key_pem: bytes) -> tuple[bool, str]:
     """Verify the checkpoint signature, exported event chain, and signed head metadata."""
     public_key = serialization.load_pem_public_key(public_key_pem)
     if not isinstance(public_key, Ed25519PublicKey):
@@ -115,7 +113,7 @@ def verify_signed_export(
     try:
         signature = base64.b64decode(signature_text, validate=True)
         public_key.verify(signature, _canonical_json(checkpoint))
-    except (ValueError, TypeError, InvalidSignature):
+    except ValueError, TypeError, InvalidSignature:
         return False, "Audit checkpoint signature is invalid"
 
     previous_hash = _GENESIS_HASH
@@ -138,7 +136,7 @@ def verify_signed_export(
                 created_at=created_at,
                 previous_hash=item["previous_hash"],
             )
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             return False, "Audit export contains a malformed event"
         if item["previous_hash"] != previous_hash or item["event_hash"] != expected:
             return False, "Exported audit event chain is invalid"
