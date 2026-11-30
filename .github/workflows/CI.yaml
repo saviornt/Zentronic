@@ -94,7 +94,7 @@ jobs:
           export BACKUP_DIR="$PWD/var/backups"
           export PGPASSFILE="$RUNNER_TEMP/zentronic.pgpass"
           mkdir -p "$BACKUP_DIR"
-          printf 'localhost:5432:zentronic:zentronic:ci-only-password\nlocalhost:5432:zentronic_restore:zentronic:ci-only-password\n' > "$PGPASSFILE"
+          printf 'localhost:5432:zentronic:zentronic:ci-only-password\nlocalhost:5432:zentronic_restore:zentronic:ci-only-password\nlocalhost:5432:postgres:zentronic:ci-only-password\n' > "$PGPASSFILE"
           chmod 600 "$PGPASSFILE"
           marker_id="$(python -c 'import uuid; print(uuid.uuid4())')"
           docker run --rm --network host --user "$(id -u):$(id -g)" \
