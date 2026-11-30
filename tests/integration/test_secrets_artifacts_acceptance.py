@@ -467,7 +467,9 @@ async def test_historical_secret_key_restore_and_database_rotation(tmp_path) -> 
         async with container.session_factory() as session, session.begin():
             with pytest.raises(ValueError, match="restore the required key"):
                 await container.secret_service.read(
-                    session, principal, secret_id=secret_id
+                    session,
+                    principal,
+                    secret_id=secret_id,
                 )
             unchanged_ciphertext = await session.scalar(
                 select(SecretRecord.ciphertext).where(SecretRecord.id == secret_id)
