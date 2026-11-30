@@ -20,7 +20,16 @@ class WorkflowTaskType(StrEnum):
 
 
 class WorkflowTaskDefinition(BaseModel):
-    """Declarative task node; execution requires a separately registered handler."""
+    """Declarative task node; execution requires a separately registered handler.
+
+    Attributes:
+        id: Stable identifier unique within the workflow definition.
+        type: Declared handler type for the task.
+        depends_on: Direct task dependencies that must complete before dispatch.
+        parameters: JSON-compatible, handler-specific task configuration.
+        timeout_seconds: Optional per-task execution deadline in seconds.
+
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -32,7 +41,18 @@ class WorkflowTaskDefinition(BaseModel):
 
 
 class WorkflowDefinitionDocument(BaseModel):
-    """Canonical portable definition stored in an immutable workflow version."""
+    """Canonical portable definition stored in an immutable workflow version.
+
+    Attributes:
+        schema_version: Supported version of the portable definition schema.
+        name: Human-readable workflow name.
+        description: Optional workflow description.
+        input_schema: JSON Schema describing workflow input.
+        output_schema: JSON Schema describing workflow output.
+        tasks: Ordered task nodes that form the workflow dependency graph.
+        max_concurrency: Maximum number of active task nodes for one execution.
+
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
