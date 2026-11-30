@@ -689,9 +689,7 @@ class WorkflowExecutionCoordinator:
             raise WorkflowExecutionTransitionError(
                 f"Workflow task cannot start from task={task.status}, attempt={attempt.status}"
             )
-        await self.start_execution_from_worker(
-            session, principal, execution_id=execution.id
-        )
+        await self.start_execution_from_worker(session, principal, execution_id=execution.id)
         now = datetime.now(UTC)
         task.status = "running"
         task.started_at = task.started_at or now
