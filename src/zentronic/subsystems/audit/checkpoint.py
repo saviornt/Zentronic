@@ -95,6 +95,8 @@ def create_signed_export(events: list[Any], private_key_pem: bytes) -> dict[str,
 
 def verify_signed_export(document: dict[str, Any], public_key_pem: bytes) -> tuple[bool, str]:
     """Verify the checkpoint signature, exported event chain, and signed head metadata."""
+    if not isinstance(document, dict):
+        return False, "Audit export must be a JSON object"
     public_key = serialization.load_pem_public_key(public_key_pem)
     if not isinstance(public_key, Ed25519PublicKey):
         raise ValueError("Audit checkpoint verification key must be Ed25519")
