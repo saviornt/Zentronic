@@ -43,13 +43,37 @@ class TaskExecutionContext:
 TaskHandler = Callable[[TaskExecutionContext, dict[str, Any]], Awaitable[None]]
 
 
+@dataclass(frozen=True, slots=True)
+class TaskHandlerRegistration:
+    """Operator-registered handler contract with required delegated scopes."""
+
+    handler: TaskHandler
+    required_scopes: tuple[str, ...]
+    allowed_execution_targets: tuple[str, ...] = ("platform",)
+
+    def __post_init__(self) -> None:
+        """Reject empty handlers, malformed scopes, and unknown target types."""
+        import re
+
+        scope_pattern = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
+        if not callable(self.handler):
+            raise ValueError("Task handler must be callable")
+        if any(not scope_pattern.fullmatch(scope) for scope in self.required_scopes):
+            raise ValueError("Task handler required scopes are invalid")
+        if not self.allowed_execution_targets or any(
+            target not in {"platform", "harness"}
+            for target in self.allowed_execution_targets
+        ):
+            raise ValueError("Task handler execution targets are invalid")
+
+
 class TaskWorker:
     """Claim, execute outside transactions, and persist task outcomes."""
 
     def __init__(
         self,
         factory: async_sessionmaker[AsyncSession],
-        handlers: dict[str, TaskHandler],
+        handlers: dict[str, TaskHandlerRegistration],
         *,
         worker_id: str,
         lease_seconds: int = 60,
@@ -152,14 +176,22 @@ class TaskWorker:
             self._heartbeat(task_id, stopped, cancellation_requested)
         )
         try:
-            handler = self._handlers.get(task_type)
+            registration = self._handlers.get(task_type)
+            target_type = task.execution_target.partition(":")[0]
             if not target_available:
                 error_code = "HARNESS_UNAVAILABLE"
-            elif handler is None:
+            elif registration is None:
                 error_code = "HANDLER_NOT_REGISTERED"
+            elif target_type not in registration.allowed_execution_targets:
+                error_code = "TASK_TARGET_NOT_ALLOWED"
+            elif any(
+                scope not in execution_context.delegated_scopes
+                for scope in registration.required_scopes
+            ):
+                error_code = "TASK_DELEGATION_INSUFFICIENT"
             else:
                 try:
-                    await handler(execution_context, payload)
+                    await registration.handler(execution_context, payload)
                 except asyncio.CancelledError:
                     error_code = "TASK_CANCELLED"
                 except Exception as exc:
