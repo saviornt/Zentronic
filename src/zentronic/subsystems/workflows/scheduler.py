@@ -51,6 +51,7 @@ class WorkflowTaskScheduler:
             coordinator: Workflow state owner used to validate execution transitions.
             handler_registry: Allow-list of installed task handlers and delegated scopes.
             planner: Optional deterministic planner; defaults to the standard planner.
+
         """
         self._task_submission = task_submission
         self._coordinator = coordinator
@@ -78,6 +79,7 @@ class WorkflowTaskScheduler:
             KeyError: If the execution or its published workflow version is unavailable.
             ValueError: If persisted task rows disagree with the immutable definition or
                 an attempt limit has been exhausted.
+
         """
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
