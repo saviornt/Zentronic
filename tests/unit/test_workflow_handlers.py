@@ -1,5 +1,6 @@
 """Unit tests for explicit Workflow task handler registration."""
 
+import asyncio
 from uuid import uuid4
 
 import pytest
@@ -39,6 +40,7 @@ def _context() -> WorkflowTaskExecutionContext:
         input_data={},
         workflow_context={},
         delegated_scopes=frozenset({"workflow:execute"}),
+        cancellation_requested=asyncio.Event(),
     )
 
 
@@ -82,8 +84,12 @@ def test_registry_rejects_duplicates_invalid_scopes_and_runtime_mutation() -> No
 
 
 def test_context_rejects_undelegated_scope() -> None:
+    context = _context()
     with pytest.raises(PermissionError, match="lacks the required"):
-        _context().require_scope("secret:read")
+        context.require_scope("secret:read")
+    context.cancellation_requested.set()
+    with pytest.raises(asyncio.CancelledError):
+        context.raise_if_cancelled()
 
 
 def test_registry_rejects_definitions_with_unavailable_task_types() -> None:
