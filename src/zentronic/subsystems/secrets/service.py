@@ -71,9 +71,7 @@ class SecretService:
                 resource_id=resource_id,
             )
         except AuthorizationDenied:
-            await self._record_denial(
-                session, principal, action=action, request_id=request_id
-            )
+            await self._record_denial(session, principal, action=action, request_id=request_id)
             raise
 
     async def create(
@@ -90,9 +88,7 @@ class SecretService:
             raise ValueError("Secret name contains unsupported characters")
         if not value or len(value) > 1_048_576:
             raise ValueError("Secret value must contain between 1 byte and 1 MiB")
-        await self._authorize(
-            session, principal, action="create", request_id=request_id
-        )
+        await self._authorize(session, principal, action="create", request_id=request_id)
         existing = await session.scalar(
             select(SecretRecord.id).where(
                 SecretRecord.organization_id == principal.organization_id,
@@ -142,9 +138,7 @@ class SecretService:
             )
         )
         if record is None:
-            await self._record_denial(
-                session, principal, action="read", request_id=request_id
-            )
+            await self._record_denial(session, principal, action="read", request_id=request_id)
             raise KeyError("Secret not found")
         await self._authorize(
             session,
@@ -200,9 +194,7 @@ class SecretService:
             .with_for_update()
         )
         if record is None:
-            await self._record_denial(
-                session, principal, action="update", request_id=request_id
-            )
+            await self._record_denial(session, principal, action="update", request_id=request_id)
             raise KeyError("Secret not found")
         await self._authorize(
             session,
@@ -245,9 +237,7 @@ class SecretService:
             .with_for_update()
         )
         if record is None:
-            await self._record_denial(
-                session, principal, action="delete", request_id=request_id
-            )
+            await self._record_denial(session, principal, action="delete", request_id=request_id)
             raise KeyError("Secret not found")
         await self._authorize(
             session,
