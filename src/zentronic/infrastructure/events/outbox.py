@@ -6,7 +6,7 @@ import binascii
 import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from uuid import UUID
 
 from sqlalchemy import delete, or_, select
@@ -18,6 +18,7 @@ from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.observability.metrics import OUTBOX_DELIVERIES
 
 
+@runtime_checkable
 class EventTransport(Protocol):
     """Transport adapter; delivery is at-least-once and keyed by immutable event ID."""
 
