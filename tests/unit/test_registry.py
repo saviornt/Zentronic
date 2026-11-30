@@ -193,7 +193,7 @@ async def test_registry_rolls_back_module_when_initialize_fails() -> None:
     with pytest.raises(RuntimeError, match="initialization failed"):
         await registry.initialize_and_start(object())
 
-    assert dependency.events == ["initialize", "start", "stop"]
+    assert dependency.events == ["initialize", "stop"]
     assert failing.events == ["initialize", "resource_acquired", "stop"]
     assert await registry.health() == {
         "dependency": {"state": "registered", "healthy": False},
