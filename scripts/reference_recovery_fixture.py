@@ -18,8 +18,12 @@ from zentronic.infrastructure.database.models_security import (
     SecretRecord,
 )
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.infrastructure.security.mfa import totp_code
 from zentronic.infrastructure.security.passwords import hash_password
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
+
+from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.identity.security import MFAService
 
 ORG_ID = UUID("c885656d-42fc-4dce-b2b7-29baeb3396a5")
 USER_ID = UUID("3585aae5-930a-473d-b0e8-c4b58813e36f")
@@ -31,8 +35,8 @@ MARKER = b"synthetic reference recovery marker"
 CONTEXT = f"zentronic:secret:{ORG_ID}:{SECRET_ID}".encode("ascii")
 
 
-async def _run(mode: str, storage_root: Path, key_file: Path) -> None:
-    encryption = LocalEncryptedSecrets(key_file.read_text().strip(), key_id="reference")
+async def _run(mode: str, storage_root: Path, key_file: Path, key_id: str, totp_seed: Path) -> None:
+    encryption = LocalEncryptedSecrets(key_file.read_text().strip(), key_id=key_id)
     storage = FilesystemStorage(storage_root)
     engine = create_database_engine(get_settings())
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -81,6 +85,16 @@ async def _run(mode: str, storage_root: Path, key_file: Path) -> None:
                         ),
                     )
                 )
+                factor = await MFAService(encryption).begin_totp_enrollment(
+                    session, user_id=USER_ID
+                )
+                totp_seed.write_text(factor, encoding="ascii")
+                await AuditService().record(
+                    session,
+                    action="reference.recovery.seeded",
+                    outcome="success",
+                    organization_id=ORG_ID,
+                )
                 return
 
             version = await session.get(ArtifactVersion, VERSION_ID)
@@ -98,6 +112,15 @@ async def _run(mode: str, storage_root: Path, key_file: Path) -> None:
                 raise RuntimeError("Restored artifact bytes do not match their database metadata")
             if encryption.decrypt(secret.ciphertext, context=CONTEXT) != MARKER:
                 raise RuntimeError("Restored key does not recover the database secret")
+            # Keep the recovered factor pending so the same authenticator can
+            # prove recovery both before and after key rotation.
+            async with session.begin_nested() as proof:
+                await MFAService(encryption).confirm_totp_enrollment(
+                    session,
+                    user_id=USER_ID,
+                    code=totp_code(totp_seed.read_text(encoding="ascii")),
+                )
+                await proof.rollback()
     finally:
         await engine.dispose()
 
@@ -108,8 +131,10 @@ def main() -> None:
     parser.add_argument("mode", choices=("seed", "verify"))
     parser.add_argument("storage_root", type=Path)
     parser.add_argument("key_file", type=Path)
+    parser.add_argument("key_id")
+    parser.add_argument("totp_seed", type=Path)
     args = parser.parse_args()
-    asyncio.run(_run(args.mode, args.storage_root, args.key_file))
+    asyncio.run(_run(args.mode, args.storage_root, args.key_file, args.key_id, args.totp_seed))
 
 
 if __name__ == "__main__":
