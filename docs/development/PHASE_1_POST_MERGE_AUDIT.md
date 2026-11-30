@@ -3,8 +3,8 @@
 **Baseline branch:** `main`  
 **Baseline commit:** `55b4efee39c1db7c177d3af28053f06e8d0054db`  
 **Audit date:** 2026-11-30  
-**Current-main CI:** [Run #46344163879](https://github.com/saviornt/Zentronic/actions/runs/46344163879) — passed  
-**Remediation-head CI:** [Run #46351671047](https://github.com/saviornt/Zentronic/actions/runs/46351429024) — passed (55 tests)  
+**Pre-merge main baseline CI:** [Run #46344163879](https://github.com/saviornt/Zentronic/actions/runs/46344163879) — passed; post-merge current-main CI remains required  
+**Remediation-head CI:** [Run #46351671047](https://github.com/saviornt/Zentronic/actions/runs/46351671047) — passed (55 tests)  
 **PR #19 lifecycle-health CI:** [Run #46372719374](https://github.com/saviornt/Zentronic/actions/runs/46372719374) — passed on current PR #19 head  
 **PR #20 service-principal boundary CI:** [Run #46373335590](https://github.com/saviornt/Zentronic/actions/runs/46373335590) — passed on current PR #20 head  
 **PR #21 signed audit export CI:** [Run #46374386885](https://github.com/saviornt/Zentronic/actions/runs/46374386885) — passed on head `3916ee1596c6a3c9583a6e284fe91483e541f42b`  
