@@ -97,12 +97,18 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
                     "schema_version": "1.0",
                     "name": "Sequential flow",
                     "tasks": [
-                        {"id": "first", "type": "transform", "parameters": {"assign": {"value": "input.value"}}},
+                        {
+                            "id": "first",
+                            "type": "transform",
+                            "parameters": {"assign": {"value": "input.value"}},
+                        },
                         {
                             "id": "second",
                             "type": "transform",
                             "depends_on": ["first"],
-                            "parameters": {"assign": {"previous_value": "tasks.first.output.value"}},
+                            "parameters": {
+                                "assign": {"previous_value": "tasks.first.output.value"}
+                            },
                         },
                     ],
                 },
