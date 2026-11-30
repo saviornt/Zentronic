@@ -116,6 +116,7 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
 
             result = await scheduler.schedule_ready_tasks(
                 session,
+                Principal(user.id, organization.id),
                 execution_id=execution.execution_id,
             )
 

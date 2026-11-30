@@ -53,6 +53,7 @@ class WorkflowTaskScheduler:
     async def schedule_ready_tasks(
         self,
         session: AsyncSession,
+        principal: Principal,
         *,
         execution_id: UUID,
     ) -> WorkflowTaskSchedulingResult:
@@ -68,7 +69,6 @@ class WorkflowTaskScheduler:
             raise ValueError(
                 "Service-initiated Workflow scheduling requires the service-principal path"
             )
-        principal = Principal(execution.created_by_user_id, execution.organization_id)
         await self._coordinator.queue_execution(
             session,
             principal,

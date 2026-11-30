@@ -16,7 +16,7 @@ from zentronic.infrastructure.database.models_workflows import (
     WorkflowVersionRecord,
 )
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.workflows.definitions import WorkflowDefinitionDocument
 from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
@@ -271,6 +271,8 @@ class WorkflowExecutionCoordinator:
         )
         if execution is None:
             raise KeyError("Workflow execution not found")
+        if execution.created_by_user_id != principal.user_id:
+            raise AuthorizationDenied("Only the initiating user may queue this execution")
         await self._authorization.authorize(
             session,
             principal,
