@@ -1,10 +1,15 @@
 """PostgreSQL acceptance coverage for transactional outbox delivery and deduplication."""
 
 import asyncio
+import json
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 import os
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -22,29 +27,61 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-class FailOnceTransport:
-    """Transport that fails once to exercise persisted retry state."""
+class ReferenceHTTPTransport:
+    """Deliver a JSON event to a disposable HTTP receiver."""
 
-    def __init__(self) -> None:
-        """Start counting publish attempts at zero."""
-
-        self.calls = 0
+    def __init__(self, endpoint: str) -> None:
+        """Set the loopback endpoint for the reference transport."""
+        self._endpoint = endpoint
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
-        """Fail the first publish attempt so the dispatcher must retry."""
+        """Require the reference receiver to acknowledge delivery with an HTTP success."""
+        async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
+            response = await client.post(
+                self._endpoint,
+                json={"event_id": str(event_id), "event_type": event_type, "payload": payload},
+            )
+            response.raise_for_status()
 
-        self.calls += 1
-        if self.calls == 1:
-            raise RuntimeError("temporary transport failure")
+
+@pytest.fixture
+def reference_event_receiver() -> Iterator[tuple[str, list[dict[str, object]]]]:
+    """Reject the first delivery and acknowledge the next over an actual loopback socket."""
+    received: list[dict[str, object]] = []
+
+    class Receiver(BaseHTTPRequestHandler):
+        """Collect reference delivery attempts in memory."""
+
+        def do_POST(self) -> None:
+            """Read the event envelope and return the next acknowledgement result."""
+            received.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(503 if len(received) == 1 else 204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            """Keep synthetic receiver access logs out of the test output."""
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Receiver) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/events", received
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
 
 
 @pytest.mark.asyncio
-async def test_outbox_dispatch_retries_and_persists_delivery() -> None:
+async def test_outbox_dispatch_retries_and_persists_delivery(
+    reference_event_receiver: tuple[str, list[dict[str, object]]],
+) -> None:
     """A transient publish failure is retried and then marked delivered."""
     engine = create_database_engine(get_settings())
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     event_id = uuid4()
-    transport = FailOnceTransport()
+    endpoint, received = reference_event_receiver
+    transport = ReferenceHTTPTransport(endpoint)
     dispatcher = OutboxDispatcher(factory, transport, lease_seconds=10, max_attempts=3)
     try:
         async with factory() as session, session.begin():
@@ -62,7 +99,7 @@ async def test_outbox_dispatch_retries_and_persists_delivery() -> None:
             assert event is not None
             assert event.status == "pending"
             assert event.attempts == 1
-            assert event.last_error == "RuntimeError"
+            assert event.last_error == "HTTPStatusError"
             event.available_at = datetime.now(UTC) - timedelta(seconds=1)
 
         assert await dispatcher.dispatch_once() == 1
@@ -72,7 +109,17 @@ async def test_outbox_dispatch_retries_and_persists_delivery() -> None:
             assert event.status == "delivered"
             assert event.attempts == 2
             assert event.lease_token is None
-            assert transport.calls == 2
+            assert (
+                received
+                == [
+                    {
+                        "event_id": str(event_id),
+                        "event_type": "test.delivery",
+                        "payload": {"message": "safe-to-retry"},
+                    }
+                ]
+                * 2
+            )
     finally:
         await engine.dispose()
 
