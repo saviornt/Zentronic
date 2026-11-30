@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(
 class StealLeaseTransport:
     """Simulate a later dispatcher taking ownership while publish is in flight."""
 
-    def __init__(self, factory: async_sessionmaker) -> None:
+    def __init__(self, factory: async_sessionmaker[AsyncSession]) -> None:
         self.factory = factory
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
