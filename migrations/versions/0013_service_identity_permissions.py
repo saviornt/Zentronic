@@ -8,7 +8,10 @@ down_revision = "0012_service_identities"
 branch_labels = None
 depends_on = None
 
-_PERMISSION_KEYS = ["service_identity:create","service_identity:read","service_identity:rotate","service_identity:revoke"]
+_PERMISSION_KEYS = [
+    "service_identity:create", "service_identity:read",
+    "service_identity:rotate", "service_identity:revoke",
+]
 
 
 def upgrade() -> None:
@@ -32,7 +35,10 @@ def upgrade() -> None:
         SELECT gen_random_uuid(), role.id, permission.id
         FROM security_roles AS role
         JOIN security_permissions AS permission
-          ON permission.permission_key IN ('service_identity:create', 'service_identity:read', 'service_identity:rotate', 'service_identity:revoke')
+          ON permission.permission_key IN (
+              'service_identity:create', 'service_identity:read',
+              'service_identity:rotate', 'service_identity:revoke'
+          )
         WHERE role.name = 'organization-admin' AND role.is_system = TRUE
         ON CONFLICT (role_id, permission_id) DO NOTHING
         """
@@ -48,7 +54,10 @@ def downgrade() -> None:
         WHERE link.role_id = role.id
           AND link.permission_id = permission.id
           AND role.name = 'organization-admin'
-          AND permission.permission_key IN ('service_identity:create', 'service_identity:read', 'service_identity:rotate', 'service_identity:revoke')
+          AND permission.permission_key IN (
+              'service_identity:create', 'service_identity:read',
+              'service_identity:rotate', 'service_identity:revoke'
+          )
         """
     )
     op.execute(
