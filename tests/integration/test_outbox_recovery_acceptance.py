@@ -13,7 +13,10 @@ from zentronic.infrastructure.database.models import OutboxEvent
 from zentronic.infrastructure.events.outbox import Outbox, OutboxDispatcher
 
 
-LEASE_SENTINEL = "newer-owner-token"  # nosec B105 - deterministic test lease marker\n\n\npytestmark = pytest.mark.skipif(
+LEASE_SENTINEL = "newer-owner-token"  # nosec B105 - deterministic test lease marker
+
+
+pytestmark = pytest.mark.skipif(
     not os.environ.get("ZENTRONIC_DATABASE_URL"),
     reason="Outbox recovery acceptance tests require PostgreSQL",
 )
