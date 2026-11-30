@@ -45,11 +45,14 @@ def issue_access_token(
     *,
     subject: str,
     scopes: tuple[str, ...],
+    principal_type: str = "service",
     now: datetime | None = None,
 ) -> str:
     """Issue a short-lived access token with explicit identity and scope claims."""
     if not subject or len(subject) > 255:
         raise ValueError("Token subject must be non-empty and bounded")
+    if principal_type != "service":
+        raise ValueError("Only service identities may receive API access tokens")
     normalized_scopes = tuple(sorted(set(scopes)))
     if any(not scope or len(scope) > 160 or any(char.isspace() for char in scope) for scope in normalized_scopes):
         raise ValueError("Token scopes must be non-empty bounded atoms")
@@ -65,6 +68,7 @@ def issue_access_token(
         "exp": issued_at + policy.access_ttl,
         "jti": str(uuid4()),
         "typ": "access",
+        "principal_type": principal_type,
         "scope": " ".join(normalized_scopes),
     }
     return jwt.encode(
@@ -101,6 +105,7 @@ def verify_access_token(policy: TokenPolicy, token: str) -> dict[str, Any]:
         or not claims["sub"]
         or not isinstance(claims.get("jti"), str)
         or not isinstance(claims.get("scope"), str)
+        or claims.get("principal_type") != "service"
     ):
         raise jwt.InvalidTokenError("Invalid access-token claims")
     issued_at = claims.get("iat")
