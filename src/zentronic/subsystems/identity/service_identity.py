@@ -17,7 +17,11 @@ from zentronic.infrastructure.database.models_security import (
 )
 from zentronic.infrastructure.security.tokens import TokenPolicy, issue_access_token
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal, ServicePrincipal
+from zentronic.subsystems.authorization.policy import (
+    AuthorizationDenied,
+    Principal,
+    ServicePrincipal,
+)
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 
 
