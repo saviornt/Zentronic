@@ -16,7 +16,7 @@ from zentronic.infrastructure.database.models_security import (
 )
 from zentronic.infrastructure.security.tokens import TokenPolicy, issue_access_token
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.policy import Principal, ServicePrincipal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 
 _SCOPE = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
@@ -231,6 +231,29 @@ class ServiceIdentityService:
             outcome="success",
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
+        )
+
+    async def resolve_active_principal(
+        self,
+        session: AsyncSession,
+        *,
+        service_identity_id: UUID,
+        scopes: frozenset[str],
+    ) -> ServicePrincipal | None:
+        """Resolve a token subject only while its persisted service identity is active."""
+        identity = await session.scalar(
+            select(ServiceIdentity).where(
+                ServiceIdentity.id == service_identity_id,
+                ServiceIdentity.is_active.is_(True),
+                ServiceIdentity.revoked_at.is_(None),
+            )
+        )
+        if identity is None:
+            return None
+        return ServicePrincipal(
+            service_identity_id=identity.id,
+            organization_id=identity.organization_id,
+            scopes=scopes,
         )
 
     async def issue_token(
