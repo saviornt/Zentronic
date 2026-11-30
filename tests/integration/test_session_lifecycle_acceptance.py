@@ -45,7 +45,7 @@ async def test_session_rotation_preserves_absolute_expiry_and_revokes_other_sess
     async with app.router.lifespan_context(app):
         container = app.state.container
         async with container.session_factory() as session, session.begin():
-            user = await container.identity.create_user(
+            await container.identity.create_user(
                 session,
                 email=email,
                 password=password,
