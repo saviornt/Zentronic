@@ -13,6 +13,7 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models import OutboxEvent
+from zentronic.infrastructure.database.models_identity import AuditEvent
 from zentronic.infrastructure.database.models_security import PasswordResetToken
 from zentronic.infrastructure.email.outbox import PASSWORD_RESET_EVENT, SMTPOutboxTransport
 
@@ -63,6 +64,7 @@ async def test_password_reset_expiry_and_request_throttle_boundary(tmp_path) -> 
             )
             user_id = user.id
 
+        audit_started_at = datetime.now(UTC)
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, client=(client_ip, 12345)),
             base_url="http://zentronic.test",
@@ -141,3 +143,29 @@ async def test_password_reset_expiry_and_request_throttle_boundary(tmp_path) -> 
                 candidate for candidate in events if candidate.payload.get("recipient") == email
             ]
             assert len(deliveries) == 3
+            audit_events = list(
+                (
+                    await session.scalars(
+                        select(AuditEvent)
+                        .where(
+                            AuditEvent.action == "identity.password_reset.requested",
+                            AuditEvent.created_at >= audit_started_at,
+                        )
+                        .order_by(AuditEvent.created_at)
+                    )
+                ).all()
+            )
+            assert [event.outcome for event in audit_events] == [
+                "success",
+                "success",
+                "success",
+                "denied",
+            ]
+            completion_event = await session.scalar(
+                select(AuditEvent).where(
+                    AuditEvent.action == "identity.password_reset.completed",
+                    AuditEvent.created_at >= audit_started_at,
+                )
+            )
+            assert completion_event is not None
+            assert completion_event.outcome == "failure"
