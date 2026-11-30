@@ -383,7 +383,7 @@ async def test_cross_tenant_secret_api_denial_is_audited_after_http_response(tmp
 
 
 @pytest.mark.asyncio
-async def test_historical_secret_key_restore_and_database_rotation(tmp_path) -> None:
+async def test_historical_secret_key_restore_and_reencrypt(tmp_path) -> None:
     """A restored historical key recovers persisted data before safe v2 re-encryption."""
     database_url = SecretStr(os.environ["ZENTRONIC_DATABASE_URL"])
     old_key = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
@@ -438,7 +438,7 @@ async def test_historical_secret_key_restore_and_database_rotation(tmp_path) -> 
                     action=action,
                     resource_type="secret",
                 )
-                for action in ("create", "read")
+                for action in ("create", "read", "update")
             )
             await session.flush()
             principal = Principal(user.id, organization.id)
@@ -488,10 +488,13 @@ async def test_historical_secret_key_restore_and_database_rotation(tmp_path) -> 
                 secret_id=secret_id,
             )
             assert recovered_value == original_value
-            rotated_count, _ = await container.secret_service.rotate_encryption_batch(
-                session, limit=100
+            rotated_secret = await container.secret_service.update(
+                session,
+                principal,
+                secret_id=secret_id,
+                value=original_value,
             )
-            assert rotated_count == 1
+            assert rotated_secret.version == 2
             rotated_ciphertext = await session.scalar(
                 select(SecretRecord.ciphertext).where(SecretRecord.id == secret_id)
             )
