@@ -67,7 +67,46 @@ async def test_audit_events_commit_and_rollback_with_the_protected_transaction()
             assert committed is not None
             assert committed.outcome == "success"
             assert committed.detail == "rotated_records=1"
+            assert committed.previous_hash == "0" * 64
+            assert len(committed.event_hash) == 64
             assert rolled_back is None
+            assert await audit.verify_integrity(session) is True
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ("update", "delete"))
+async def test_audit_events_reject_mutation_and_preserve_chain(operation: str) -> None:
+    """Database triggers prevent ordinary update/delete paths from rewriting history."""
+    from sqlalchemy import delete, update
+    from sqlalchemy.exc import SQLAlchemyError
+
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    audit = AuditService()
+    action = f"acceptance.immutable.{uuid4().hex}"
+    try:
+        async with factory() as session, session.begin():
+            event = await audit.record(session, action=action, outcome="success")
+            event_id = event.id
+
+        with pytest.raises(SQLAlchemyError, match="append-only"):
+            async with factory() as session, session.begin():
+                statement = (
+                    update(AuditEvent)
+                    .where(AuditEvent.id == event_id)
+                    .values(detail="rotated_records=9")
+                    if operation == "update"
+                    else delete(AuditEvent).where(AuditEvent.id == event_id)
+                )
+                await session.execute(statement)
+
+        async with factory() as session:
+            persisted = await session.get(AuditEvent, event_id)
+            assert persisted is not None
+            assert persisted.action == action
+            assert await audit.verify_integrity(session) is True
     finally:
         await engine.dispose()
 
