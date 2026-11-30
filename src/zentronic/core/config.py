@@ -163,6 +163,19 @@ class Settings(BaseSettings):
             and "PRIVATE KEY" not in self.jwt_signing_key.get_secret_value()
         ):
             raise ValueError("Asymmetric JWT signing key must be a PEM private key")
+
+        if self.jwt_signing_key is not None and self.jwt_algorithm.startswith("HS"):
+            active_verification_key = self.jwt_verification_keys.get(self.jwt_active_key_id)
+            if active_verification_key is not None and active_verification_key.get_secret_value() != self.jwt_signing_key.get_secret_value():
+                raise ValueError("Active HMAC verification key must match the signing key")
+        if self.jwt_signing_key is not None and self.jwt_algorithm.startswith(("RS", "ES")):
+            if self.jwt_active_key_id not in self.jwt_verification_keys:
+                raise ValueError("Active asymmetric JWT public key is required")
+            if "PUBLIC KEY" not in self.jwt_verification_keys[self.jwt_active_key_id].get_secret_value():
+                raise ValueError("Active asymmetric JWT verification key must be a PEM public key")
+        for key_id in self.jwt_verification_keys:
+            if not key_id or len(key_id) > 64 or any(not (char.isalnum() or char in "_-") for char in key_id):
+                raise ValueError("JWT verification key ID is invalid")
         if self.otlp_endpoint is not None:
             parsed_otlp = urlsplit(self.otlp_endpoint)
             if parsed_otlp.scheme not in {"http", "https"} or not parsed_otlp.netloc:
