@@ -447,7 +447,7 @@ The initial `transform` handler supports deterministic field projection only. It
 `parameters` object must contain exactly one `assign` object with 1-128 output fields.
 Each output field maps to one source path:
 
-- `input.<field>[.<nested-field>...]` reads from validated workflow input.
+- `input.<field>[.<nested-field>...]` reads from workflow input.
 - `tasks.<direct-dependency-id>.output.<field>[.<nested-field>...]` reads from a declared direct dependency's output.
 
 Output field names and path segments must be bounded identifiers. Missing source paths,
@@ -480,7 +480,7 @@ class WorkflowTaskHandler(Protocol):
     async def cancel(self, task_execution_id):
         ...
 
-    async def recover(self, task_execution, context):
+    async def recover(self, task_execution_id, task_definition, context):
         ...
 ```
 

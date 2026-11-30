@@ -1,6 +1,7 @@
 """Unit coverage for explicit Workflow task-handler registration and validation."""
 
-from uuid import UUID
+import asyncio
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -119,8 +120,6 @@ async def test_default_registry_exposes_only_the_real_transform_handler() -> Non
 @pytest.mark.asyncio
 async def test_transform_handler_projects_inputs_and_direct_dependency_outputs() -> None:
     """Transform performs bounded field projection without evaluating expressions."""
-    from uuid import uuid4
-
     from zentronic.subsystems.workflows.handlers import WorkflowTaskExecutionContext
 
     handler = WorkflowTransformTaskHandler()
@@ -157,8 +156,6 @@ async def test_transform_handler_projects_inputs_and_direct_dependency_outputs()
 @pytest.mark.asyncio
 async def test_transform_handler_rejects_undeclared_dependency_and_missing_path() -> None:
     """Transform cannot read undeclared task outputs or silently coerce missing values."""
-    from uuid import uuid4
-
     from zentronic.subsystems.workflows.handlers import WorkflowTaskExecutionContext
 
     handler = WorkflowTransformTaskHandler()
@@ -187,3 +184,31 @@ async def test_transform_handler_rejects_undeclared_dependency_and_missing_path(
     )
     with pytest.raises(ValueError, match="does not exist"):
         await handler.execute(missing, context)
+
+
+@pytest.mark.asyncio
+async def test_transform_handler_honors_cooperative_cancellation() -> None:
+    """A cancelled pure transform stops before reading or returning data."""
+    from zentronic.subsystems.workflows.handlers import WorkflowTaskExecutionContext
+
+    handler = WorkflowTransformTaskHandler()
+    task = WorkflowTaskDefinition(
+        id="copy",
+        type=WorkflowTaskType.TRANSFORM,
+        parameters={"assign": {"value": "input.value"}},
+    )
+    context = WorkflowTaskExecutionContext(
+        execution_id=uuid4(),
+        task_execution_id=uuid4(),
+        organization_id=uuid4(),
+        workflow_id=uuid4(),
+        workflow_version_id=uuid4(),
+        input_data={"value": 1},
+        context_data={},
+        task_outputs={},
+        cancellation_requested=asyncio.Event(),
+    )
+    context.cancellation_requested.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        await handler.execute(task, context)
