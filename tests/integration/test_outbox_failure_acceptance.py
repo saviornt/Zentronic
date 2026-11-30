@@ -198,13 +198,9 @@ async def test_outbox_terminal_failure_and_retention_are_bounded() -> None:
             assert "do not persist" not in (failed.last_error or "")
 
             outbox = Outbox()
-            assert await outbox.purge_delivered(
-                session, delivered_before=cutoff, limit=10
-            ) == 1
+            assert await outbox.purge_delivered(session, delivered_before=cutoff, limit=10) == 1
             assert await outbox.purge_failed(session, failed_before=cutoff, limit=10) == 1
-            assert await outbox.purge_processed(
-                session, processed_before=cutoff, limit=10
-            ) == 1
+            assert await outbox.purge_processed(session, processed_before=cutoff, limit=10) == 1
 
         async with factory() as session:
             assert await session.get(OutboxEvent, delivered_id) is None
