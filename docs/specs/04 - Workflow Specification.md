@@ -424,7 +424,7 @@ The task registry is extensible, but a task type is executable only when a real 
 | Task type | Staging | Purpose / dependency |
 |---|---|---|
 | `condition` | Phase 2 core | Evaluate the restricted deterministic expression language |
-| `transform` | Phase 2 core | Apply bounded, deterministic data transformations; no arbitrary Python or shell |
+| `transform` | Phase 2 core | Project bounded fields from workflow inputs or direct dependency outputs |
 | `parallel` | Phase 2 core | Coordinate independent workflow branches |
 | `loop` | Phase 2 core | Execute bounded iteration with explicit limits |
 | `wait` | Phase 2 core | Persist waiting state and resume from an authorized signal/condition |
@@ -442,6 +442,22 @@ The task registry is extensible, but a task type is executable only when a real 
 The initial core implementation does not need to ship every integration task type. Schema recognition alone does not mean a task type is supported: definitions using an unavailable handler must be rejected at validation/publication or explicitly marked unavailable without execution. No no-op, mock-as-production, or placeholder handler may be registered.
 
 The task type registry must allow future additions without requiring changes to the workflow definition's core structure.
+
+The initial `transform` handler supports deterministic field projection only. Its
+`parameters` object must contain exactly one `assign` object with 1-128 output fields.
+Each output field maps to one source path:
+
+- `input.<field>[.<nested-field>...]` reads from validated workflow input.
+- `tasks.<direct-dependency-id>.output.<field>[.<nested-field>...]` reads from a declared direct dependency's output.
+
+Output field names and path segments must be bounded identifiers. Missing source paths,
+unsupported source roots, references to non-dependencies, non-JSON values, and outputs
+larger than 1 MiB fail the task. The handler does not evaluate expressions, templates,
+Python, shell, or arbitrary code; it performs no external side effects. Its deterministic
+recovery behavior is to re-evaluate the same projection.
+
+This deliberately narrow first handler establishes safe execution semantics. Additional
+transform operations require explicit schema and specification changes before implementation.
 
 ### 6.2 Task handler contract
 
