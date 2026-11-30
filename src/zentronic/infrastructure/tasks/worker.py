@@ -27,6 +27,7 @@ class TaskExecutionContext:
     submitted_by_service_identity_id: UUID | None
     delegated_scopes: tuple[str, ...]
     attempt_number: int
+    cancellation_requested: asyncio.Event
 
     def require_scope(self, scope: str) -> None:
         """Fail closed when a handler attempts an operation not explicitly delegated."""
@@ -58,7 +59,12 @@ class TaskWorker:
         self._lease_seconds = lease_seconds
         self._queue = PostgresTaskQueue()
 
-    async def _heartbeat(self, task_id: UUID, stopped: asyncio.Event) -> None:
+    async def _heartbeat(
+        self,
+        task_id: UUID,
+        stopped: asyncio.Event,
+        cancellation_requested: asyncio.Event,
+    ) -> None:
         """Renew an owned lease until execution completes or ownership is lost."""
 
         interval = max(5, self._lease_seconds // 3)
@@ -68,6 +74,11 @@ class TaskWorker:
                 return
             except TimeoutError:
                 async with self._factory() as session, session.begin():
+                    if await self._queue.cancellation_requested(
+                        session, task_id=task_id, worker_id=self._worker_id
+                    ):
+                        cancellation_requested.set()
+                        return
                     renewed = await self._queue.renew(
                         session,
                         task_id=task_id,
@@ -80,6 +91,7 @@ class TaskWorker:
     async def run_once(self) -> bool:
         """Execute one available task; return False when the queue is empty."""
 
+        cancellation_requested = asyncio.Event()
         async with self._factory() as session, session.begin():
             await self._queue.recover_expired(session)
             task = await self._queue.claim(
@@ -117,6 +129,7 @@ class TaskWorker:
                 submitted_by_service_identity_id=task.submitted_by_service_identity_id,
                 delegated_scopes=tuple(task.delegated_scopes),
                 attempt_number=task.attempts,
+                cancellation_requested=cancellation_requested,
             )
             attempt = TaskAttempt(
                 task_id=task_id,
@@ -129,7 +142,9 @@ class TaskWorker:
             attempt_id = attempt.id
 
         stopped = asyncio.Event()
-        heartbeat = asyncio.create_task(self._heartbeat(task_id, stopped))
+        heartbeat = asyncio.create_task(
+            self._heartbeat(task_id, stopped, cancellation_requested)
+        )
         try:
             handler = self._handlers.get(task_type)
             if not target_available:
@@ -139,6 +154,8 @@ class TaskWorker:
             else:
                 try:
                     await handler(execution_context, payload)
+                except asyncio.CancelledError:
+                    error_code = "TASK_CANCELLED"
                 except Exception as exc:
                     error_code = type(exc).__name__
                 else:
