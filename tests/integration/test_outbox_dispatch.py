@@ -2,11 +2,10 @@
 
 import os
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
@@ -26,7 +25,9 @@ class FailOnceTransport:
     def __init__(self) -> None:
         self.calls = 0
 
-    async def publish(self, *, event_id, event_type, payload) -> None:
+    async def publish(
+        self, *, event_id: UUID, event_type: str, payload: dict[str, object]
+    ) -> None:
         self.calls += 1
         if self.calls == 1:
             raise RuntimeError("temporary transport failure")
@@ -79,7 +80,7 @@ async def test_inbox_deduplicates_event_per_consumer() -> None:
     event_id = uuid4()
     calls = 0
 
-    async def handler(session, payload: dict[str, object]) -> None:
+    async def handler(session: AsyncSession, payload: dict[str, object]) -> None:
         nonlocal calls
         calls += 1
 
