@@ -25,3 +25,185 @@
 - Keep Python annotations compatible with strict mypy. Run the relevant tests and repository CI gates, including Ruff formatting and lint, strict mypy, PostgreSQL migrations and integration tests, security checks, and the warnings-as-errors Sphinx build.
 - Apply least privilege and organization isolation. Keep credentials, reset tokens, and sensitive payloads out of logs, telemetry, fixtures, and evidence. Cover denied access and recovery behavior where applicable.
 - Record repository CI, reference deployment drills, and target-environment operational acceptance with separate evidence. A deployment checklist item requires evidence from the environment it applies to.
+
+## Mandatory autonomous development checkpoints
+
+Apply this checkpoint methodology to every development phase. Checkpoints A–G below describe the current foundation closeout and Phase 2 work. For later phases, derive the checkpoint scope and acceptance criteria from the governing phase plan and Milestones Task List. Keep the increment, PR stacking, review, notification, and post-merge rules in force.
+
+Organize the implementation and acceptance work into the following checkpoints.
+
+### Checkpoint A — Foundation closeout
+
+- Complete Issue #55 within its approved scope.
+- Complete Issue #85.
+- Reconcile all relevant implementation and documentation PRs.
+- Identify and explicitly document external deployment acceptance dependencies.
+- Prepare all repository-owned changes for integration into main.
+
+### Checkpoint B — Phase 2 integration baseline
+
+- Reconcile the existing Phase 2 PR stack.
+- Preserve accepted implementation from earlier and superseded PRs.
+- Complete Milestones 2.1 and 2.2 under Issues #56 and #57.
+- Validate the integrated registry, persistence and coordinator implementation.
+
+### Checkpoint C — Core Workflow execution
+
+- Complete Milestones 2.3 and 2.4 under Issues #58 and #59.
+- Complete conditional branch routing and skip propagation.
+- Complete parallel execution, bounded loops and immutable-version subworkflows.
+- Complete scheduler and worker recovery.
+- Complete Issue #90.
+- Preserve and validate replacement coverage from PR #50.
+
+### Checkpoint D — Failure management
+
+- Complete Milestone 2.5 under Issue #60.
+- Implement retry policies, timeout handling, idempotency, failure policies, compensation and ambiguous operation reconciliation.
+
+### Checkpoint E — Workflow interaction
+
+- Complete Milestone 2.6 under Issue #61.
+- Implement invocation APIs, triggers, signals, approvals, suspension, resumption and associated execution management.
+
+### Checkpoint F — Phase 2 acceptance
+
+- Complete Milestones 2.7 and 2.8 under Issues #62 and #63.
+- Complete execution identity, delegated authority, observability, security and API acceptance.
+- Perform comprehensive Phase 2 integration, recovery, architecture, security and documentation audits.
+- Resolve all repository-owned acceptance gaps.
+
+### Checkpoint G — Final integration and handoff
+
+- Prepare the final Phase 2 integration PR targeting main.
+- Validate all original Phase 2 objectives and acceptance criteria.
+- Prepare milestone and issue closeout documentation.
+- Establish the Phase 3 entry baseline.
+- Do not begin Phase 3 implementation before authorization.
+
+## Autonomous operation within checkpoints
+
+Work autonomously through each checkpoint without requiring maintainer intervention for every individual implementation increment.
+
+For each increment:
+
+1. Inspect the owning specification and existing implementation.
+2. Establish focused scope and acceptance criteria.
+3. Create the appropriate feature branch.
+4. Implement the feature, tests and documentation.
+5. Run all applicable local validation.
+6. Review the complete diff.
+7. Publish a focused GitHub pull request.
+8. Verify GitHub CI against the actual PR head.
+9. Investigate and resolve failures.
+10. Continue to the next eligible implementation increment.
+
+Do not stop merely because an individual PR is created or its CI passes.
+
+Continue until every applicable repository-owned requirement within the current checkpoint has been implemented and the checkpoint is ready for maintainer review.
+
+## Automatic PR stacking and dependency management
+
+Automatically create, publish and maintain focused stacked pull requests where dependencies justify stacking.
+
+- Use independent branches for independent changes.
+- Base dependent PRs on the correct prerequisite branch.
+- Record explicit dependencies and intended merge order in every PR description.
+- Keep PR scope independently reviewable.
+- Maintain an accurate record of branch ancestry and tested commit SHAs.
+- Avoid duplicate implementation across overlapping PRs.
+- Resolve integration conflicts through normal commits and focused PRs.
+- Never force-push, discard existing work or rewrite shared history without authorization.
+- Never commit directly to remote main.
+- Never merge without explicit maintainer authorization.
+
+Before declaring a checkpoint ready, validate the combined implementation, not merely the isolated PRs.
+
+Where practical, prepare a checkpoint integration candidate containing the complete cumulative implementation and run full CI against that candidate.
+
+Do not create redundant integration PRs when the existing stack already provides a correctly validated integration path.
+
+Ensure all checkpoint PRs are visible in GitHub's Pull Requests tab, have accurate descriptions, reference their tracking issues, and are ready for review. Remove draft status only when the PR is genuinely ready.
+
+Provide an exact merge order that preserves every dependent change. Do not instruct the maintainer to merge a parent PR and subsequently merge its child into an already-integrated branch without retargeting or reconciliation.
+
+## Checkpoint readiness criteria
+
+A checkpoint is ready for maintainer review only when:
+
+- All applicable repository-owned implementation requirements are addressed.
+- All required PRs have been published to GitHub.
+- All applicable local validation has passed.
+- Required GitHub CI checks have passed against the latest PR heads.
+- Combined implementation validation has passed.
+- PR ancestry, dependencies and merge order have been verified.
+- Implementation, security, architectural and documentation reviews have been completed.
+- Any external dependencies or deferred requirements are explicitly documented.
+- No known unresolved blocker prevents acceptance of the proposed checkpoint scope.
+
+Distinguish "ready for review and merge" from "merged and accepted."
+
+## Mandatory checkpoint notification
+
+When a checkpoint becomes ready for review, provide a prominent completion report using the heading:
+
+CHECKPOINT [LETTER] — READY FOR MAINTAINER REVIEW
+
+Include:
+
+- Checkpoint scope and objectives.
+- Completed implementation work.
+- GitHub PR numbers and clickable URLs.
+- Each PR's head branch, base branch and tested commit SHA.
+- Exact recommended merge order.
+- CI run links and actual results.
+- Combined integration validation results.
+- Acceptance criteria satisfied.
+- Remaining external dependencies or deferred requirements.
+- Issues eligible for closure after merged acceptance.
+- Decisions requiring maintainer approval.
+
+Include the repository's pull request page:
+
+https://github.com/saviornt/Zentronic/pulls
+
+Where supported, use Codex task-completion notifications to alert the maintainer that the checkpoint is ready.
+
+Do not claim that a notification was delivered unless the environment confirms delivery.
+
+Stop before performing unauthorized merges. Do not require individual approvals during ordinary implementation within a checkpoint.
+
+If independent work from another checkpoint can proceed safely without depending on unmerged changes, preserve it on appropriately isolated branches. Do not allow this to invalidate the completed checkpoint's acceptance evidence.
+
+## Post-merge continuation
+
+When the maintainer confirms that checkpoint PRs have been merged:
+
+1. Inspect GitHub and verify the actual merge results.
+2. Confirm that all intended changes reached the correct target branch.
+3. Run or verify full CI against the merged target.
+4. Perform the post-merge acceptance audit.
+5. Update the canonical Milestones Task List through a focused PR.
+6. Close eligible issues only after merged acceptance is demonstrated and closure is authorized.
+7. Reconcile subsequent branches with the accepted baseline.
+8. Begin the next checkpoint and continue autonomous implementation.
+
+If post-merge validation fails, remediate the affected checkpoint before accepting dependent work.
+
+Do not restart previously accepted implementation or repeat completed audits without an identified reason.
+
+## Blocking conditions
+
+Interrupt autonomous implementation only when:
+
+- Explicit maintainer authorization is required.
+- An architectural decision cannot safely be derived from governing specifications.
+- Required credentials or external deployment access are unavailable.
+- A material security or data-integrity risk requires intervention.
+- An unresolved dependency prevents further implementation.
+
+For each blocker, explain the exact cause, affected scope, available alternatives and required maintainer action.
+
+Continue independent eligible work wherever safe.
+
+The normal stopping point is a completed checkpoint ready for maintainer review, not an individual passing pull request.
