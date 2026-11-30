@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from zentronic.infrastructure.database.models import TaskAttempt
+from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 from zentronic.infrastructure.database.models_security import HarnessIdentity
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.observability.metrics import TASK_EXECUTIONS
@@ -180,15 +180,37 @@ class TaskWorker:
                     session, task_id=task_id, worker_id=self._worker_id
                 )
             attempt_record = await session.get(TaskAttempt, attempt_id)
+            task_status = await session.scalar(
+                select(TaskRecord.status).where(TaskRecord.id == task_id)
+            )
+            cancelled = task_status == "cancelled"
             if attempt_record is not None:
                 attempt_record.status = (
-                    "abandoned" if not updated else "failed" if error_code else "completed"
+                    "abandoned"
+                    if not updated
+                    else "cancelled"
+                    if cancelled
+                    else "failed"
+                    if error_code
+                    else "completed"
                 )
                 attempt_record.error = (
-                    "LEASE_LOST" if not updated else error_code or None
+                    "LEASE_LOST"
+                    if not updated
+                    else "TASK_CANCELLED"
+                    if cancelled
+                    else error_code or None
                 )
                 attempt_record.finished_at = datetime.now(UTC)
-            outcome = "lease_lost" if not updated else "failure" if error_code else "success"
+            outcome = (
+                "lease_lost"
+                if not updated
+                else "cancelled"
+                if cancelled
+                else "failure"
+                if error_code
+                else "success"
+            )
             TASK_EXECUTIONS.labels(outcome).inc()
         return True
 
