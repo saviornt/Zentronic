@@ -312,7 +312,7 @@ Phase 1 delivers local identity and security primitives for Zentronic's platform
 
 ### 13.3 Acceptance criteria additions
 
-The Phase 1 checklist must include successful and negative end-to-end tests for:
+The Phase 1 acceptance criteria include successful and negative end-to-end tests for:
 - Local login and generic invalid-credential responses.
 - MFA enrollment, challenge, replay rejection, recovery-code use, and privileged-account enforcement.
 - Session cookie flags, CSRF rejection, expiry, rotation, logout, and revocation.
