@@ -31,7 +31,11 @@ class AuditService:
             raise ValueError("Invalid audit action or outcome")
         if (
             detail is not None
-            and re.fullmatch(r"(?:rotated_records|revoked_sessions)=[0-9]{1,10}", detail) is None
+            and re.fullmatch(
+                r"(?:rotated_records|revoked_sessions)=[0-9]{1,10}",
+                detail,
+            )
+            is None
         ):
             raise ValueError("Audit detail must use approved non-sensitive metadata")
         event = AuditEvent(
