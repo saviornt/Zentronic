@@ -13,10 +13,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
-from zentronic.infrastructure.tasks.worker import TaskHandler, TaskWorker
+from zentronic.infrastructure.tasks.worker import TaskHandlerRegistration, TaskWorker
 
 
-def _load_handlers() -> dict[str, TaskHandler]:
+def _load_handlers() -> dict[str, TaskHandlerRegistration]:
     """Load an operator-trusted handler factory from module:attribute configuration."""
     target = os.environ.get("ZENTRONIC_TASK_HANDLERS", "")
     module_name, separator, attribute = target.partition(":")
@@ -25,10 +25,14 @@ def _load_handlers() -> dict[str, TaskHandler]:
     factory = getattr(importlib.import_module(module_name), attribute)
     handlers: Any = factory()
     if not isinstance(handlers, dict) or not all(
-        isinstance(name, str) and callable(handler)
-        for name, handler in handlers.items()
+        isinstance(name, str)
+        and 1 <= len(name) <= 160
+        and isinstance(registration, TaskHandlerRegistration)
+        for name, registration in handlers.items()
     ):
-        raise TypeError("Task handler factory must return a mapping of names to callables")
+        raise TypeError(
+            "Task handler factory must return named TaskHandlerRegistration values"
+        )
     return handlers
 
 
