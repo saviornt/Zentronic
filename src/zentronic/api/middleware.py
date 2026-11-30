@@ -39,16 +39,11 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
                 span.set_attribute("http.response.status_code", status_code)
                 if status_code >= 500:
                     span.set_status(Status(StatusCode.ERROR))
-                if request.url.path.startswith(
-                    (
-                        "/api/v1/auth",
-                        "/api/v1/authorization",
-                        "/api/v1/secrets",
-                        "/api/v1/artifacts",
-                    )
-                ):
+                if request.url.path.startswith("/api/v1/"):
                     response.headers["Cache-Control"] = "no-store"
                     response.headers["Pragma"] = "no-cache"
+                    response.headers["X-Content-Type-Options"] = "nosniff"
+                    response.headers["Referrer-Policy"] = "no-referrer"
                 response.headers[REQUEST_ID_HEADER] = request_id
                 return response
             except Exception:
