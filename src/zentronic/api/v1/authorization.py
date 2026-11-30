@@ -49,8 +49,8 @@ class GrantCreateRequest(BaseModel):
     """Create a direct resource/action grant for a member of the organization."""
 
     subject_id: UUID
-    action: str = Field(min_length=1, max_length=160)
-    resource_type: str = Field(min_length=1, max_length=120)
+    action: str = Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")
+    resource_type: str = Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")
     resource_id: str | None = Field(default=None, max_length=160)
     expires_at: datetime | None = None
 
@@ -257,6 +257,14 @@ async def create_grant(
         )
         if member is None:
             raise HTTPException(status_code=404, detail="Organization member not found")
+        permission = await session.scalar(
+            select(SecurityPermission.id).where(
+                SecurityPermission.permission_key
+                == f"{payload.resource_type}:{payload.action}"
+            )
+        )
+        if permission is None:
+            raise HTTPException(status_code=422, detail="Permission is not registered")
         grant = SubjectGrant(
             organization_id=organization_id,
             subject_id=payload.subject_id,
