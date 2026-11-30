@@ -80,7 +80,7 @@ async def test_artifact_api_streams_versions_and_enforces_tenant_authorization(t
                 json={"email": email, "password": password},
             )
             assert login.status_code == 200
-            csrf = client.cookies.get(settings.csrf_cookie_name)
+            csrf = client.cookies.get("zentronic_csrf")
             assert csrf is not None
             headers = {
                 "X-Organization-ID": str(organization_id),
