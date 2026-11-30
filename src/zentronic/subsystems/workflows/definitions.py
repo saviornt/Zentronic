@@ -28,6 +28,7 @@ class WorkflowTaskDefinition(BaseModel):
         depends_on: Direct task dependencies that must complete before dispatch.
         parameters: JSON-compatible, handler-specific task configuration.
         timeout_seconds: Optional per-task execution deadline in seconds.
+
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -50,6 +51,7 @@ class WorkflowDefinitionDocument(BaseModel):
         output_schema: JSON Schema describing workflow output.
         tasks: Ordered task nodes that form the workflow dependency graph.
         max_concurrency: Maximum number of active task nodes for one execution.
+
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
