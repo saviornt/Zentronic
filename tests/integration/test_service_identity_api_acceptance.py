@@ -1,0 +1,191 @@
+"""HTTP acceptance tests for scoped service credentials and revocation."""
+
+import hashlib
+import os
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import select
+
+from zentronic.bootstrap.application import create_app
+from zentronic.core.config import Settings
+from zentronic.infrastructure.database.models import TaskRecord
+from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.database.models_security import ServiceCredential, SubjectGrant
+from zentronic.infrastructure.security.tokens import verify_access_token
+
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("ZENTRONIC_DATABASE_URL"),
+    reason="Service authentication acceptance tests require PostgreSQL",
+)
+
+
+@pytest.mark.asyncio
+async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_path) -> None:
+    """Verify digest storage, scope enforcement, rotation, and immediate revocation.
+
+    Exercise the service identity through its public HTTP contracts.
+    """
+    settings = Settings(
+        environment="test",
+        database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
+        storage_root=str(tmp_path),
+        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        jwt_signing_key=SecretStr("test-jwt-signing-key-32-bytes-long!"),
+        jwt_active_key_id="acceptance-key",
+        metrics_enabled=False,
+    )
+    app = create_app(settings)
+
+    async with app.router.lifespan_context(app):
+        container = app.state.container
+        async with container.session_factory() as session, session.begin():
+            organization = Organization(name=f"service-auth-{uuid4()}")
+            user = await container.identity.create_user(
+                session,
+                email=f"service-owner-{uuid4()}@example.test",
+                password="Correct-Horse-Battery-Staple-2026!",
+            )
+            session.add(organization)
+            await session.flush()
+            session.add(
+                Membership(
+                    organization_id=organization.id,
+                    user_id=user.id,
+                    role="member",
+                )
+            )
+            session.add_all(
+                SubjectGrant(
+                    organization_id=organization.id,
+                    subject_id=user.id,
+                    action=action,
+                    resource_type="service_identity",
+                )
+                for action in ("create", "rotate", "revoke")
+            )
+            session.add(
+                SubjectGrant(
+                    organization_id=organization.id,
+                    subject_id=user.id,
+                    action="submit",
+                    resource_type="task",
+                )
+            )
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://zentronic.test"
+        ) as client:
+            login = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                },
+            )
+            assert login.status_code == 200
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            admin_headers = {
+                "X-CSRF-Token": csrf,
+                "X-Organization-ID": str(organization.id),
+            }
+
+            created = await client.post(
+                "/api/v1/service-identities",
+                headers=admin_headers,
+                json={"name": "acceptance-worker", "scopes": ["task:submit"]},
+            )
+            assert created.status_code == 201
+            assert created.headers["cache-control"] == "no-store"
+            credentials = created.json()
+            service_identity_id = credentials["service_identity_id"]
+            client_id = credentials["client_id"]
+            client_secret = credentials["client_secret"]
+
+            async with container.session_factory() as session:
+                credential = await session.scalar(
+                    select(ServiceCredential).where(ServiceCredential.client_id == client_id)
+                )
+                assert credential is not None
+                assert (
+                    credential.secret_digest
+                    == hashlib.sha256(client_secret.encode("utf-8")).hexdigest()
+                )
+                assert credential.secret_digest != client_secret
+
+            invalid = await client.post(
+                "/api/v1/auth/service-token",
+                json={"client_id": client_id, "client_secret": "x" * 48},
+            )
+            assert invalid.status_code == 401
+
+            token_response = await client.post(
+                "/api/v1/auth/service-token",
+                json={"client_id": client_id, "client_secret": client_secret},
+            )
+            assert token_response.status_code == 200
+            assert token_response.headers["cache-control"] == "no-store"
+            token = token_response.json()["access_token"]
+            authorization_scheme = token_response.json()["token_type"]
+            assert authorization_scheme.casefold() == "bearer"
+            assert token_response.json()["expires_in"] <= 900
+
+            assert container.token_policy is not None
+            claims = verify_access_token(container.token_policy, token)
+            assert claims["sub"] == f"service:{service_identity_id}"
+            assert claims["scope"] == "task:submit"
+
+            submitted = await client.post(
+                "/api/v1/tasks",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"task_type": "service.acceptance", "payload": {}},
+            )
+            assert submitted.status_code == 202
+            async with container.session_factory() as session:
+                task = await session.get(TaskRecord, UUID(submitted.json()["task_id"]))
+                assert task is not None
+                assert task.submitted_by_service_identity_id == UUID(service_identity_id)
+                assert task.submitted_by_user_id is None
+
+            rotated = await client.post(
+                f"/api/v1/service-identities/{service_identity_id}/credentials/rotate",
+                headers=admin_headers,
+                json={},
+            )
+            assert rotated.status_code == 200
+            assert rotated.headers["cache-control"] == "no-store"
+            new_credentials = rotated.json()
+
+            old_credential = await client.post(
+                "/api/v1/auth/service-token",
+                json={"client_id": client_id, "client_secret": client_secret},
+            )
+            assert old_credential.status_code == 401
+
+            new_token_response = await client.post(
+                "/api/v1/auth/service-token",
+                json={
+                    "client_id": new_credentials["client_id"],
+                    "client_secret": new_credentials["client_secret"],
+                },
+            )
+            assert new_token_response.status_code == 200
+            new_token = new_token_response.json()["access_token"]
+
+            revoked = await client.delete(
+                f"/api/v1/service-identities/{service_identity_id}",
+                headers=admin_headers,
+            )
+            assert revoked.status_code == 204
+
+            rejected_after_revocation = await client.post(
+                "/api/v1/tasks",
+                headers={"Authorization": f"Bearer {new_token}"},
+                json={"task_type": "service.after-revocation", "payload": {}},
+            )
+            assert rejected_after_revocation.status_code == 401

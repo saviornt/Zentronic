@@ -1273,3 +1273,41 @@ The following documents define the detailed subsystem behavior:
 Subsystem implementations must follow the foundation's conventions without moving subsystem-specific business logic into shared infrastructure.
 
 The Harness Runtime Specification (Document 09) and Platform Backend API Specification (Document 10) define the current runtime and API contracts. The planned specifications above should be created when their implementation scope is scheduled; their absence does not invalidate responsibilities already assigned in the current specification set.
+
+
+---
+
+## 14. Resolved Identity, Authentication, and Authorization Implementation Baseline
+
+This section is normative for the Phase 1 foundation and supplements the existing integration-point requirements.
+
+### 14.1 Required dependencies
+
+- `pwdlib[argon2]` is the password-hashing interface and Argon2id is the baseline algorithm.
+- `PyJWT[crypto]` is the JWT implementation for short-lived API/service tokens that require signed, independently verifiable credentials.
+- Opaque, digest-only server-managed sessions remain the default for first-party browser login; JWTs do not replace them.
+- FastAPI security utilities provide request extraction and OpenAPI metadata, not the authorization policy engine.
+- TOTP is the initial MFA factor. WebAuthn/passkeys are the preferred phishing-resistant factor and must not be declared implemented until their full relying-party lifecycle is tested.
+- Dependency versions must be constrained and committed in the project's reproducible lockfile.
+
+### 14.2 Protocol boundaries
+
+The platform's local username/password login is not the OAuth 2.0 Resource Owner Password Credentials grant. That grant is prohibited. Third-party delegated user access is to use Authorization Code with PKCE when implemented. OIDC providers remain optional. Service credentials are issued to distinct service identities and do not inherit human privileges.
+
+### 14.3 Phase 1 identity and security deliverables
+
+Phase 1 must implement and test:
+- Local account bootstrap and password authentication using Argon2id.
+- Opaque browser sessions with digest-only storage, secure cookie handling, CSRF protection, idle/absolute expiry, rotation, logout, and revocation.
+- TOTP MFA enrollment, verification, challenge, disablement, replay prevention, and single-use recovery codes.
+- Mandatory MFA enforcement for platform/security administrators and configurable enforcement for organization administrators.
+- Shared-state authentication rate limiting and generic authentication failures.
+- Persisted organization-scoped roles, permissions, assignments, and explicit resource grants.
+- RBAC plus ABAC/resource-context evaluation and deny-by-default enforcement in application services and protected API routes.
+- JWT signing/verification helpers for explicitly scoped API/service token use, with fixed algorithm policy, issuer/audience/type/expiry validation, and key rotation strategy.
+- Security audit events for authentication, MFA, session, recovery, and authorization-administration events.
+
+### 14.4 Explicitly deferred
+
+A complete OAuth authorization server, OIDC provider, external identity-provider federation, SAML, SCIM, enterprise directory synchronization, and production WebAuthn relying-party implementation are not prerequisites for local-first Phase 1 unless separately scheduled and fully tested. The architecture must not block them.
+

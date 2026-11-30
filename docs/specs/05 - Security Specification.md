@@ -1695,3 +1695,63 @@ This document establishes the initial security architecture and subsystem contra
 Implementation details, cryptographic choices, policy schemas, API schemas, and deployment-specific security profiles require further technical design and validation.
 
 The security subsystem must be implemented as a foundational platform capability and integrated into every subsystem before production deployment.
+
+
+---
+
+## 16. Phase 1 Authentication and Authorization Baseline (Normative)
+
+This section resolves the initial implementation choices for the platform foundation. It does not narrow the platform-wide security requirements in earlier sections.
+
+### 16.1 Password authentication
+
+- Local passwords MUST be hashed with Argon2id through `pwdlib[argon2]`; plaintext passwords MUST never be persisted or logged.
+- Password verification MUST use generic failure responses and must not disclose whether an account exists.
+- Password changes and resets MUST revoke existing sessions unless a narrowly scoped recovery policy explicitly preserves a verified session.
+- Authentication attempts MUST be rate-limited using shared, durable state. Per-process in-memory counters are not sufficient for a multi-worker deployment.
+- Authentication endpoints MUST have bounded request sizes, explicit timeouts, and generic 401 responses.
+
+### 16.2 Browser sessions and API tokens
+
+- First-party browser authentication MUST use opaque, cryptographically random, server-managed session credentials. Only a one-way digest of the credential may be stored.
+- Browser session cookies MUST be Secure in HTTPS deployments, HttpOnly, and use an explicitly selected SameSite policy. Cookie-authenticated state-changing requests MUST have CSRF protection.
+- Sessions MUST support absolute expiration, idle expiration, revocation, rotation, and session inventory/revocation.
+- JWTs MUST NOT replace opaque browser sessions by default. JWTs are appropriate for explicitly defined API/service-token use cases where independently verifiable short-lived credentials are useful.
+- JWT implementation MUST use PyJWT with the `crypto` extra when asymmetric algorithms are configured. Verification MUST pin an algorithm allowlist and validate issuer, audience, expiration, not-before where used, token type, and key identifier. Tokens MUST have short lifetimes and explicit scopes. Untrusted token headers MUST NOT select arbitrary algorithms or key sources.
+- A JWT's embedded roles or permissions MUST NOT be treated as authoritative beyond its explicitly documented lifetime and revocation model. High-risk operations MUST resolve current authorization state.
+- API credentials MUST be stored as digests, scoped, revocable, and auditable.
+
+- A newly generated long-lived service client secret MAY be disclosed exactly once in the authorized creation or rotation response. Only its one-way digest MUST be persisted; the secret MUST NOT be retrievable through later API reads or logs.
+- Service client credentials MUST be exchanged only through a dedicated authentication endpoint for short-lived, explicitly scoped access tokens. Token responses MUST be non-cacheable, issuance MUST be throttled, and the service identity's current active/revocation state MUST be checked when the token is used.
+- Credential rotation MUST revoke the replaced client credential. Service identity revocation MUST immediately prevent further use of tokens associated with that identity.
+
+### 16.3 OAuth and delegated access
+
+- The platform MUST NOT implement the OAuth 2.0 Resource Owner Password Credentials grant.
+- First-party login is a platform authentication/session flow, not an OAuth password grant.
+- Delegated third-party user authorization MUST use OAuth 2.0 Authorization Code with PKCE when introduced. Client registration, redirect URI validation, consent, scopes, refresh-token rotation, replay detection, and revocation are required before that capability is considered complete.
+- Service-to-service authentication MUST use service identities and appropriately scoped credentials; it MUST NOT impersonate a human user or inherit user permissions implicitly.
+- OIDC provider integration remains optional and is not required for local-first Phase 1 operation.
+
+### 16.4 Multi-factor authentication
+
+- Phase 1 MUST provide TOTP enrollment, verification, challenge, disablement, and recovery-code flows for human identities.
+- TOTP secrets MUST be encrypted at rest using the platform secrets/key-management interface; they MUST never be stored in plaintext or logged.
+- Enrollment MUST remain pending until the user successfully verifies a generated code.
+- TOTP verification MUST enforce a narrow time window, rate limits, and replay prevention for an already accepted time-step.
+- Recovery codes MUST be generated with cryptographically secure randomness, displayed only once, stored only as one-way digests, and invalidated atomically when used.
+- Platform administrators and security administrators MUST have MFA enabled before privileged operations are permitted. Organization administrators MUST be subject to organization policy; the secure default is required MFA.
+- WebAuthn/passkeys are the preferred phishing-resistant factor and MUST be represented in the architecture. A production WebAuthn relying-party implementation, origin validation, challenge lifecycle, credential storage, attestation policy, and recovery behavior MUST be separately validated before being advertised as supported. TOTP is the initial interoperable Phase 1 factor; WebAuthn implementation is a Phase 1 acceptance item only if those tests are delivered.
+- MFA recovery MUST be at least as strongly protected and audited as normal authentication. Support staff or administrators MUST NOT be able to silently bypass MFA.
+
+### 16.5 Authorization persistence and enforcement
+
+- Roles, permissions, role-permission assignments, and subject/resource grants MUST be persisted and organization-scoped where applicable.
+- RBAC supplies named permission bundles; ABAC evaluates explicit contextual attributes such as organization, resource ownership, environment, and execution identity.
+- Authorization MUST be deny-by-default and evaluated at application-service boundaries. FastAPI dependencies are an additional perimeter control, not the sole enforcement point.
+- A membership or role name alone MUST NOT imply cross-organization access. Platform-global permissions MUST be explicit and separately governed.
+- Human, service, worker, component, harness, and workflow principals MUST remain distinct. Delegation MUST be scoped, time-bounded where appropriate, and auditable.
+
+### 16.6 Phase 1 acceptance evidence
+
+The Phase 1 implementation is not considered to have delivered authentication merely because password hashing or session primitives exist. Acceptance requires tested end-to-end flows for login, MFA challenge/enrollment/recovery, logout/revocation, rate limiting, protected API access, organization isolation, authorization denial, and audit persistence. Unsupported protocols or factors must be documented as not implemented.

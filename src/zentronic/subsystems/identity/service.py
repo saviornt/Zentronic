@@ -1,0 +1,183 @@
+"""Local identity, password verification, and opaque browser-session lifecycle."""
+
+import asyncio
+import hashlib
+import secrets
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from zentronic.infrastructure.database.models_identity import AuthSession, User
+from zentronic.infrastructure.security.passwords import hash_password, verify_password
+
+
+class IdentityService:
+    """Provide local identity without coupling authentication to authorization."""
+
+    def __init__(
+        self,
+        *,
+        idle_timeout: timedelta = timedelta(minutes=30),
+        absolute_timeout: timedelta = timedelta(hours=8),
+    ) -> None:
+        if idle_timeout <= timedelta(0) or absolute_timeout <= idle_timeout:
+            raise ValueError("Session timeouts must be positive and idle < absolute")
+        self._idle_timeout = idle_timeout
+        self._absolute_timeout = absolute_timeout
+        self._dummy_hash = hash_password("nonexistent-account-timing-protection")
+
+    async def create_user(self, session: AsyncSession, *, email: str, password: str) -> User:
+        """Create a normalized local account; the unique constraint prevents duplicates."""
+        normalized = email.strip().casefold()
+        if "@" not in normalized or len(normalized) > 320:
+            raise ValueError("A valid email address is required")
+        encoded = await asyncio.to_thread(hash_password, password)
+        user = User(email=normalized, password_hash=encoded)
+        session.add(user)
+        await session.flush()
+        return user
+
+    async def verify_credentials(
+        self, session: AsyncSession, *, email: str, password: str
+    ) -> User | None:
+        """Verify credentials with a dummy hash for unknown/inactive accounts."""
+        normalized = email.strip().casefold()
+        user = await session.scalar(select(User).where(User.email == normalized))
+        encoded = user.password_hash if user is not None and user.is_active else self._dummy_hash
+        valid = await asyncio.to_thread(verify_password, password, encoded)
+        return user if valid and user is not None and user.is_active else None
+
+    async def create_session(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: UUID,
+        csrf_token: str,
+        mfa_verified: bool,
+    ) -> str:
+        """Create an opaque session; only digests of both bearer values are persisted."""
+        now = datetime.now(UTC)
+        raw_token = secrets.token_urlsafe(48)
+        session.add(
+            AuthSession(
+                user_id=user_id,
+                token_digest=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+                csrf_digest=hashlib.sha256(csrf_token.encode("utf-8")).hexdigest(),
+                expires_at=now + self._absolute_timeout,
+                idle_expires_at=now + self._idle_timeout,
+                last_seen_at=now,
+                mfa_verified=mfa_verified,
+            )
+        )
+        await session.flush()
+        return raw_token
+
+    async def resolve_session_record(
+        self, session: AsyncSession, *, token: str, touch: bool = True
+    ) -> tuple[AuthSession, User] | None:
+        """Resolve an unrevoked session within both absolute and idle expiry."""
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        now = datetime.now(UTC)
+        record = await session.scalar(
+            select(AuthSession).where(
+                AuthSession.token_digest == digest,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > now,
+                AuthSession.idle_expires_at > now,
+            )
+        )
+        if record is None:
+            return None
+        user = await session.get(User, record.user_id)
+        if user is None or not user.is_active:
+            return None
+        if touch:
+            record.last_seen_at = now
+            record.idle_expires_at = min(
+                record.expires_at,
+                now + self._idle_timeout,
+            )
+            await session.flush()
+        return record, user
+
+    async def resolve_session(self, session: AsyncSession, *, token: str) -> User | None:
+        """Compatibility helper returning the active user for a valid session."""
+        resolved = await self.resolve_session_record(session, token=token)
+        return resolved[1] if resolved is not None else None
+
+    async def revoke_session(self, session: AsyncSession, *, token: str) -> bool:
+        """Revoke a session by digest without persisting its raw bearer token."""
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        result = await session.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.token_digest == digest,
+                AuthSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=datetime.now(UTC))
+            .returning(AuthSession.id)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def revoke_all_sessions(self, session: AsyncSession, *, user_id: UUID) -> int:
+        """Revoke every active session for a user, including sessions on other devices."""
+        result = await session.execute(
+            update(AuthSession)
+            .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC))
+            .returning(AuthSession.id)
+        )
+        return len(result.scalars().all())
+
+    async def revoke_other_sessions(
+        self, session: AsyncSession, *, user_id: UUID, current_token: str
+    ) -> int:
+        """Revoke every active session except the session being rotated."""
+        current_digest = hashlib.sha256(current_token.encode("utf-8")).hexdigest()
+        result = await session.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.user_id == user_id,
+                AuthSession.token_digest != current_digest,
+                AuthSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=datetime.now(UTC))
+            .returning(AuthSession.id)
+        )
+        return len(result.scalars().all())
+
+    async def rotate_session(
+        self, session: AsyncSession, *, token: str, csrf_token: str, mfa_verified: bool
+    ) -> str | None:
+        """Revoke the old session and issue a replacement in the same transaction."""
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        record = await session.scalar(
+            select(AuthSession)
+            .where(
+                AuthSession.token_digest == digest,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > datetime.now(UTC),
+                AuthSession.idle_expires_at > datetime.now(UTC),
+            )
+            .with_for_update()
+        )
+        if record is None:
+            return None
+        now = datetime.now(UTC)
+        record.revoked_at = now
+        raw_token = secrets.token_urlsafe(48)
+        session.add(
+            AuthSession(
+                user_id=record.user_id,
+                token_digest=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+                csrf_digest=hashlib.sha256(csrf_token.encode("utf-8")).hexdigest(),
+                expires_at=record.expires_at,
+                idle_expires_at=min(record.expires_at, now + self._idle_timeout),
+                last_seen_at=now,
+                mfa_verified=mfa_verified,
+            )
+        )
+        await session.flush()
+        return raw_token

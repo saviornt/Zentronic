@@ -1,0 +1,169 @@
+"""Organization-scoped service identity administration."""
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from zentronic.infrastructure.database.models_security import ServiceIdentity
+from zentronic.api.v1.auth import (
+    get_container,
+    get_database_session,
+    require_csrf,
+    resolve_session,
+)
+from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
+
+router = APIRouter(prefix="/service-identities", tags=["service identities"])
+
+
+class ServiceIdentityCreateRequest(BaseModel):
+    """Create a machine principal with explicit delegated scopes."""
+
+    name: str = Field(min_length=2, max_length=160)
+    scopes: list[str] = Field(min_length=1, max_length=100)
+    credential_lifetime_days: int = Field(default=90, ge=1, le=365)
+
+
+class ServiceCredentialRotateRequest(BaseModel):
+    """Rotate a service client's long-lived credential."""
+
+    credential_lifetime_days: int = Field(default=90, ge=1, le=365)
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_service_identity(
+    payload: ServiceIdentityCreateRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID = Header(alias="X-Organization-ID"),
+) -> dict[str, str | list[str]]:
+    """Create a service principal and return its client secret once."""
+    container = get_container(request)
+    context = await resolve_session(request, session)
+    require_csrf(request, context)
+    if container.token_policy is None:
+        raise HTTPException(status_code=503, detail="Service token issuance is unavailable")
+    principal = Principal(context.user.id, organization_id)
+    async with session.begin():
+        try:
+            identity, client_id, client_secret = await container.service_identity.create(
+                session,
+                principal,
+                name=payload.name,
+                scopes=payload.scopes,
+                credential_lifetime_days=payload.credential_lifetime_days,
+            )
+        except AuthorizationDenied as exc:
+            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Invalid service identity request") from exc
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=503, detail="Service token issuance is unavailable"
+            ) from exc
+    return {
+        "service_identity_id": str(identity.id),
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "scopes": sorted(set(payload.scopes)),
+    }
+
+
+@router.get("")
+async def list_service_identities(
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID = Header(alias="X-Organization-ID"),
+) -> list[dict[str, str | bool]]:
+    """List service identities in the caller's organization without credentials."""
+    container = get_container(request)
+    context = await resolve_session(request, session)
+    principal = Principal(context.user.id, organization_id)
+    async with session.begin():
+        try:
+            await container.authorization.authorize(
+                session, principal, action="read", resource_type="service_identity"
+            )
+        except AuthorizationDenied as exc:
+            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+        identities = list(
+            (
+                await session.scalars(
+                    select(ServiceIdentity)
+                    .where(ServiceIdentity.organization_id == organization_id)
+                    .order_by(ServiceIdentity.name)
+                )
+            ).all()
+        )
+    return [
+        {
+            "service_identity_id": str(identity.id),
+            "name": identity.name,
+            "is_active": identity.is_active,
+            "created_at": identity.created_at.isoformat(),
+            "revoked_at": identity.revoked_at.isoformat() if identity.revoked_at else "",
+        }
+        for identity in identities
+    ]
+
+
+@router.post("/{service_identity_id}/credentials/rotate")
+async def rotate_service_credential(
+    service_identity_id: UUID,
+    payload: ServiceCredentialRotateRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID = Header(alias="X-Organization-ID"),
+) -> dict[str, str]:
+    """Revoke existing credentials and return the replacement secret once."""
+    container = get_container(request)
+    context = await resolve_session(request, session)
+    require_csrf(request, context)
+    if container.token_policy is None:
+        raise HTTPException(status_code=503, detail="Service token issuance is unavailable")
+    principal = Principal(context.user.id, organization_id)
+    async with session.begin():
+        try:
+            client_id, client_secret = await container.service_identity.rotate_credential(
+                session,
+                principal,
+                service_identity_id=service_identity_id,
+                credential_lifetime_days=payload.credential_lifetime_days,
+            )
+        except AuthorizationDenied as exc:
+            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Service identity not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail="Credential could not be rotated") from exc
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=503, detail="Service token issuance is unavailable"
+            ) from exc
+    return {"client_id": client_id, "client_secret": client_secret}
+
+
+@router.delete("/{service_identity_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_service_identity(
+    service_identity_id: UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID = Header(alias="X-Organization-ID"),
+) -> None:
+    """Revoke a service principal and all of its credentials."""
+    container = get_container(request)
+    context = await resolve_session(request, session)
+    require_csrf(request, context)
+    principal = Principal(context.user.id, organization_id)
+    async with session.begin():
+        try:
+            await container.service_identity.revoke(
+                session, principal, service_identity_id=service_identity_id
+            )
+        except AuthorizationDenied as exc:
+            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Service identity not found") from exc

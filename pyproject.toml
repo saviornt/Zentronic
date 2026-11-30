@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zentronic"
+version = "0.1.0"
+description = "Local-first platform for managing independent AI harnesses."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+  "alembic>=1.17,<2",
+  "asyncpg>=0.31,<1",
+  "cryptography>=50.0.0,<51",
+  "fastapi>=0.121,<1",
+  "pwdlib[argon2]>=0.2,<1",
+  "prometheus-client>=0.23,<1",
+  "opentelemetry-api>=1.30,<2",
+  "pyjwt[crypto]>=2.10,<3",
+  "pydantic>=2.12,<3",
+  "pydantic-settings>=2.12,<3",
+  "sqlalchemy[asyncio]>=2.0.44,<3",
+  "uvicorn[standard]>=0.38,<1",
+]
+
+[project.scripts]
+zentronic-worker = "zentronic.worker_main:main"
+zentronic-outbox = "zentronic.outbox_main:main"
+zentronic-rotate-secrets = "zentronic.rotate_secrets_main:main"
+zentronic-maintenance = "zentronic.maintenance_main:main"
+zentronic-generate-keys = "zentronic.generate_keys_main:main"
+
+[project.optional-dependencies]
+dev = [
+  "bandit>=1.9,<2",
+  "httpx>=0.28,<1",
+  "opentelemetry-sdk>=1.30,<2",
+  "opentelemetry-exporter-otlp-proto-http>=1.30,<2",
+  "mypy>=1.19,<2",
+  "pip-audit>=2.9,<3",
+  "pytest>=9,<10",
+  "pytest-asyncio>=1.3,<2",
+  "ruff>=0.17.6,<0.18",
+]
+
+observability = [
+  "opentelemetry-sdk>=1.30,<2",
+  "opentelemetry-exporter-otlp-proto-http>=1.30,<2",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/zentronic"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "UP", "S", "D"]
+ignore = ["D102", "D107", "D202", "D203", "D213"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S106", "D103"]
+"src/zentronic/api/v1/*.py" = ["B008"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+mypy_path = "src"
+
+[tool.bandit]
+exclude_dirs = ["tests"]

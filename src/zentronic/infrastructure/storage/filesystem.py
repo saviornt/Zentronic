@@ -1,0 +1,138 @@
+"""Filesystem artifact adapter with streaming, atomic writes, and symlink protections."""
+
+import asyncio
+import hashlib
+import os
+from collections.abc import AsyncIterable, AsyncIterator
+from pathlib import Path
+from uuid import UUID
+
+
+class FilesystemStorage:
+    """Store opaque artifact identifiers beneath a dedicated private root."""
+
+    def __init__(self, root: str | Path, *, max_artifact_bytes: int = 1_073_741_824) -> None:
+        if not 1 <= max_artifact_bytes <= 10_737_418_240:
+            raise ValueError("Artifact size limit must be between 1 byte and 10 GiB")
+        self._root = Path(root).expanduser().resolve()
+        self._root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self._root.chmod(0o700)
+        self._max_artifact_bytes = max_artifact_bytes
+
+    def _path(self, key: str) -> Path:
+        """Resolve only canonical UUID artifact identifiers."""
+        try:
+            artifact_id = UUID(key)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("Artifact key must be a UUID") from exc
+        path = self._root / str(artifact_id)
+        if path.parent != self._root:
+            raise ValueError("Invalid artifact key")
+        return path
+
+    async def put(self, key: str, content: bytes) -> str:
+        """Atomically persist bytes and return their SHA-256 digest."""
+        if len(content) > self._max_artifact_bytes:
+            raise ValueError("Artifact exceeds configured size limit")
+        path = self._path(key)
+        digest = hashlib.sha256(content).hexdigest()
+
+        def write() -> None:
+            temporary = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            linked = False
+            try:
+                with os.fdopen(descriptor, "wb") as stream:
+                    stream.write(content)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.link(temporary, path)
+                linked = True
+                temporary.unlink()
+                directory_fd = os.open(self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except BaseException:
+                if linked:
+                    path.unlink(missing_ok=True)
+                raise
+            finally:
+                temporary.unlink(missing_ok=True)
+
+        await asyncio.to_thread(write)
+        return digest
+
+    async def put_stream(
+        self,
+        key: str,
+        chunks: AsyncIterable[bytes],
+    ) -> tuple[str, int]:
+        """Stream an artifact to an atomic temporary file with a hard size limit."""
+        path = self._path(key)
+        temporary = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
+        descriptor = await asyncio.to_thread(
+            os.open, temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+        )
+        stream = os.fdopen(descriptor, "wb")
+        linked = False
+        digest = hashlib.sha256()
+        size = 0
+        try:
+            async for chunk in chunks:
+                if not isinstance(chunk, bytes):
+                    raise TypeError("Artifact stream must yield bytes")
+                size += len(chunk)
+                if size > self._max_artifact_bytes:
+                    raise ValueError("Artifact exceeds configured size limit")
+                digest.update(chunk)
+                await asyncio.to_thread(stream.write, chunk)
+            await asyncio.to_thread(stream.flush)
+            await asyncio.to_thread(os.fsync, stream.fileno())
+            await asyncio.to_thread(stream.close)
+            await asyncio.to_thread(os.link, temporary, path)
+            linked = True
+            await asyncio.to_thread(temporary.unlink)
+            directory_fd = await asyncio.to_thread(
+                os.open, self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+            )
+            try:
+                await asyncio.to_thread(os.fsync, directory_fd)
+            finally:
+                os.close(directory_fd)
+            return digest.hexdigest(), size
+        except BaseException:
+            await asyncio.to_thread(stream.close)
+            if linked:
+                await asyncio.to_thread(path.unlink, missing_ok=True)
+            raise
+        finally:
+            await asyncio.to_thread(temporary.unlink, missing_ok=True)
+
+    async def get_stream(self, key: str, *, chunk_size: int = 1024 * 1024) -> AsyncIterator[bytes]:
+        """Yield bounded chunks without following a final-component symlink."""
+        if not 4096 <= chunk_size <= 8 * 1024 * 1024:
+            raise ValueError("Chunk size must be between 4 KiB and 8 MiB")
+        path = self._path(key)
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = await asyncio.to_thread(os.open, path, flags)
+        stream = os.fdopen(descriptor, "rb")
+        try:
+            while chunk := await asyncio.to_thread(stream.read, chunk_size):
+                yield chunk
+        finally:
+            await asyncio.to_thread(stream.close)
+
+    async def get(self, key: str) -> bytes:
+        """Read an artifact into memory; use get_stream for large objects."""
+        return b"".join([chunk async for chunk in self.get_stream(key)])
+
+    async def delete(self, key: str) -> None:
+        """Delete an artifact if present."""
+        await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
+
+    async def exists(self, key: str) -> bool:
+        """Check whether an artifact exists as a regular file."""
+        path = self._path(key)
+        return await asyncio.to_thread(lambda: path.is_file() and not path.is_symlink())

@@ -1,0 +1,111 @@
+"""Deterministic lifecycle registry for trusted platform subsystems."""
+
+from collections.abc import Iterable
+from enum import StrEnum
+from typing import Protocol
+
+
+class Subsystem(Protocol):
+    """Contract implemented by trusted, statically packaged platform modules."""
+
+    name: str
+    dependencies: tuple[str, ...]
+
+    async def initialize(self, container: object) -> None: ...
+    async def start(self) -> None: ...
+    async def stop(self) -> None: ...
+    async def health_check(self) -> dict[str, object]: ...
+
+
+class SubsystemState(StrEnum):
+    """Lifecycle state for a registered subsystem."""
+
+    REGISTERED = "registered"
+    INITIALIZED = "initialized"
+    STARTED = "started"
+    FAILED = "failed"
+
+
+class SubsystemRegistry:
+    """Validate dependency graphs and manage ordered subsystem lifecycles."""
+
+    def __init__(self, modules: Iterable[Subsystem] = ()) -> None:
+        self._modules: dict[str, Subsystem] = {}
+        self._states: dict[str, SubsystemState] = {}
+        self._order: list[str] = []
+        for module in modules:
+            self.register(module)
+
+    def register(self, module: Subsystem) -> None:
+        """Register one trusted module, rejecting duplicate names."""
+
+        if not module.name or module.name in self._modules:
+            raise ValueError(f"Invalid or duplicate subsystem name: {module.name!r}")
+        self._modules[module.name] = module
+        self._states[module.name] = SubsystemState.REGISTERED
+
+    def resolve_order(self) -> tuple[str, ...]:
+        """Return deterministic topological order or reject missing/cyclic edges."""
+
+        temporary: set[str] = set()
+        permanent: set[str] = set()
+        ordered: list[str] = []
+
+        def visit(name: str) -> None:
+            if name in permanent:
+                return
+            if name in temporary:
+                raise ValueError(f"Subsystem dependency cycle includes {name!r}")
+            if name not in self._modules:
+                raise ValueError(f"Unknown subsystem dependency: {name!r}")
+            temporary.add(name)
+            for dependency in sorted(self._modules[name].dependencies):
+                visit(dependency)
+            temporary.remove(name)
+            permanent.add(name)
+            ordered.append(name)
+
+        for name in sorted(self._modules):
+            visit(name)
+        self._order = ordered
+        return tuple(ordered)
+
+    async def initialize_and_start(self, container: object) -> None:
+        """Initialize and start modules; roll back every acquired module on failure."""
+
+        order = self.resolve_order()
+        try:
+            for name in order:
+                await self._modules[name].initialize(container)
+                self._states[name] = SubsystemState.INITIALIZED
+            for name in order:
+                await self._modules[name].start()
+                self._states[name] = SubsystemState.STARTED
+        except BaseException:
+            await self.stop()
+            raise
+
+    async def stop(self) -> None:
+        """Stop started/initialized modules in reverse dependency order."""
+
+        for name in reversed(self._order):
+            if self._states.get(name) in {
+                SubsystemState.STARTED,
+                SubsystemState.INITIALIZED,
+            }:
+                try:
+                    await self._modules[name].stop()
+                finally:
+                    self._states[name] = SubsystemState.REGISTERED
+
+    async def health(self) -> dict[str, dict[str, object]]:
+        """Return module lifecycle and health without leaking configuration."""
+
+        result: dict[str, dict[str, object]] = {}
+        for name in self._order:
+            module = self._modules[name]
+            if self._states[name] != SubsystemState.STARTED:
+                result[name] = {"state": self._states[name].value, "healthy": False}
+            else:
+                result[name] = await module.health_check()
+        return result

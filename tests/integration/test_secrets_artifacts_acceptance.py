@@ -1,0 +1,161 @@
+"""PostgreSQL acceptance tests for tenant-scoped secrets and artifact storage."""
+
+import base64
+import os
+from uuid import uuid4
+
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import select
+
+from zentronic.bootstrap.application import create_app
+from zentronic.core.config import Settings
+from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.database.models_security import SecretRecord, SubjectGrant
+from zentronic.subsystems.authorization.policy import Principal
+
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("ZENTRONIC_DATABASE_URL"),
+    reason="Secrets and artifact acceptance tests require PostgreSQL",
+)
+
+
+async def _chunks(*values: bytes):
+    for value in values:
+        yield value
+
+
+@pytest.mark.asyncio
+async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_path) -> None:
+    """Exercise authorization, ciphertext persistence, versioning, and cross-tenant denial."""
+    settings = Settings(
+        environment="test",
+        database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
+        storage_root=str(tmp_path),
+        secrets_master_key=SecretStr(
+            base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
+        ),
+        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        metrics_enabled=False,
+    )
+    app = create_app(settings)
+
+    async with app.router.lifespan_context(app):
+        container = app.state.container
+        assert container.secret_service is not None
+        async with container.session_factory() as session, session.begin():
+            organization = Organization(name=f"storage-acceptance-{uuid4()}")
+            other_organization = Organization(name=f"storage-other-{uuid4()}")
+            user = await container.identity.create_user(
+                session,
+                email=f"storage-user-{uuid4()}@example.test",
+                password="Correct-Horse-Battery-Staple-2026!",
+            )
+            session.add_all([organization, other_organization])
+            await session.flush()
+            membership = Membership(organization_id=organization.id, user_id=user.id, role="member")
+            other_membership = Membership(
+                organization_id=other_organization.id,
+                user_id=user.id,
+                role="member",
+            )
+            session.add_all([membership, other_membership])
+            for resource_type, actions in {
+                "secret": ("create", "read", "update", "delete"),
+                "artifact": ("create", "read", "update", "delete"),
+            }.items():
+                session.add_all(
+                    SubjectGrant(
+                        organization_id=organization.id,
+                        subject_id=user.id,
+                        action=action,
+                        resource_type=resource_type,
+                    )
+                    for action in actions
+                )
+            await session.flush()
+
+            principal = Principal(user.id, organization.id)
+            other_principal = Principal(user.id, other_organization.id)
+
+            secret = await container.secret_service.create(
+                session,
+                principal,
+                name="provider-api-key",
+                value=b"secret-value-not-stored-in-plaintext",
+            )
+            assert secret.ciphertext != b"secret-value-not-stored-in-plaintext"
+            persisted_secret = await session.scalar(
+                select(SecretRecord).where(SecretRecord.id == secret.id)
+            )
+            assert persisted_secret is not None
+            assert b"secret-value-not-stored-in-plaintext" not in persisted_secret.ciphertext
+
+            secret_record, secret_value = await container.secret_service.read(
+                session, principal, secret_id=secret.id
+            )
+            assert secret_record.version == 1
+            assert secret_value == b"secret-value-not-stored-in-plaintext"
+            with pytest.raises(KeyError):
+                await container.secret_service.read(session, other_principal, secret_id=secret.id)
+
+            updated_secret = await container.secret_service.update(
+                session,
+                principal,
+                secret_id=secret.id,
+                value=b"rotated-secret-value",
+            )
+            assert updated_secret.version == 2
+            await container.secret_service.delete(session, principal, secret_id=secret.id)
+            assert updated_secret.deleted_at is not None
+            assert updated_secret.ciphertext == b""
+
+            artifact, first_version = await container.artifact_service.create(
+                session,
+                principal,
+                name="acceptance-artifact.bin",
+                chunks=_chunks(b"first-", b"version"),
+                media_type="application/octet-stream",
+            )
+            assert first_version.version_number == 1
+            assert first_version.size_bytes == len(b"first-version")
+            first_content = b"".join(
+                [
+                    chunk
+                    async for chunk in container.storage.get_stream(str(first_version.storage_key))
+                ]
+            )
+            assert first_content == b"first-version"
+
+            second_version = await container.artifact_service.add_version(
+                session,
+                principal,
+                artifact_id=artifact.id,
+                chunks=_chunks(b"second-version"),
+                media_type="application/octet-stream",
+            )
+            assert second_version.version_number == 2
+            latest_artifact, latest_version = await container.artifact_service.latest_version(
+                session, principal, artifact_id=artifact.id
+            )
+            assert latest_artifact.id == artifact.id
+            assert latest_version.id == second_version.id
+            second_content = b"".join(
+                [
+                    chunk
+                    async for chunk in container.storage.get_stream(str(second_version.storage_key))
+                ]
+            )
+            assert second_content == b"second-version"
+
+            with pytest.raises(KeyError):
+                await container.artifact_service.latest_version(
+                    session, other_principal, artifact_id=artifact.id
+                )
+
+            await container.artifact_service.delete(session, principal, artifact_id=artifact.id)
+            with pytest.raises(KeyError):
+                await container.artifact_service.latest_version(
+                    session, principal, artifact_id=artifact.id
+                )

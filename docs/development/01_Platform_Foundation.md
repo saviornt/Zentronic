@@ -282,3 +282,38 @@ Record material changes in the TADR or linked implementation ADRs.
 On completion, publish the actual implementation status, migration and deployment instructions, interface contracts, test evidence, and known limitations. Update Document 00 only if the phase scope or sequencing materially changes.
 
 **Handoff to Phase 2:** Phase 2 may build the native Workflow subsystem on the durable task, worker, idempotency, event, and outbox foundations. It must retain its own authoritative workflow definitions, execution state, scheduler/coordinator responsibilities, and recovery semantics.
+
+
+---
+
+## 13. Identity and Security Reconciliation Addendum
+
+This addendum resolves the Phase 1 implementation choices against Security Specification 05 and Platform Foundation Implementation Specification 08. It is authoritative where earlier wording says only "integration points" or leaves token/session/MFA details open.
+
+### 13.1 Decisions
+
+1. Use `pwdlib[argon2]` with Argon2id for password hashing.
+2. Use `PyJWT[crypto]` only for explicitly scoped, short-lived API/service JWTs. Keep opaque, digest-only server-managed sessions for first-party browser authentication.
+3. Do not implement OAuth 2.0 Resource Owner Password Credentials. When delegated third-party user access is implemented, use Authorization Code with PKCE.
+4. Implement TOTP MFA end-to-end in Phase 1, including pending enrollment, verification, challenge, disablement, replay prevention, and one-time recovery codes. Require MFA for platform and security administrators; organization policy controls organization administrators, with secure default required.
+5. Keep WebAuthn/passkeys as the preferred phishing-resistant factor. Do not claim it is implemented until the full relying-party lifecycle and security tests pass.
+6. Persist roles, permissions, role assignments, resource grants, MFA factors, recovery-code digests, and shared authentication rate-limit state in PostgreSQL. Secrets used for MFA must be encrypted at rest.
+7. Enforce RBAC/ABAC at application-service boundaries. API route dependencies are an additional control, not a substitute.
+8. Use generic login failures, shared rate limiting, session expiry/rotation/revocation, CSRF protection for cookie-authenticated mutations, and security audit events.
+
+### 13.2 Scope boundary
+
+Phase 1 delivers local identity and security primitives for Zentronic's platform. It does not deliver a complete OAuth/OIDC identity provider, enterprise federation, SAML, SCIM, or a full external developer authorization portal. The authentication system is platform-level identity and access management; harnesses, workflows, components, workers, and nodes retain distinct execution identities and must receive explicit delegated permissions.
+
+### 13.3 Acceptance criteria additions
+
+The Phase 1 checklist must include successful and negative end-to-end tests for:
+- Local login and generic invalid-credential responses.
+- MFA enrollment, challenge, replay rejection, recovery-code use, and privileged-account enforcement.
+- Session cookie flags, CSRF rejection, expiry, rotation, logout, and revocation.
+- Cross-organization access denial and resource-level authorization.
+- Role/grant administration and immediate effect of revocation.
+- Shared rate limiting across independent application workers.
+- JWT algorithm confusion rejection and issuer/audience/type/expiry validation.
+- Security audit persistence for authentication and permission changes.
+

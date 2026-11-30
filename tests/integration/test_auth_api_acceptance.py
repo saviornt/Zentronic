@@ -1,0 +1,146 @@
+"""End-to-end PostgreSQL acceptance tests for local authentication and MFA."""
+
+import base64
+import os
+from uuid import uuid4
+
+import httpx
+import pytest
+from pydantic import SecretStr
+
+from zentronic.bootstrap.application import create_app
+from zentronic.core.config import Settings
+from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.security.mfa import totp_code
+
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("ZENTRONIC_DATABASE_URL"),
+    reason="Authentication acceptance tests require PostgreSQL",
+)
+
+
+@pytest.mark.asyncio
+async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_path) -> None:
+    """Exercise login, privileged MFA enrollment, CSRF, logout, and recovery end to end."""
+    settings = Settings(
+        environment="test",
+        database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
+        storage_root=str(tmp_path),
+        secrets_master_key=SecretStr(
+            base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
+        ),
+        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        metrics_enabled=False,
+    )
+    app = create_app(settings)
+
+    async with app.router.lifespan_context(app):
+        container = app.state.container
+        async with container.session_factory() as session, session.begin():
+            organization = Organization(name=f"auth-acceptance-{uuid4()}")
+            user = await container.identity.create_user(
+                session,
+                email=f"admin-{uuid4()}@example.test",
+                password="Correct-Horse-Battery-Staple-2026!",
+            )
+            session.add(organization)
+            await session.flush()
+            session.add(
+                Membership(
+                    organization_id=organization.id,
+                    user_id=user.id,
+                    role="admin",
+                )
+            )
+
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://zentronic.test"
+        ) as client:
+            invalid = await client.post(
+                "/api/v1/auth/login",
+                json={"email": user.email, "password": "incorrect-password"},
+            )
+            assert invalid.status_code == 401
+            assert invalid.json()["error"]["message"] == "Invalid credentials"
+
+            login = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                },
+            )
+            assert login.status_code == 200
+            assert login.json()["mfa_setup_required"] is True
+            session_cookie = settings.session_cookie_name
+            cookie_headers = login.headers.get_list("set-cookie")
+            session_header = next(
+                value for value in cookie_headers if value.startswith(session_cookie)
+            )
+            csrf_header = next(
+                value for value in cookie_headers if value.startswith("zentronic_csrf=")
+            )
+            assert "httponly" in session_header.casefold()
+            assert "httponly" not in csrf_header.casefold()
+
+            blocked = await client.get("/api/v1/auth/me")
+            assert blocked.status_code == 403
+
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            enrollment = await client.post(
+                "/api/v1/auth/mfa/totp/enroll",
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert enrollment.status_code == 200
+            secret = enrollment.json()["secret"]
+
+            confirmation = await client.post(
+                "/api/v1/auth/mfa/totp/confirm",
+                json={"code": totp_code(secret)},
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert confirmation.status_code == 200
+            recovery_codes = confirmation.json()["recovery_codes"]
+            assert len(recovery_codes) == 10
+
+            identity = await client.get("/api/v1/auth/me")
+            assert identity.status_code == 200
+            assert identity.json()["email"] == user.email
+
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            rejected_logout = await client.post("/api/v1/auth/logout")
+            assert rejected_logout.status_code == 403
+
+            logout = await client.post(
+                "/api/v1/auth/logout",
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert logout.status_code == 204
+
+            recovery_login = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                    "recovery_code": recovery_codes[0],
+                },
+            )
+            assert recovery_login.status_code == 200
+
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
+
+            reused_recovery_code = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                    "recovery_code": recovery_codes[0],
+                },
+            )
+            assert reused_recovery_code.status_code == 401

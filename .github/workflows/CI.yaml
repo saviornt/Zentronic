@@ -1,11 +1,8 @@
-
 name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
   schedule:
     - cron: "0 4 * * 1"
@@ -24,11 +21,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-
       - name: Scan for secrets
         uses: gitleaks/gitleaks-action@v3
         env:
@@ -42,59 +37,115 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Review dependencies
-        uses: actions/dependency-review-action@v5
+      - uses: actions/checkout@v6
+      - uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: moderate
 
-  security:
-    name: Security Analysis
+  validate:
+    name: Python 3.14 and PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: zentronic
+          POSTGRES_USER: zentronic
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zentronic -d zentronic"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      ZENTRONIC_ENVIRONMENT: test
+      ZENTRONIC_DATABASE_URL: postgresql+asyncpg://zentronic:ci-only-password@localhost:5432/zentronic
+      ZENTRONIC_STORAGE_ROOT: ./var/test-artifacts
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install package and development tools from lockfile
+        run: uv sync --locked --extra dev
+      - name: Compile Python
+        run: uv run --locked python -m compileall -q src migrations tests
+      - name: Verify Ruff formatting
+        run: uv run --locked ruff format --check src migrations tests
+      - name: Ruff lint
+        run: uv run --locked ruff check src migrations tests
+      - name: Strict type checking
+        run: uv run --locked mypy src migrations
+      - name: Apply database migrations
+        run: uv run --locked alembic upgrade head
+      - name: Verify PostgreSQL backup and restore
+        shell: bash
+        run: |
+          set -euo pipefail
+          export BACKUP_DIR="$PWD/var/backups"
+          export PGPASSFILE="$RUNNER_TEMP/zentronic.pgpass"
+          mkdir -p "$BACKUP_DIR"
+          printf 'localhost:5432:zentronic:zentronic:ci-only-password\nlocalhost:5432:zentronic_restore:zentronic:ci-only-password\nlocalhost:5432:postgres:zentronic:ci-only-password\n' > "$PGPASSFILE"
+          chmod 600 "$PGPASSFILE"
+          marker_id="$(python -c 'import uuid; print(uuid.uuid4())')"
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -v "$PGPASSFILE:/tmp/pgpass:ro" -e PGPASSFILE=/tmp/pgpass \
+            postgres:18 psql --host=localhost --port=5432 --username=zentronic \
+            --dbname=zentronic --set=ON_ERROR_STOP=1 \
+            --command="INSERT INTO organizations (id, name) VALUES ('$marker_id', 'backup-restore-acceptance');"
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -v "$PWD:/workspace" -v "$PGPASSFILE:/tmp/pgpass:ro" \
+            --workdir=/workspace \
+            -e PGHOST=localhost -e PGPORT=5432 -e PGUSER=zentronic \
+            -e PGDATABASE=zentronic -e PGPASSFILE=/tmp/pgpass \
+            -e BACKUP_DIR=/workspace/var/backups \
+            postgres:18 bash scripts/backup_postgres.sh
+          backup_file="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'zentronic-*.dump' -print -quit)"
+          test -n "$backup_file"
+          backup_relative="${backup_file#"$PWD"/}"
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -v "$PWD:/workspace" -v "$PGPASSFILE:/tmp/pgpass:ro" \
+            --workdir=/workspace \
+            -e BACKUP_FILE="/workspace/$backup_relative" \
+            postgres:18 bash scripts/verify_postgres_backup.sh
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -v "$PGPASSFILE:/tmp/pgpass:ro" \
+            -e PGPASSFILE=/tmp/pgpass \
+            postgres:18 createdb --host=localhost --port=5432 --username=zentronic zentronic_restore
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -v "$PWD:/workspace" -v "$PGPASSFILE:/tmp/pgpass:ro" \
+            --workdir=/workspace \
+            -e PGHOST=localhost -e PGPORT=5432 -e PGUSER=zentronic \
+            -e PGDATABASE=zentronic_restore -e PGPASSFILE=/tmp/pgpass \
+            -e BACKUP_FILE="/workspace/$backup_relative" -e CONFIRM_RESTORE=YES \
+            postgres:18 bash scripts/restore_postgres.sh
+          restored_count="$(docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -v "$PGPASSFILE:/tmp/pgpass:ro" -e PGPASSFILE=/tmp/pgpass \
+            postgres:18 psql --host=localhost --port=5432 --username=zentronic \
+            --dbname=zentronic_restore --tuples-only --no-align \
+            --command="SELECT count(*) FROM organizations WHERE id = '$marker_id';")"
+          test "$restored_count" = "1"
+      - name: Run tests
+        run: uv run --locked pytest -q
+      - name: Bandit
+        run: uv run --locked bandit -r src migrations -ll
+      - name: Dependency audit
+        run: uv run --locked pip-audit
+
+  repository-security:
+    name: Repository Security Analysis
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.14"
-
-      - name: Install security scanners
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install bandit pip-audit
-
-      - name: Scan Python source with Bandit
-        run: |
-          if find . -name '*.py' \
-            -not -path './.venv/*' \
-            -not -path './venv/*' \
-            | grep -q .; then
-            bandit -r . \
-              --exclude ./.venv,./venv \
-              -ll
-          else
-            echo "No Python source files found."
-          fi
-
-      - name: Audit Python dependencies
-        run: |
-          if [ -f requirements.txt ]; then
-            pip-audit -r requirements.txt
-          elif [ -f pyproject.toml ]; then
-            python -m pip install .
-            pip-audit
-          else
-            echo "No dependency manifest found."
-          fi
-
-      - name: Scan repository with Trivy
-        uses: aquasecurity/trivy-action@0.35.0
+      - uses: actions/checkout@v6
+      - uses: aquasecurity/trivy-action@0.35.0
         with:
           scan-type: fs
           scan-ref: .
@@ -102,39 +153,3 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: true
-
-  validate:
-    name: Python Validation
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.14"]
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Display environment
-        run: |
-          python --version
-          python -m pip --version
-
-      - name: Validate Python syntax
-        run: python -m compileall -q .
-
-      - name: Run unit tests
-        run: |
-          if [ -d tests ]; then
-            python -m unittest discover \
-              -s tests \
-              -p "test_*.py" \
-              -v
-          else
-            echo "No test directory found."
-          fi

@@ -1,0 +1,36 @@
+"""Liveness, readiness, and subsystem health routes."""
+
+from typing import Any
+
+from fastapi import APIRouter, Request, Response, status
+from sqlalchemy import text
+
+router = APIRouter(tags=["health"])
+
+
+@router.get("/health/live")
+async def liveness() -> dict[str, str]:
+    """Report process liveness without depending on external services."""
+
+    return {"status": "alive"}
+
+
+@router.get("/health/ready")
+async def readiness(request: Request, response: Response) -> dict[str, Any]:
+    """Report readiness only after required infrastructure has initialized."""
+
+    container = getattr(request.app.state, "container", None)
+    if container is None or not container.ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "not_ready"}
+    try:
+        async with container.database_engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+    except Exception:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "not_ready", "checks": {"database": "unavailable"}}
+    return {
+        "status": "ready",
+        "checks": {"database": "available"},
+        "subsystems": await container.registry.health(),
+    }
