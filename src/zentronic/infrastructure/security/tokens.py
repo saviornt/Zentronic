@@ -5,7 +5,8 @@ Browser sessions remain opaque and server-managed; these helpers do not replace 
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 import re
 from uuid import UUID, uuid4
 
