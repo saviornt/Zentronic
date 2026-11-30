@@ -113,40 +113,6 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             )
             assert denied_secret_audit is not None
 
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app),
-                base_url="http://zentronic.test",
-            ) as client:
-                login = await client.post(
-                    "/api/v1/auth/login",
-                    json={
-                        "email": user.email,
-                        "password": "Correct-Horse-Battery-Staple-2026!",
-                    },
-                )
-                assert login.status_code == 200
-                csrf = client.cookies.get("zentronic_csrf")
-                assert csrf is not None
-                api_denied = await client.post(
-                    f"/api/v1/secrets/{secret.id}/read",
-                    headers={
-                        "X-Organization-ID": str(other_organization.id),
-                        "X-CSRF-Token": csrf,
-                    },
-                )
-                assert api_denied.status_code == 404
-                async with container.session_factory() as audit_session:
-                    api_denial_event = await audit_session.scalar(
-                        select(AuditEvent.id).where(
-                            AuditEvent.action == "secret.read",
-                            AuditEvent.outcome == "denied",
-                            AuditEvent.organization_id == other_organization.id,
-                            AuditEvent.principal_id == user.id,
-                            AuditEvent.request_id == api_denied.headers["X-Request-ID"],
-                        )
-                    )
-                    assert api_denial_event is not None
-
             updated_secret = await container.secret_service.update(
                 session,
                 principal,
@@ -264,3 +230,97 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 await container.artifact_service.latest_version(
                     session, principal, artifact_id=artifact.id
                 )
+
+
+@pytest.mark.asyncio
+async def test_cross_tenant_secret_api_denial_is_audited_after_http_response(tmp_path) -> None:
+    """A hidden cross-tenant secret remains unavailable and its denial is committed."""
+    settings = Settings(
+        environment="test",
+        database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
+        storage_root=str(tmp_path),
+        secrets_master_key=SecretStr(
+            base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
+        ),
+        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        metrics_enabled=False,
+    )
+    app = create_app(settings)
+    password = "Correct-Horse-Battery-Staple-2026!"
+
+    async with app.router.lifespan_context(app):
+        container = app.state.container
+        assert container.secret_service is not None
+        async with container.session_factory() as session, session.begin():
+            organization = Organization(name=f"secret-api-owner-{uuid4()}")
+            other_organization = Organization(name=f"secret-api-foreign-{uuid4()}")
+            user = await container.identity.create_user(
+                session,
+                email=f"secret-api-user-{uuid4()}@example.test",
+                password=password,
+            )
+            session.add_all((organization, other_organization))
+            await session.flush()
+            session.add_all(
+                (
+                    Membership(
+                        organization_id=organization.id,
+                        user_id=user.id,
+                        role="member",
+                    ),
+                    Membership(
+                        organization_id=other_organization.id,
+                        user_id=user.id,
+                        role="member",
+                    ),
+                    SubjectGrant(
+                        organization_id=organization.id,
+                        subject_id=user.id,
+                        action="create",
+                        resource_type="secret",
+                    ),
+                )
+            )
+            await session.flush()
+            secret = await container.secret_service.create(
+                session,
+                Principal(user.id, organization.id),
+                name="tenant-owned-secret",
+                value=b"tenant-secret-value",
+            )
+            secret_id = secret.id
+            user_email = user.email
+            foreign_organization_id = other_organization.id
+            principal_id = user.id
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://zentronic.test",
+        ) as client:
+            login = await client.post(
+                "/api/v1/auth/login",
+                json={"email": user_email, "password": password},
+            )
+            assert login.status_code == 200
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            denied = await client.post(
+                f"/api/v1/secrets/{secret_id}/read",
+                headers={
+                    "X-Organization-ID": str(foreign_organization_id),
+                    "X-CSRF-Token": csrf,
+                },
+            )
+            assert denied.status_code == 404
+
+        async with container.session_factory() as session:
+            event = await session.scalar(
+                select(AuditEvent.id).where(
+                    AuditEvent.action == "secret.read",
+                    AuditEvent.outcome == "denied",
+                    AuditEvent.organization_id == foreign_organization_id,
+                    AuditEvent.principal_id == principal_id,
+                    AuditEvent.request_id == denied.headers["X-Request-ID"],
+                )
+            )
+            assert event is not None
