@@ -27,4 +27,8 @@ TABLE_OWNERSHIP: dict[str, str] = {
     "platform_processed_events": "eventing",
     "workflow_definitions": "workflows",
     "workflow_versions": "workflows",
+    "workflow_executions": "workflows",
+    "workflow_task_executions": "workflows",
+    "workflow_task_attempts": "workflows",
+    "workflow_execution_events": "workflows",
 }
