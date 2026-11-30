@@ -31,7 +31,7 @@ class WorkflowRecord(Base):
         ),
         CheckConstraint(
             "(created_by_user_id IS NULL) <> (created_by_service_identity_id IS NULL)",
-            name="ck_workflow_definitions_single_creator",
+            name="single_creator",
         ),
         Index("ix_workflow_definitions_org_created", "organization_id", "created_at"),
     )
@@ -78,18 +78,18 @@ class WorkflowVersionRecord(Base):
             "version_number",
             name="uq_workflow_versions_workflow_version",
         ),
-        CheckConstraint("version_number > 0", name="ck_workflow_versions_positive_version"),
+        CheckConstraint("version_number > 0", name="positive_version"),
         CheckConstraint(
             "length(definition_hash) = 64",
-            name="ck_workflow_versions_definition_hash_length",
+            name="definition_hash_length",
         ),
         CheckConstraint(
             "jsonb_typeof(definition) = 'object'",
-            name="ck_workflow_versions_definition_object",
+            name="definition_object",
         ),
         CheckConstraint(
             "(created_by_user_id IS NULL) <> (created_by_service_identity_id IS NULL)",
-            name="ck_workflow_versions_single_creator",
+            name="single_creator",
         ),
         Index("ix_workflow_versions_workflow_created", "workflow_id", "created_at"),
     )
