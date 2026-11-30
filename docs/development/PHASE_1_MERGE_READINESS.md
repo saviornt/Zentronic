@@ -6,8 +6,8 @@
 
 ## Current acceptance state
 
-- PR #34 adds the missing JWT negative-validation and key-rotation acceptance tests; push CI #1263 and PR-event CI #1264 passed.
-- PR #35 fixes rollback of partially initialized subsystems; push CI #1268 and PR-event CI #1269 passed.
+- PR #34 adds the missing JWT negative-validation and key-rotation acceptance tests; push CI #1276 and PR-event CI #1277 passed.
+- PR #35 fixes rollback of partially initialized subsystems; push CI #1280 and PR-event CI #1281 passed.
 - Neither remediation is in `main` until merged. A fresh full CI run on the resulting main commit remains mandatory.
 - Production-specific checks remain in `docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md` and are not inferred from CI.
 
