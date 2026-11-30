@@ -26,7 +26,7 @@ def upgrade() -> None:
             "created_at",
             sa.DateTime(timezone=True),
             server_default=sa.text("now()"),
-            nullable=False
+            nullable=False,
         ),
         sa.Column(
             "updated_at",
