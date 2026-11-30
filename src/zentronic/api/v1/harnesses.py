@@ -1,5 +1,6 @@
 """Platform registry for external harness boundaries."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -78,7 +79,7 @@ async def list_harnesses(
     request: Request,
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
-) -> list[dict[str, str]]:
+) -> list[dict[str, str | bool]]:
     """List only harness registrations in the caller's organization."""
     container = get_container(request)
     context = await resolve_session(request, session)
@@ -107,7 +108,7 @@ async def list_harnesses(
             "harness_id": str(harness.id),
             "name": harness.name,
             "adapter_type": harness.adapter_type,
-            "is_active": str(harness.is_active).lower(),
+            "is_active": harness.is_active,
         }
         for harness in harnesses
     ]
@@ -147,8 +148,6 @@ async def revoke_harness(
             )
         except AuthorizationDenied as exc:
             raise HTTPException(status_code=403, detail="Operation not authorized") from exc
-        from datetime import UTC, datetime
-
         harness.is_active = False
         harness.revoked_at = datetime.now(UTC)
         await container.audit.record(
