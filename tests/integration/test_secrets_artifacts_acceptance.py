@@ -5,6 +5,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import httpx
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
@@ -111,6 +112,40 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 )
             )
             assert denied_secret_audit is not None
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://zentronic.test",
+            ) as client:
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "email": user.email,
+                        "password": "Correct-Horse-Battery-Staple-2026!",
+                    },
+                )
+                assert login.status_code == 200
+                csrf = client.cookies.get("zentronic_csrf")
+                assert csrf is not None
+                api_denied = await client.post(
+                    f"/api/v1/secrets/{secret.id}/read",
+                    headers={
+                        "X-Organization-ID": str(other_organization.id),
+                        "X-CSRF-Token": csrf,
+                    },
+                )
+                assert api_denied.status_code == 404
+                async with container.session_factory() as audit_session:
+                    api_denial_event = await audit_session.scalar(
+                        select(AuditEvent.id).where(
+                            AuditEvent.action == "secret.read",
+                            AuditEvent.outcome == "denied",
+                            AuditEvent.organization_id == other_organization.id,
+                            AuditEvent.principal_id == user.id,
+                            AuditEvent.request_id == api_denied.headers["X-Request-ID"],
+                        )
+                    )
+                    assert api_denial_event is not None
 
             updated_secret = await container.secret_service.update(
                 session,
