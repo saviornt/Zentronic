@@ -22,7 +22,18 @@ from zentronic.core.config import Settings, get_settings
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Construct the API without opening connections at import time."""
+    """Construct the API without opening connections at import time.
+
+    The application lifespan initializes its database and storage resources and
+    owns their startup and shutdown.
+
+    Args:
+        settings: Explicit configuration, or None to load environment settings.
+
+    Returns:
+        A configured FastAPI application with platform routes and middleware.
+
+    """
 
     configured = settings or get_settings()
     app = FastAPI(

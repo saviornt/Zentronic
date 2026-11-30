@@ -16,3 +16,4 @@ dist/
 var/
 *.log
 .DS_Store
+docs/_build/

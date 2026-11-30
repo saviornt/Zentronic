@@ -9,15 +9,38 @@ logger = logging.getLogger(__name__)
 
 
 class Subsystem(Protocol):
-    """Contract implemented by trusted, statically packaged platform modules."""
+    """Contract implemented by trusted, statically packaged platform modules.
+
+    Attributes:
+        name: Stable identifier used by the application and its dependency graph.
+        dependencies: Names of subsystems that must initialize and start first.
+
+    """
 
     name: str
     dependencies: tuple[str, ...]
 
-    async def initialize(self, container: object) -> None: ...
-    async def start(self) -> None: ...
-    async def stop(self) -> None: ...
-    async def health_check(self) -> dict[str, object]: ...
+    async def initialize(self, container: object) -> None:
+        """Bind the subsystem to its application dependencies before startup.
+
+        Args:
+            container: Application-owned dependency container.
+
+        """
+
+    async def start(self) -> None:
+        """Start the initialized subsystem after its dependencies have started."""
+
+    async def stop(self) -> None:
+        """Release resources acquired during initialization or startup."""
+
+    async def health_check(self) -> dict[str, object]:
+        """Report a readiness result with a boolean healthy field and no sensitive details.
+
+        Returns:
+            A readiness mapping with a boolean healthy field and optional safe diagnostics.
+
+        """
 
 
 class SubsystemState(StrEnum):
@@ -34,6 +57,16 @@ class SubsystemRegistry:
     """Validate dependency graphs and manage ordered subsystem lifecycles."""
 
     def __init__(self, modules: Iterable[Subsystem] = ()) -> None:
+        """Register the initial trusted subsystems, rejecting duplicate names.
+
+        Args:
+            modules: Trusted subsystems to register before starting the application.
+
+        Raises:
+            ValueError: If a subsystem name is empty or already registered.
+
+        """
+
         self._modules: dict[str, Subsystem] = {}
         self._states: dict[str, SubsystemState] = {}
         self._order: list[str] = []

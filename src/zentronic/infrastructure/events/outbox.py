@@ -22,9 +22,18 @@ from zentronic.observability.metrics import OUTBOX_DELIVERIES
 class EventTransport(Protocol):
     """Transport adapter; delivery is at-least-once and keyed by immutable event ID."""
 
-    async def publish(
-        self, *, event_id: UUID, event_type: str, payload: dict[str, object]
-    ) -> None: ...
+    async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Publish the event with its stable ID and await transport acknowledgement.
+
+        An acknowledgement can arrive before the dispatcher persists delivery. The
+        adapter may therefore receive the same event ID again after recovery.
+
+        Args:
+            event_id: Stable outbox identifier used for delivery deduplication.
+            event_type: Registered transport routing identifier.
+            payload: JSON event data.
+
+        """
 
 
 EventHandler = Callable[[AsyncSession, dict[str, object]], Awaitable[None]]
@@ -237,6 +246,19 @@ class OutboxDispatcher:
         lease_seconds: int = 60,
         max_attempts: int = 10,
     ) -> None:
+        """Configure dispatch transactions, lease duration, and the maximum delivery attempts.
+
+        Args:
+            factory: Session factory for dispatcher-owned claim and settlement transactions.
+            transport: Adapter that publishes outside the claim transaction.
+            lease_seconds: Length of an event claim in seconds.
+            max_attempts: Delivery attempt limit before terminal failure.
+
+        Raises:
+            ValueError: If the lease or attempt limit is outside the supported range.
+
+        """
+
         if not 5 <= lease_seconds <= 3600:
             raise ValueError("lease_seconds must be between 5 and 3600")
         if not 1 <= max_attempts <= 50:

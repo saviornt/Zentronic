@@ -4,6 +4,8 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 from zentronic.infrastructure.tasks.worker import (
     TaskExecutionContext,
     TaskHandlerRegistration,
@@ -19,7 +21,9 @@ async def _process_handler(context: TaskExecutionContext, payload: dict[str, Any
     marker.with_suffix(".completed").write_text(context.worker_id, encoding="utf-8")
 
 
-def build_handlers() -> dict[str, TaskHandlerRegistration]:
+def build_handlers(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> dict[str, TaskHandlerRegistration]:
     """Return only the task handler needed by this process-level test."""
     return {
         "acceptance.process_kill": TaskHandlerRegistration(

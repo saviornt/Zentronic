@@ -21,6 +21,17 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
     """Assign server IDs and instrument route metadata without payload logging."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Assign a server-generated request ID and emit telemetry from route metadata.
+
+        Args:
+            request: Incoming request whose state receives the generated ID.
+            call_next: Downstream handler for the request.
+
+        Returns:
+            The downstream response with correlation and applicable API security headers.
+
+        """
+
         request_id = str(uuid4())
         request.state.request_id = request_id
         started = perf_counter()

@@ -52,10 +52,20 @@ class PersistentAuthorizationService:
     """Evaluate role permissions and grants through explicit identity contracts."""
 
     def __init__(self, identity: IdentityService | None = None) -> None:
+        """Use the supplied identity service or create the default implementation."""
+
         self._identity = identity or IdentityService()
 
     async def require_organization_admin(self, session: AsyncSession, principal: Principal) -> None:
-        """Require an administrator membership in the selected organization."""
+        """Require an administrator membership in the selected organization.
+
+        Args:
+            session: Active database session.
+            principal: Authenticated principal whose organization is being checked.
+
+        Raises:
+            AuthorizationDenied: If the principal lacks administrator membership.
+        """
         if not await self._identity.is_organization_admin(
             session,
             user_id=principal.user_id,
@@ -64,7 +74,15 @@ class PersistentAuthorizationService:
             raise AuthorizationDenied("Organization administrator access required")
 
     async def list_roles(self, session: AsyncSession, principal: Principal) -> list[RoleProjection]:
-        """List organization-owned roles and their registered permissions."""
+        """List organization-owned roles and their registered permissions.
+
+        Args:
+            session: Active database session.
+            principal: Authenticated organization administrator.
+
+        Returns:
+            Role projections ordered by role name, with canonical permission keys.
+        """
         await self.require_organization_admin(session, principal)
         roles = list(
             (
@@ -110,7 +128,23 @@ class PersistentAuthorizationService:
         description: str,
         permissions: list[str],
     ) -> RoleProjection:
-        """Create a tenant-owned role only from registered canonical permissions."""
+        """Create a tenant-owned role only from registered canonical permissions.
+
+        Args:
+            session: Active database session.
+            principal: Authenticated organization administrator.
+            name: Role name, unique within the selected organization.
+            description: Human-readable role description.
+            permissions: Registered permission keys to grant to the role.
+
+        Returns:
+            A safe projection of the newly created role.
+
+        Raises:
+            AuthorizationDenied: If the principal is not an organization administrator.
+            ValueError: If a permission key is invalid or the role already exists.
+            KeyError: If a requested permission is not registered.
+        """
         await self.require_organization_admin(session, principal)
         if any(not _PERMISSION_KEY.fullmatch(key) for key in permissions):
             raise ValueError("Invalid permission key")
@@ -157,7 +191,18 @@ class PersistentAuthorizationService:
         membership_id: UUID,
         role_id: UUID,
     ) -> None:
-        """Assign a non-system role only within the selected organization."""
+        """Assign a non-system role only within the selected organization.
+
+        Args:
+            session: Active database session.
+            principal: Authenticated organization administrator.
+            membership_id: Membership that will receive the role.
+            role_id: Organization-owned, non-system role to assign.
+
+        Raises:
+            AuthorizationDenied: If the principal is not an organization administrator.
+            KeyError: If the membership or eligible role does not exist in the organization.
+        """
         await self.require_organization_admin(session, principal)
         membership_exists = await self._identity.membership_belongs_to_organization(
             session,
@@ -191,7 +236,18 @@ class PersistentAuthorizationService:
         membership_id: UUID,
         role_id: UUID,
     ) -> None:
-        """Remove a tenant-owned role assignment without touching other organizations."""
+        """Remove a tenant-owned role assignment without touching other organizations.
+
+        Args:
+            session: Active database session.
+            principal: Authenticated organization administrator.
+            membership_id: Membership whose role assignment will be removed.
+            role_id: Organization-owned, non-system role to revoke.
+
+        Raises:
+            AuthorizationDenied: If the principal is not an organization administrator.
+            KeyError: If the membership or role assignment does not exist in the organization.
+        """
         await self.require_organization_admin(session, principal)
         membership_exists = await self._identity.membership_belongs_to_organization(
             session,
@@ -220,7 +276,15 @@ class PersistentAuthorizationService:
     async def list_grants(
         self, session: AsyncSession, principal: Principal
     ) -> list[GrantProjection]:
-        """List bounded direct-grant history for the selected organization."""
+        """List bounded direct-grant history for the selected organization.
+
+        Args:
+            session: Active database session.
+            principal: Authenticated organization administrator.
+
+        Returns:
+            Up to 1,000 grant projections, newest first.
+        """
         await self.require_organization_admin(session, principal)
         grants = list(
             (
@@ -256,7 +320,25 @@ class PersistentAuthorizationService:
         resource_id: str | None,
         expires_at: datetime | None,
     ) -> UUID:
-        """Create a direct grant only for a tenant member and registered permission."""
+        """Create a direct grant only for a tenant member and registered permission.
+
+        Args:
+            session: Active database session.
+            principal: Authenticated organization administrator.
+            subject_id: Organization member receiving the grant.
+            action: Registered action to authorize.
+            resource_type: Resource category associated with the action.
+            resource_id: Optional identifier restricting the grant to one resource.
+            expires_at: Optional timezone-aware expiration timestamp.
+
+        Returns:
+            Identifier of the persisted grant.
+
+        Raises:
+            AuthorizationDenied: If the principal is not an organization administrator.
+            ValueError: If expiry is naive or the permission is not valid.
+            KeyError: If the subject is not a member of the organization.
+        """
         await self.require_organization_admin(session, principal)
         if expires_at is not None and expires_at.tzinfo is None:
             raise ValueError("Grant expiry must include a timezone")
@@ -293,7 +375,17 @@ class PersistentAuthorizationService:
         *,
         grant_id: UUID,
     ) -> None:
-        """Revoke an active grant within the selected organization."""
+        """Revoke an active grant within the selected organization.
+
+        Args:
+            session: Active database session.
+            principal: Authenticated organization administrator.
+            grant_id: Grant identifier to revoke.
+
+        Raises:
+            AuthorizationDenied: If the principal is not an organization administrator.
+            KeyError: If the grant is not active or is outside the organization.
+        """
         await self.require_organization_admin(session, principal)
         grant = await session.scalar(
             select(SubjectGrant).where(
@@ -315,7 +407,18 @@ class PersistentAuthorizationService:
         resource_type: str,
         resource_id: str | None = None,
     ) -> None:
-        """Raise unless an active organization membership and matching grant exist."""
+        """Raise unless an active organization membership and matching grant exist.
+
+        Args:
+            session: Active database session.
+            principal: Principal whose current authority is evaluated.
+            action: Action requested by the caller.
+            resource_type: Resource category on which the action is requested.
+            resource_id: Optional resource identifier for a resource-scoped grant.
+
+        Raises:
+            AuthorizationDenied: If membership, direct grant, or role permission is absent.
+        """
         if not action or not resource_type:
             raise AuthorizationDenied("The requested operation is not authorized")
         membership_id = await self._identity.membership_id(
@@ -377,7 +480,18 @@ class PersistentAuthorizationService:
         resource_type: str,
         resource_id: str | None = None,
     ) -> bool:
-        """Boolean adapter for policy decisions that must not leak denial details."""
+        """Return whether the principal is authorized without exposing denial details.
+
+        Args:
+            session: Active database session.
+            principal: Principal whose current authority is evaluated.
+            action: Action requested by the caller.
+            resource_type: Resource category on which the action is requested.
+            resource_id: Optional resource identifier for a resource-scoped grant.
+
+        Returns:
+            True when authorization succeeds; otherwise False.
+        """
         try:
             await self.authorize(
                 session,

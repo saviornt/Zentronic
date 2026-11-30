@@ -9,7 +9,12 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from zentronic.core.config import get_settings
-from zentronic.infrastructure.database import models, models_identity, models_security  # noqa: F401
+from zentronic.infrastructure.database import (
+    models,  # noqa: F401
+    models_identity,  # noqa: F401
+    models_security,  # noqa: F401
+    models_workflows,  # noqa: F401
+)
 from zentronic.infrastructure.database.base import Base
 
 config = context.config

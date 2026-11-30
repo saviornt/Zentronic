@@ -38,6 +38,8 @@ class PasswordResetService:
         token_lifetime: timedelta = timedelta(minutes=30),
         secrets: SecretEncryption | None = None,
     ) -> None:
+        """Configure password reset token expiry, identity lookup, and optional encryption."""
+
         if not timedelta(minutes=5) <= token_lifetime <= timedelta(hours=2):
             raise ValueError("Password reset lifetime must be between 5 minutes and 2 hours")
         self._identity = identity
