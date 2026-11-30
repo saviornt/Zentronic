@@ -411,18 +411,31 @@ async def confirm_totp_enrollment(
     require_csrf(request, context)
     if container.mfa is None:
         raise HTTPException(status_code=503, detail="MFA encryption is not configured")
+    user_identifier = f"mfa-enrollment:{context.user.id}"
+    ip_identifier = (
+        f"mfa-enrollment-ip:{request.client.host}"
+        if request.client
+        else "mfa-enrollment-ip:unknown"
+    )
     old_token = request.cookies.get(container.settings.session_cookie_name, "")
     new_csrf = secrets.token_urlsafe(32)
     enrollment_invalid = False
     replacement: str | None = None
     recovery_codes: tuple[str, ...] = ()
     async with session.begin():
+        if (
+            await container.throttle.is_locked(session, identifier=user_identifier)
+            or await container.throttle.is_locked(session, identifier=ip_identifier)
+        ):
+            raise HTTPException(status_code=429, detail="MFA enrollment is temporarily unavailable")
         try:
             recovery_codes = await container.mfa.confirm_totp_enrollment(
                 session, user_id=context.user.id, code=payload.code
             )
         except ValueError:
             enrollment_invalid = True
+            await container.throttle.record_failure(session, identifier=user_identifier)
+            await container.throttle.record_failure(session, identifier=ip_identifier)
             await container.audit.record(
                 session,
                 action="identity.mfa.enrollment",
@@ -431,6 +444,8 @@ async def confirm_totp_enrollment(
                 request_id=getattr(request.state, "request_id", None),
             )
         if not enrollment_invalid:
+            await container.throttle.clear(session, identifier=user_identifier)
+            await container.throttle.clear(session, identifier=ip_identifier)
             await container.identity.revoke_other_sessions(
                 session, user_id=context.user.id, current_token=old_token
             )
@@ -484,10 +499,34 @@ async def disable_totp(
         )
     if container.mfa is None:
         raise HTTPException(status_code=503, detail="MFA encryption is not configured")
+    throttle_identifier = f"mfa-disable:{context.user.id}"
+    ip_identifier = (
+        f"mfa-disable-ip:{request.client.host}"
+        if request.client
+        else "mfa-disable-ip:unknown"
+    )
+    async with session.begin():
+        if (
+            await container.throttle.is_locked(session, identifier=throttle_identifier)
+            or await container.throttle.is_locked(session, identifier=ip_identifier)
+        ):
+            raise HTTPException(status_code=429, detail="MFA management is temporarily unavailable")
     password_valid = await asyncio.to_thread(
         verify_password, payload.password, context.user.password_hash
     )
     if not password_valid:
+        async with session.begin():
+            await container.throttle.record_failure(
+                session, identifier=throttle_identifier
+            )
+            await container.throttle.record_failure(session, identifier=ip_identifier)
+            await container.audit.record(
+                session,
+                action="identity.mfa.disabled",
+                outcome="failure",
+                principal_id=context.user.id,
+                request_id=getattr(request.state, "request_id", None),
+            )
         raise HTTPException(status_code=401, detail="Invalid credentials")
     disable_failed = False
     async with session.begin():
@@ -496,6 +535,10 @@ async def disable_totp(
         )
         if not disabled:
             disable_failed = True
+            await container.throttle.record_failure(
+                session, identifier=throttle_identifier
+            )
+            await container.throttle.record_failure(session, identifier=ip_identifier)
             await container.audit.record(
                 session,
                 action="identity.mfa.disabled",
@@ -504,6 +547,8 @@ async def disable_totp(
                 request_id=getattr(request.state, "request_id", None),
             )
         else:
+            await container.throttle.clear(session, identifier=throttle_identifier)
+            await container.throttle.clear(session, identifier=ip_identifier)
             await container.identity.revoke_all_sessions(
                 session, user_id=context.user.id
             )
