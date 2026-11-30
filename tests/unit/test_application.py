@@ -33,3 +33,30 @@ def test_production_rejects_placeholder_database_password() -> None:
                 "postgresql+asyncpg://zentronic:change-me@localhost:5432/zentronic"
             ),
         )
+
+
+def test_hs512_requires_algorithm_sized_signing_key() -> None:
+    """HS512 keys must satisfy the algorithm's 512-bit minimum key length."""
+    with pytest.raises(ValueError):
+        Settings(
+            jwt_algorithm="HS512",
+            jwt_signing_key=SecretStr("x" * 32),
+        )
+    Settings(
+        jwt_algorithm="HS512",
+        jwt_signing_key=SecretStr("x" * 64),
+    )
+
+
+def test_cors_rejects_credentials_and_wildcard_hosts() -> None:
+    """CORS origins must be explicit origins without credentials or wildcard hosts."""
+    with pytest.raises(ValueError):
+        Settings(cors_allowed_origins=["https://user:password@example.test"])
+    with pytest.raises(ValueError):
+        Settings(cors_allowed_origins=["https://*.example.test"])
+
+
+def test_session_cookie_name_must_be_a_cookie_token() -> None:
+    """Cookie names cannot contain separators or whitespace."""
+    with pytest.raises(ValueError):
+        Settings(session_cookie_name="session; Secure")
