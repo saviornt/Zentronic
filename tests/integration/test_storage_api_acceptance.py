@@ -7,7 +7,6 @@ from uuid import uuid4
 import httpx
 import pytest
 from pydantic import SecretStr
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
