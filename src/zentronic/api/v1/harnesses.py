@@ -1,11 +1,9 @@
-"""Platform registry for external harness boundaries."""
+"""Platform API for the external harness registry; runtime execution stays external."""
 
-from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.api.v1.auth import (
@@ -14,7 +12,6 @@ from zentronic.api.v1.auth import (
     require_csrf,
     resolve_session,
 )
-from zentronic.infrastructure.database.models_security import HarnessIdentity
 from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 
 router = APIRouter(prefix="/harnesses", tags=["harness registry"])
@@ -34,43 +31,25 @@ async def register_harness(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str]:
-    """Register an external harness boundary within the current organization."""
+    """Register an external harness boundary through the owning application service."""
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
     principal = Principal(context.user.id, organization_id)
-    async with session.begin():
-        try:
-            await container.authorization.authorize(
-                session, principal, action="create", resource_type="harness"
+    try:
+        async with session.begin():
+            harness = await container.harness_registry.register(
+                session,
+                principal,
+                name=payload.name,
+                adapter_type=payload.adapter_type,
+                request_id=getattr(request.state, "request_id", None),
             )
-        except AuthorizationDenied as exc:
-            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
-        duplicate = await session.scalar(
-            select(HarnessIdentity.id).where(
-                HarnessIdentity.organization_id == organization_id,
-                HarnessIdentity.name == payload.name,
-            )
-        )
-        if duplicate is not None:
-            raise HTTPException(status_code=409, detail="Harness name already exists")
-        harness = HarnessIdentity(
-            organization_id=organization_id,
-            name=payload.name,
-            adapter_type=payload.adapter_type,
-            created_by=context.user.id,
-        )
-        session.add(harness)
-        await session.flush()
-        await container.audit.record(
-            session,
-            action="harness.registered",
-            outcome="success",
-            organization_id=organization_id,
-            principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
-    return {"harness_id": str(harness.id), "name": harness.name}
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail="Harness could not be registered") from exc
+    return {"harness_id": str(harness.harness_id), "name": harness.name}
 
 
 @router.get("")
@@ -79,32 +58,18 @@ async def list_harnesses(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> list[dict[str, str | bool]]:
-    """List only harness registrations in the caller's organization."""
+    """List tenant-scoped harness registrations through the owning application service."""
     container = get_container(request)
     context = await resolve_session(request, session)
     principal = Principal(context.user.id, organization_id)
-    async with session.begin():
-        try:
-            await container.authorization.authorize(
-                session, principal, action="read", resource_type="harness"
-            )
-        except AuthorizationDenied as exc:
-            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
-        harnesses = list(
-            (
-                await session.scalars(
-                    select(HarnessIdentity)
-                    .where(
-                        HarnessIdentity.organization_id == organization_id,
-                        HarnessIdentity.revoked_at.is_(None),
-                    )
-                    .order_by(HarnessIdentity.name)
-                )
-            ).all()
-        )
+    try:
+        async with session.begin():
+            harnesses = await container.harness_registry.list_for_principal(session, principal)
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
     return [
         {
-            "harness_id": str(harness.id),
+            "harness_id": str(harness.harness_id),
             "name": harness.name,
             "adapter_type": harness.adapter_type,
             "is_active": harness.is_active,
@@ -120,40 +85,20 @@ async def revoke_harness(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> None:
-    """Revoke a harness registration and prevent new tasks targeting it."""
+    """Revoke a registration through the owning application service."""
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
     principal = Principal(context.user.id, organization_id)
-    async with session.begin():
-        harness = await session.scalar(
-            select(HarnessIdentity)
-            .where(
-                HarnessIdentity.id == harness_id,
-                HarnessIdentity.organization_id == organization_id,
-                HarnessIdentity.revoked_at.is_(None),
-            )
-            .with_for_update()
-        )
-        if harness is None:
-            raise HTTPException(status_code=404, detail="Harness not found")
-        try:
-            await container.authorization.authorize(
+    try:
+        async with session.begin():
+            await container.harness_registry.revoke(
                 session,
                 principal,
-                action="revoke",
-                resource_type="harness",
-                resource_id=str(harness_id),
+                harness_id=harness_id,
+                request_id=getattr(request.state, "request_id", None),
             )
-        except AuthorizationDenied as exc:
-            raise HTTPException(status_code=403, detail="Operation not authorized") from exc
-        harness.is_active = False
-        harness.revoked_at = datetime.now(UTC)
-        await container.audit.record(
-            session,
-            action="harness.revoked",
-            outcome="success",
-            organization_id=organization_id,
-            principal_id=context.user.id,
-            request_id=getattr(request.state, "request_id", None),
-        )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Harness not found") from exc

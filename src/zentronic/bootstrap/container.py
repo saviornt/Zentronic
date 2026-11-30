@@ -10,6 +10,7 @@ from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.infrastructure.security.tokens import TokenPolicy
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
 from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.harnesses.service import HarnessRegistryService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.identity.security import (
     AuthenticationThrottleService,
@@ -39,6 +40,7 @@ class ApplicationContainer:
     secret_service: SecretService | None
     artifact_service: ArtifactService
     task_submission: TaskSubmissionService
+    harness_registry: HarnessRegistryService
     mfa: MFAService | None
     throttle: AuthenticationThrottleService
     authorization: PersistentAuthorizationService
