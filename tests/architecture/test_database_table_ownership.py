@@ -12,6 +12,7 @@ MODEL_MODULES = (
     "zentronic.infrastructure.database.models",
     "zentronic.infrastructure.database.models_identity",
     "zentronic.infrastructure.database.models_security",
+    "zentronic.infrastructure.database.models_workflows",
 )
 ALLOWED_OWNERS = {
     "identity",
@@ -22,6 +23,7 @@ ALLOWED_OWNERS = {
     "tasks",
     "harnesses",
     "eventing",
+    "workflows",
 }
 
 
