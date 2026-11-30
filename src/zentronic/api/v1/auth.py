@@ -469,7 +469,8 @@ async def confirm_totp_enrollment(
             )
     if enrollment_invalid:
         raise HTTPException(status_code=400, detail="Invalid enrollment code")
-    assert replacement is not None
+    if replacement is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
     set_session_cookies(
         response, container, session_token=replacement, csrf_token=new_csrf
     )
