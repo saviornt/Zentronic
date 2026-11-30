@@ -314,17 +314,20 @@ jobs:
           import os
 
           import asyncpg
+          from alembic.config import Config
+          from alembic.script import ScriptDirectory
 
           async def main() -> None:
               dsn = os.environ["ZENTRONIC_DATABASE_URL"].replace(
                   "postgresql+asyncpg://", "postgresql://", 1
               )
+              expected_head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
               connection = await asyncpg.connect(dsn)
               try:
                   revision = await connection.fetchval(
                       "SELECT version_num FROM alembic_version"
                   )
-                  assert revision == "0020_audit_integrity", revision
+                  assert revision == expected_head, (revision, expected_head)
                   column_exists = await connection.fetchval(
                       """
                       SELECT EXISTS (
