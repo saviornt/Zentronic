@@ -5,6 +5,7 @@ import base64
 import hashlib
 import hmac
 import secrets
+from datetime import UTC, datetime
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from urllib.parse import quote
@@ -317,7 +318,8 @@ async def login(
                 status_code=failure_status, detail="Authentication service unavailable"
             )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
-    assert session_token is not None and csrf_token is not None
+    if session_token is None or csrf_token is None:
+        raise HTTPException(status_code=500, detail="Session creation failed")
     set_session_cookies(
         response, container, session_token=session_token, csrf_token=csrf_token
     )
@@ -571,7 +573,6 @@ async def list_sessions(
     session: AsyncSession = Depends(get_database_session),
 ) -> list[dict[str, object]]:
     """List the current user's active sessions without exposing bearer material."""
-    container = get_container(request)
     context = await resolve_session(request, session, allow_mfa_setup=True)
     now = datetime.now(UTC)
     async with session.begin():
