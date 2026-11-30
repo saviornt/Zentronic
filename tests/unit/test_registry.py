@@ -108,7 +108,10 @@ async def test_registry_preserves_startup_and_shutdown_errors() -> None:
     with pytest.raises(BaseExceptionGroup) as captured:
         await registry.initialize_and_start(object())
 
-    assert "startup failed" in str(captured.value)
-    assert "shutdown failed" in str(captured.value)
+    startup_error, shutdown_group = captured.value.exceptions
+    assert isinstance(startup_error, RuntimeError)
+    assert "startup failed" in str(startup_error)
+    assert isinstance(shutdown_group, BaseExceptionGroup)
+    assert "shutdown failed" in str(shutdown_group.exceptions[0])
     assert dependency.events == ["initialize", "start", "stop"]
     assert failing.events == ["initialize", "start", "stop"]
