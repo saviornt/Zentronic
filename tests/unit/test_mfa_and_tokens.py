@@ -80,3 +80,159 @@ def test_jwt_policy_rejects_unapproved_algorithms() -> None:
             signing_key="x" * 64,
             verification_key="x" * 64,
         )
+
+
+def _jwt_test_policy(
+    *,
+    issuer: str = "https://zentronic.local",
+    audience: str = "zentronic-api",
+    key_id: str = "current",
+    signing_key: str = "current-test-signing-key-with-sufficient-entropy",
+    verification_keys: dict[str, str] | None = None,
+) -> TokenPolicy:
+    """Build a short-lived HMAC policy for negative JWT verification tests."""
+    return TokenPolicy(
+        issuer=issuer,
+        audience=audience,
+        algorithm="HS256",
+        signing_key=signing_key,
+        verification_key=signing_key,
+        key_id=key_id,
+        verification_keys=verification_keys,
+    )
+
+
+def _signed_claims_token(
+    policy: TokenPolicy,
+    *,
+    claims: dict[str, object] | None = None,
+    key_id: str | None = None,
+) -> str:
+    """Sign a complete access-token claim set, allowing one claim to be varied."""
+    from datetime import timedelta
+
+    now = datetime.now(UTC)
+    payload: dict[str, object] = {
+        "iss": policy.issuer,
+        "aud": policy.audience,
+        "sub": f"service:{uuid4()}",
+        "iat": now,
+        "nbf": now,
+        "exp": now + timedelta(minutes=5),
+        "jti": str(uuid4()),
+        "typ": "access",
+        "principal_type": "service",
+        "scope": "workflow:read",
+    }
+    if claims is not None:
+        payload.update(claims)
+    return jwt.encode(
+        payload,
+        policy.signing_key,
+        algorithm=policy.algorithm,
+        headers={"kid": key_id or policy.key_id, "typ": "JWT"},
+    )
+
+
+def test_jwt_verification_rejects_wrong_issuer() -> None:
+    policy = _jwt_test_policy()
+    token = _signed_claims_token(policy)
+    wrong_issuer = _jwt_test_policy(issuer="https://attacker.invalid")
+
+    with pytest.raises(jwt.InvalidIssuerError):
+        verify_access_token(wrong_issuer, token)
+
+
+def test_jwt_verification_rejects_wrong_token_type() -> None:
+    policy = _jwt_test_policy()
+    token = _signed_claims_token(policy, claims={"typ": "refresh"})
+
+    with pytest.raises(jwt.InvalidTokenError, match="Invalid access-token claims"):
+        verify_access_token(policy, token)
+
+
+def test_jwt_verification_rejects_expired_and_not_yet_valid_tokens() -> None:
+    from datetime import timedelta
+
+    policy = _jwt_test_policy()
+    expired = issue_access_token(
+        policy,
+        subject=f"service:{uuid4()}",
+        scopes=("workflow:read",),
+        now=datetime.now(UTC) - timedelta(minutes=10),
+    )
+    future = issue_access_token(
+        policy,
+        subject=f"service:{uuid4()}",
+        scopes=("workflow:read",),
+        now=datetime.now(UTC) + timedelta(minutes=5),
+    )
+    future_not_before = _signed_claims_token(
+        policy,
+        claims={"nbf": datetime.now(UTC) + timedelta(minutes=5)},
+    )
+
+    with pytest.raises(jwt.ExpiredSignatureError):
+        verify_access_token(policy, expired)
+    with pytest.raises(jwt.ImmatureSignatureError):
+        verify_access_token(policy, future)
+    with pytest.raises(jwt.ImmatureSignatureError):
+        verify_access_token(policy, future_not_before)
+
+
+def test_jwt_verification_rejects_unknown_key_ids_and_algorithm_mismatch() -> None:
+    policy = _jwt_test_policy()
+    unknown_key = _signed_claims_token(policy, key_id="untrusted-key")
+    mismatched_algorithm = jwt.encode(
+        {
+            "iss": policy.issuer,
+            "aud": policy.audience,
+            "sub": f"service:{uuid4()}",
+            "iat": datetime.now(UTC),
+            "nbf": datetime.now(UTC),
+            "exp": datetime.now(UTC),
+            "jti": str(uuid4()),
+            "typ": "access",
+            "principal_type": "service",
+            "scope": "workflow:read",
+        },
+        policy.signing_key,
+        algorithm="HS384",
+        headers={"kid": policy.key_id, "typ": "JWT"},
+    )
+
+    with pytest.raises(jwt.InvalidTokenError, match="Unknown signing key identifier"):
+        verify_access_token(policy, unknown_key)
+    with pytest.raises(jwt.InvalidAlgorithmError, match="Unexpected signing algorithm"):
+        verify_access_token(policy, mismatched_algorithm)
+
+
+def test_jwt_verification_enforces_maximum_token_lifetime() -> None:
+    from datetime import timedelta
+
+    policy = _jwt_test_policy()
+    token = _signed_claims_token(
+        policy,
+        claims={"exp": datetime.now(UTC) + timedelta(hours=1)},
+    )
+
+    with pytest.raises(jwt.InvalidTokenError, match="lifetime exceeds policy"):
+        verify_access_token(policy, token)
+
+
+def test_jwt_verification_supports_a_controlled_key_rotation_window() -> None:
+    old_key = "previous-test-signing-key-with-sufficient-entropy"
+    new_key = "current-test-signing-key-with-sufficient-entropy"
+    old_policy = _jwt_test_policy(key_id="previous", signing_key=old_key)
+    token = issue_access_token(
+        old_policy,
+        subject=f"service:{uuid4()}",
+        scopes=("workflow:read",),
+    )
+    rotated_policy = _jwt_test_policy(
+        key_id="current",
+        signing_key=new_key,
+        verification_keys={"previous": old_key, "current": new_key},
+    )
+
+    assert verify_access_token(rotated_policy, token)["scope"] == "workflow:read"
