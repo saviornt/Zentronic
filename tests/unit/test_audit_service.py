@@ -1,7 +1,7 @@
 """Unit tests for safe audit metadata validation."""
 
-from unittest.mock import AsyncMock
 from typing import cast
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +21,8 @@ from zentronic.subsystems.audit.service import AuditService
 )
 async def test_audit_rejects_unapproved_or_sensitive_detail(detail: str) -> None:
     """Free-form audit detail cannot accidentally persist credentials or PII."""
-    session = cast(AsyncSession, AsyncMock(spec=AsyncSession))
+    mock_session = AsyncMock(spec=AsyncSession)
+    session = cast(AsyncSession, mock_session)
     with pytest.raises(ValueError, match="approved non-sensitive metadata"):
         await AuditService().record(
             session,
@@ -29,4 +30,4 @@ async def test_audit_rejects_unapproved_or_sensitive_detail(detail: str) -> None
             outcome="failure",
             detail=detail,
         )
-    session.add.assert_not_called()
+    mock_session.add.assert_not_called()
