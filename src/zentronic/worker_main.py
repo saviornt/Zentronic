@@ -9,7 +9,7 @@ import socket
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database import models_identity as _identity_models  # noqa: F401
@@ -18,14 +18,16 @@ from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.tasks.worker import TaskHandlerRegistration, TaskWorker
 
 
-def _load_handlers() -> dict[str, TaskHandlerRegistration]:
+def _load_handlers(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> dict[str, TaskHandlerRegistration]:
     """Load an operator-trusted handler factory from module:attribute configuration."""
     target = os.environ.get("ZENTRONIC_TASK_HANDLERS", "")
     module_name, separator, attribute = target.partition(":")
     if not separator or not module_name or not attribute:
         raise RuntimeError("ZENTRONIC_TASK_HANDLERS must be module:factory")
-    factory = getattr(importlib.import_module(module_name), attribute)
-    handlers: Any = factory()
+    handler_factory = getattr(importlib.import_module(module_name), attribute)
+    handlers: Any = handler_factory(session_factory)
     if not isinstance(handlers, dict) or not all(
         isinstance(name, str)
         and 1 <= len(name) <= 160
@@ -47,7 +49,7 @@ async def _run() -> None:
         loop.add_signal_handler(signum, stop_event.set)
     worker_id = os.environ.get("ZENTRONIC_WORKER_ID", f"{socket.gethostname()}-{uuid4().hex[:16]}")
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
-    worker = TaskWorker(factory, _load_handlers(), worker_id=worker_id)
+    worker = TaskWorker(factory, _load_handlers(factory), worker_id=worker_id)
     try:
         await worker.run_forever(stop_event)
     finally:
