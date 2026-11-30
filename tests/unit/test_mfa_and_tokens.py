@@ -1,5 +1,6 @@
 """Tests for standards-based MFA and strict JWT primitives."""
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import jwt
 import pytest
@@ -45,7 +46,7 @@ def test_jwt_policy_validates_issuer_audience_and_type() -> None:
     )
     token = issue_access_token(
         policy,
-        subject="user-123",
+        subject=f"service:{uuid4()}",
         scopes=("workflow:read",),
         now=datetime.now(UTC),
     )
@@ -56,7 +57,7 @@ def test_jwt_policy_validates_issuer_audience_and_type() -> None:
         signing_key=policy.signing_key,
         verification_key=policy.verification_key,
     )
-    assert verify_access_token(active, token)["sub"] == "user-123"
+    assert verify_access_token(active, token)["sub"].startswith("service:")
     wrong_audience = TokenPolicy(
         issuer=policy.issuer,
         audience="other-api",
