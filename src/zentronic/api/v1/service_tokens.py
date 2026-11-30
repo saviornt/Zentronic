@@ -1,11 +1,10 @@
 """Short-lived service-token exchange endpoint."""
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.api.v1.auth import get_container, get_database_session
-from fastapi import Request
 
 router = APIRouter(prefix="/auth", tags=["service authentication"])
 
