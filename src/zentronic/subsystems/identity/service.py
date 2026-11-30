@@ -73,6 +73,58 @@ class IdentityService:
         self._absolute_timeout = absolute_timeout
         self._dummy_hash = hash_password("nonexistent-account-timing-protection")
 
+    async def membership_id(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: UUID,
+        organization_id: UUID,
+    ) -> UUID | None:
+        """Resolve an active organization membership through the identity owner."""
+        return await session.scalar(
+            select(Membership.id).where(
+                Membership.user_id == user_id,
+                Membership.organization_id == organization_id,
+            )
+        )
+
+    async def membership_belongs_to_organization(
+        self,
+        session: AsyncSession,
+        *,
+        membership_id: UUID,
+        organization_id: UUID,
+    ) -> bool:
+        """Check membership ownership without exposing the membership ORM entity."""
+        return (
+            await session.scalar(
+                select(Membership.id).where(
+                    Membership.id == membership_id,
+                    Membership.organization_id == organization_id,
+                )
+            )
+            is not None
+        )
+
+    async def is_organization_admin(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: UUID,
+        organization_id: UUID,
+    ) -> bool:
+        """Check administrator role membership through the identity owner."""
+        return (
+            await session.scalar(
+                select(Membership.id).where(
+                    Membership.user_id == user_id,
+                    Membership.organization_id == organization_id,
+                    Membership.role.in_(("admin", "security_admin")),
+                )
+            )
+            is not None
+        )
+
     async def authenticate_user(
         self, session: AsyncSession, *, email: str, password: str
     ) -> IdentityUserProjection | None:
