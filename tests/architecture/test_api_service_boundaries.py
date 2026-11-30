@@ -9,6 +9,8 @@ API_MODULES = (
     ROOT / "src/zentronic/api/v1/harnesses.py",
     ROOT / "src/zentronic/api/v1/authorization.py",
     ROOT / "src/zentronic/api/v1/service_identities.py",
+    ROOT / "src/zentronic/api/v1/auth.py",
+    ROOT / "src/zentronic/api/v1/secrets.py",
     ROOT / "src/zentronic/api/service_auth.py",
 )
 FORBIDDEN_API_IMPORTS = (
