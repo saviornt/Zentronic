@@ -5,6 +5,7 @@
 **Phase plans:** [Phase 1](01_Platform_Foundation.md) · [Phase 2](02_Durable_Execution_and_Workflow.md) · [Phase 3](03_Universal_Components_and_Data_Plane.md) · [Phase 4](04_Model_Infrastructure.md) · [Phase 5](05_Harness_Runtime_and_Operational_Maturity.md) · [Phase 6](06_Distributed_Architecture_and_Ecosystem_Expansion.md)
 **Status:** Rolling document — maintained throughout development; not a frozen or exhaustive specification.
 **GitHub tracking:** [Open milestone and phase issues](https://github.com/saviornt/Zentronic/issues?q=is%3Aissue+is%3Aopen) coordinate work; this document remains the roadmap-level progress register.
+**Checkpoint plan:** [Development Checkpoints](DEVELOPMENT_CHECKPOINTS.md) defines active checkpoint scope and sequence; this list remains the canonical acceptance register.
 **Persistent development state:** [Autonomous Development Journal (#123)](https://github.com/saviornt/Zentronic/issues/123) records execution state, session handoffs, and checkpoint evidence, not roadmap acceptance.
 
 ---
