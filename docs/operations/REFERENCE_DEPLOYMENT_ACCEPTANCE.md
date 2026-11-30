@@ -20,7 +20,16 @@ allocated loopback port, applies Alembic migrations, and writes a synthetic
 organization marker. It uses the repository's backup, verification, and
 restore scripts, restores into an empty database, and compares the restored
 Alembic revision and marker. It reports elapsed restore and verification time.
-The temporary container and its backup are removed on exit.
+The drill also seeds synthetic artifact and secret records. It restores the
+artifact archive and key backup to separate paths, loads metadata and
+ciphertext from the recovered database, and verifies the artifact bytes,
+SHA-256 digest, and secret decryption. The drill recovers Ed25519 signing
+and public verification keys, exports the restored audit chain, and verifies
+both signed exports with the database URL unset. It compares the complete
+nonempty event histories, confirms the recovered MFA factor, rotates the secret
+and MFA ciphertext to a new key, and verifies a second rotation changes zero
+records. The temporary container, archive, and key files are removed on exit.
+The main CI workflow runs the same command on a disposable database.
 
 ## Recorded evidence
 
@@ -28,11 +37,15 @@ The temporary container and its backup are removed on exit.
 | --- | --- | --- |
 | PostgreSQL logical recovery | Codex Cloud, Docker PostgreSQL 18, November 30, 2026. Application baseline `7947902c07cbbd89a21ab1cc9106c8257b5355b8`. | Archive checksum, structure, and manifest verified. The restored marker and Alembic revision `0020_audit_integrity` matched. Restore and readback took less than one second at the script's measurement resolution. |
 | Repository integration tests | Fresh cloud PostgreSQL database, same application baseline with the local documentation and test isolation changes. | Relevant tests for historical secret-key recovery, artifact storage, outbox retry, and hard-killed worker replacement ran in the 141-test passing application suite. |
+| Combined database, artifact and key recovery | Codex Cloud, Docker PostgreSQL 18, November 30, 2026. Application baseline `07b8d65777fb28a8f3442a7616d8fd6f26a08ee2`. | Restored revision `0020_audit_integrity`, matched the restored artifact to its database digest and size, and decrypted the restored secret using the separately restored key. |
+| Combined audit and historical-key recovery | Codex Cloud disposable Docker PostgreSQL 18, November 30, 2026. Application base `59d16d2`. Command: `bash scripts/reference_postgres_recovery.sh`. | Backup, restore, restored MFA proof, and offline audit verification took 2,168 ms together. Both exports verified against the restored public key and contained identical nonempty histories. Rotation changed one secret and one MFA factor. The second pass changed zero, and verification with only the new key succeeded. |
 
 ## Evidence still required
 
-- A reference full-environment restore must cover database, artifact storage,
-  encryption keys, and audit signing or verification material together.
+- Extend reference evidence to the controlled SMTP and event adapters, ingress
+  limits, worker supervision, and external telemetry and alerts.
+- [Proposed target-environment acceptance scope](https://github.com/saviornt/Zentronic/issues/105)
+  carries the entire deployment checklist forward for maintainer review.
 - Each deployment needs an approved RPO/RTO, measured full recovery, tested
   off-host backups and audit retention, and evidence of key custody and recovery.
 - Record real SMTP and event transport delivery, proxy and ingress limits,

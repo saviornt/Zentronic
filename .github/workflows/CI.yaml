@@ -393,6 +393,8 @@ jobs:
             --dbname=zentronic_restore --tuples-only --no-align \
             --command="SELECT count(*) FROM organizations WHERE id = '$marker_id';")"
           test "$restored_count" = "1"
+      - name: Verify combined reference deployment recovery
+        run: bash scripts/reference_postgres_recovery.sh
       - name: Run tests
         run: uv run --locked pytest -q
       - name: Bandit
