@@ -134,6 +134,7 @@ class FilesystemStorage:
 
     async def health_check(self) -> bool:
         """Check that the storage root is a writable directory without creating data."""
+
         def check() -> bool:
             if not self._root.is_dir() or self._root.is_symlink():
                 return False
