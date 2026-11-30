@@ -148,3 +148,48 @@ async def test_lifespan_cleans_up_after_subsystem_initialization_failure(
     assert engine.disposed is True
     assert registry_stops == [True]
     assert telemetry_shutdowns == [True]
+
+
+@pytest.mark.asyncio
+async def test_lifespan_disposes_resources_when_subsystem_shutdown_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """A registry shutdown error cannot prevent telemetry or database cleanup."""
+    engine = FakeEngine()
+    telemetry_shutdowns: list[bool] = []
+    registry_stops: list[bool] = []
+
+    class FailingStopRegistry:
+        async def initialize_and_start(self, container: object) -> None:
+            return None
+
+        async def stop(self) -> None:
+            registry_stops.append(True)
+            raise RuntimeError("subsystem shutdown failed")
+
+        async def health(self) -> dict[str, object]:
+            return {}
+
+    monkeypatch.setattr(lifespan_module, "create_database_engine", lambda settings: engine)
+    monkeypatch.setattr(lifespan_module, "SubsystemRegistry", FailingStopRegistry)
+    monkeypatch.setattr(
+        lifespan_module,
+        "configure_tracing",
+        lambda settings: lambda: telemetry_shutdowns.append(True),
+    )
+    app = create_app(
+        Settings(
+            environment="test",
+            storage_root=str(tmp_path),
+            metrics_enabled=False,
+        )
+    )
+
+    with pytest.raises(RuntimeError, match="subsystem shutdown failed"):
+        async with app.router.lifespan_context(app):
+            assert app.state.container.ready is True
+
+    assert app.state.container.ready is False
+    assert registry_stops == [True]
+    assert telemetry_shutdowns == [True]
+    assert engine.disposed is True
