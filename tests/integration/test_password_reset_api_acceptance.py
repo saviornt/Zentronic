@@ -110,9 +110,10 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(t
             raw_token = message["body"].split("One-time token: ", 1)[1].splitlines()[0]
             assert raw_token
             assert raw_token not in str(event.payload)
-            assert f"POST {settings.public_base_url}/api/v1/auth/password-reset/complete" in message[
-                "body"
-            ]
+            assert (
+                f"POST {settings.public_base_url}/api/v1/auth/password-reset/complete"
+                in message["body"]
+            )
 
             completed = await client.post(
                 "/api/v1/auth/password-reset/complete",
