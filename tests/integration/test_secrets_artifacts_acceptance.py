@@ -187,6 +187,7 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                     session, principal, artifact_id=artifact.id
                 )
             artifact.deleted_at = datetime.now(UTC) - timedelta(days=30)
+            await session.flush()
             purged = await container.artifact_service.purge_deleted(
                 session,
                 deleted_before=datetime.now(UTC) - timedelta(days=1),
