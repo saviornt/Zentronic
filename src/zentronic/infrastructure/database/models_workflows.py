@@ -243,7 +243,11 @@ class WorkflowTaskExecutionRecord(Base):
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     execution_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
-        ForeignKey("workflow_executions.id", ondelete="RESTRICT"),
+        ForeignKey(
+            "workflow_executions.id",
+            ondelete="RESTRICT",
+            name="fk_workflow_task_executions_execution",
+        ),
         nullable=False,
     )
     task_id: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -293,7 +297,11 @@ class WorkflowTaskAttemptRecord(Base):
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     task_execution_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
-        ForeignKey("workflow_task_executions.id", ondelete="RESTRICT"),
+        ForeignKey(
+            "workflow_task_executions.id",
+            ondelete="RESTRICT",
+            name="fk_workflow_task_attempts_task_execution",
+        ),
         nullable=False,
     )
     attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -335,7 +343,11 @@ class WorkflowExecutionEventRecord(Base):
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     execution_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
-        ForeignKey("workflow_executions.id", ondelete="RESTRICT"),
+        ForeignKey(
+            "workflow_executions.id",
+            ondelete="RESTRICT",
+            name="fk_workflow_execution_events_execution",
+        ),
         nullable=False,
     )
     sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
