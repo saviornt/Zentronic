@@ -80,19 +80,19 @@ class AuthenticationThrottleService:
                 updated_at=now,
             )
             .on_conflict_do_update(
-            index_elements=[AuthenticationThrottle.identifier_digest],
-            set_={
-                "failures": next_failures,
-                "window_started_at": case(
-                    (reset, now),
-                    else_=AuthenticationThrottle.window_started_at,
-                ),
-                "locked_until": case(
-                    (next_failures >= self._failure_limit, now + self._lock),
-                    else_=AuthenticationThrottle.locked_until,
-                ),
-                "updated_at": now,
-            },
+                index_elements=[AuthenticationThrottle.identifier_digest],
+                set_={
+                    "failures": next_failures,
+                    "window_started_at": case(
+                        (reset, now),
+                        else_=AuthenticationThrottle.window_started_at,
+                    ),
+                    "locked_until": case(
+                        (next_failures >= self._failure_limit, now + self._lock),
+                        else_=AuthenticationThrottle.locked_until,
+                    ),
+                    "updated_at": now,
+                },
             )
             .returning(AuthenticationThrottle.locked_until)
         )
