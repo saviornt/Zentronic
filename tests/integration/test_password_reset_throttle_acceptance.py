@@ -68,7 +68,6 @@ async def test_password_reset_expiry_and_request_throttle_boundary(tmp_path) -> 
             )
             user_id = user.id
 
-        audit_started_at = datetime.now(UTC)
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, client=(client_ip, 12345)),
             base_url="http://zentronic.test",
