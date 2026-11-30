@@ -59,4 +59,8 @@ def test_workflow_definition_requires_bounded_tasks_and_concurrency() -> None:
         WorkflowDefinitionDocument(name="empty", tasks=[])
 
     with pytest.raises(ValidationError):
-        WorkflowDefinitionDocument(name="unbounded", tasks=[], max_concurrency=1000)
+        WorkflowDefinitionDocument(
+            name="unbounded",
+            tasks=[WorkflowTaskDefinition(id="start", type=WorkflowTaskType.CONDITION)],
+            max_concurrency=1000,
+        )
