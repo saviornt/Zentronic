@@ -72,12 +72,6 @@ class WorkflowTaskScheduler:
             raise ValueError(
                 "Service-initiated Workflow scheduling requires the service-principal path"
             )
-        await self._coordinator.queue_execution(
-            session,
-            principal,
-            execution_id=execution.id,
-        )
-
         version = await session.scalar(
             select(WorkflowVersionRecord).where(
                 WorkflowVersionRecord.id == execution.workflow_version_id,
@@ -88,6 +82,8 @@ class WorkflowTaskScheduler:
         if version is None:
             raise KeyError("Published workflow version not found")
         definition = WorkflowDefinitionDocument.model_validate(version.definition)
+        await self._handler_registry.validate_definition(definition)
+        definition_tasks = {task.id: task for task in definition.tasks}
         task_rows = list(
             (
                 await session.scalars(
@@ -99,11 +95,23 @@ class WorkflowTaskScheduler:
             ).all()
         )
         task_by_id = {task.task_id: task for task in task_rows}
+        if set(task_by_id) != set(definition_tasks):
+            raise ValueError("Persisted Workflow task rows do not match the immutable definition")
+        for task_id, task in task_by_id.items():
+            if task.task_type != definition_tasks[task_id].type.value:
+                raise ValueError(
+                    f"Persisted task type does not match immutable definition for {task_id}"
+                )
         plan = self._planner.plan(
             definition,
             {task.task_id: task.status for task in task_rows},
         )
 
+        await self._coordinator.queue_execution(
+            session,
+            principal,
+            execution_id=execution.id,
+        )
         for task_id in plan.newly_ready_task_ids:
             task_by_id[task_id].status = "ready"
 
@@ -112,7 +120,7 @@ class WorkflowTaskScheduler:
             task = task_by_id[task_id]
             if task.status != "ready":
                 continue
-            task_type = WorkflowTaskType(task.task_type)
+            task_type = definition_tasks[task_id].type
             self._handler_registry.get(task_type)
             delegated_scopes = sorted(
                 {"workflow:execute", *self._handler_registry.required_scopes_for(task_type)}

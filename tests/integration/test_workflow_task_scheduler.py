@@ -139,6 +139,25 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
                 registry,
             )
 
+            first_task = await session.scalar(
+                select(WorkflowTaskExecutionRecord).where(
+                    WorkflowTaskExecutionRecord.execution_id == execution.execution_id,
+                    WorkflowTaskExecutionRecord.task_id == "first",
+                )
+            )
+            assert first_task is not None
+            first_task.task_type = "condition"
+            with pytest.raises(ValueError, match="immutable definition"):
+                await scheduler.schedule_ready_tasks(
+                    session,
+                    Principal(user.id, organization.id),
+                    execution_id=execution.execution_id,
+                )
+            assert (
+                await session.get(WorkflowExecutionRecord, execution.execution_id)
+            ).status == "created"
+            first_task.task_type = "transform"
+
             result = await scheduler.schedule_ready_tasks(
                 session,
                 Principal(user.id, organization.id),
