@@ -47,12 +47,18 @@ class FilesystemStorage:
                     stream.write(content)
                     stream.flush()
                     os.fsync(stream.fileno())
-                os.replace(temporary, path)
-                directory_fd = os.open(self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                os.link(temporary, path)
+                temporary.unlink()
+                directory_fd = os.open(
+                    self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+                )
                 try:
                     os.fsync(directory_fd)
                 finally:
                     os.close(directory_fd)
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
             finally:
                 temporary.unlink(missing_ok=True)
 
@@ -85,7 +91,8 @@ class FilesystemStorage:
             await asyncio.to_thread(stream.flush)
             await asyncio.to_thread(os.fsync, stream.fileno())
             await asyncio.to_thread(stream.close)
-            await asyncio.to_thread(os.replace, temporary, path)
+            await asyncio.to_thread(os.link, temporary, path)
+            await asyncio.to_thread(temporary.unlink)
             directory_fd = await asyncio.to_thread(
                 os.open, self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
             )
@@ -96,6 +103,7 @@ class FilesystemStorage:
             return digest.hexdigest(), size
         except BaseException:
             await asyncio.to_thread(stream.close)
+            await asyncio.to_thread(path.unlink, missing_ok=True)
             raise
         finally:
             await asyncio.to_thread(temporary.unlink, missing_ok=True)
