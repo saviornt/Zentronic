@@ -4,6 +4,7 @@ import os
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
@@ -87,16 +88,14 @@ async def test_persisted_roles_and_grants_are_organization_scoped() -> None:
                     action=action,
                     resource_type=resource_type,
                 )
-            await session.delete(
-                await session.get(MembershipRole, (
-                    await session.scalar(
-                        __import__("sqlalchemy").select(MembershipRole.id).where(
-                            MembershipRole.membership_id == membership_a.id,
-                            MembershipRole.role_id == role.id,
-                        )
-                    )
-                ))
+            assignment = await session.scalar(
+                select(MembershipRole).where(
+                    MembershipRole.membership_id == membership_a.id,
+                    MembershipRole.role_id == role.id,
+                )
             )
+            assert assignment is not None
+            await session.delete(assignment)
             await session.flush()
             with pytest.raises(AuthorizationDenied):
                 await service.authorize(
