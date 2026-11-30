@@ -42,13 +42,6 @@ async def test_platform_worker_executes_records_attempts_and_retries() -> None:
         if calls == 1:
             raise RuntimeError("transient test failure")
 
-    worker = TaskWorker(
-        factory,
-        {"acceptance.retry": TaskHandlerRegistration(handler, required_scopes=())},
-        worker_id=f"acceptance-{uuid4()}",
-        lease_seconds=15,
-        organization_id=organization.id,
-    )
     task_id: UUID | None = None
     try:
         async with factory() as session, session.begin():
@@ -64,6 +57,13 @@ async def test_platform_worker_executes_records_attempts_and_retries() -> None:
             )
             task_id = task.id
 
+        worker = TaskWorker(
+            factory,
+            {"acceptance.retry": TaskHandlerRegistration(handler, required_scopes=())},
+            worker_id=f"acceptance-{uuid4()}",
+            lease_seconds=15,
+            organization_id=organization.id,
+        )
         assert task_id is not None
         assert await worker.run_once() is True
         async with factory() as session, session.begin():
