@@ -666,7 +666,7 @@ async def revoke_other_sessions(
             outcome="success",
             principal_id=context.user.id,
             request_id=getattr(request.state, "request_id", None),
-            detail=f"count={revoked}",
+            detail=f"revoked_sessions={revoked}",
         )
     return {"revoked": revoked}
 
