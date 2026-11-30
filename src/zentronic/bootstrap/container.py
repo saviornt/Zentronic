@@ -20,6 +20,7 @@ from zentronic.subsystems.identity.recovery import PasswordResetService
 from zentronic.subsystems.identity.service_identity import ServiceIdentityService
 from zentronic.subsystems.secrets.service import SecretService
 from zentronic.subsystems.storage.service import ArtifactService
+from zentronic.subsystems.tasks.service import TaskSubmissionService
 
 
 @dataclass(slots=True)
@@ -37,6 +38,7 @@ class ApplicationContainer:
     service_identity: ServiceIdentityService
     secret_service: SecretService | None
     artifact_service: ArtifactService
+    task_submission: TaskSubmissionService
     mfa: MFAService | None
     throttle: AuthenticationThrottleService
     authorization: PersistentAuthorizationService
