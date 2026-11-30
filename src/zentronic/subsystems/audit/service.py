@@ -57,7 +57,27 @@ class AuditService:
         request_id: str | None = None,
         detail: str | None = None,
     ) -> AuditEvent:
-        """Add a tamper-evident audit record to the caller's business transaction."""
+        """Add a tamper-evident audit record to the caller's business transaction.
+
+        The caller retains transaction ownership. The event is flushed in the same
+        transaction as the business operation so audit and business state commit or
+        roll back together.
+
+        Args:
+            session: Active database session owned by the caller.
+            action: Canonical audit action identifier.
+            outcome: One of success, failure, or denied.
+            organization_id: Optional organization associated with the event.
+            principal_id: Optional human or service principal associated with the event.
+            request_id: Optional request/correlation identifier.
+            detail: Optional allow-listed, non-sensitive metadata.
+
+        Returns:
+            The persisted audit event, including its chain hashes.
+
+        Raises:
+            ValueError: If the action, outcome, or detail is outside the accepted format.
+        """
         if re.fullmatch(r"[a-z][a-z0-9_.-]{0,159}", action) is None or outcome not in {
             "success",
             "failure",
@@ -117,7 +137,14 @@ class AuditService:
         return event
 
     async def verify_integrity(self, session: AsyncSession) -> bool:
-        """Verify the complete persisted chain from its genesis marker."""
+        """Verify the complete persisted chain from its genesis marker.
+
+        Args:
+            session: Active database session used to read the audit history.
+
+        Returns:
+            True when every previous-hash link and event digest is valid.
+        """
         events = (
             await session.scalars(
                 select(AuditEvent).order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
