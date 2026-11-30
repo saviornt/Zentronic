@@ -3,7 +3,7 @@
 **Document ID:** 01_Platform_Foundation  
 **Version:** 0.1.0  
 **Status:** Implementation acceptance complete — 2026-11-30
-**Accepted main baseline:** `f2a31c983c580d4710c9590f1300956ab11b177e` ([full CI #1294](https://github.com/saviornt/Zentronic/actions/runs/46469609929)); PR-event Dependency Review passed in [CI #1290](https://github.com/saviornt/Zentronic/actions/runs/46467981627). Production deployment acceptance remains tracked separately in `docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md`.  
+**Accepted main baseline:** `f2a31c983c580d4710c9590f1300956ab11b177e` ([full CI #1294](https://github.com/saviornt/Zentronic/actions/runs/46469609929)); PR-event Dependency Review passed in [CI #1290](https://github.com/saviornt/Zentronic/actions/runs/46467981627). Production deployment acceptance remains tracked separately in `Milestones Task List.md` (Phase 1 deployment acceptance section).  
 **Parent Plan:** [00 - DEVELOPMENT_PLAN.md](00%20-%20DEVELOPMENT_PLAN.md)  
 **Governing Specifications:** [06 - Architecture Baseline](../specs/06%20-%20Architecture%20Baseline.md); [07 - Technical Architecture Decision Register](../specs/07%20-%20Technical%20Architecture%20Decision%20Register.md); [08 - Platform Foundation Implementation Specification](../specs/08%20-%20Platform%20Foundation%20Implementation%20Specification.md); [05 - Security Specification](../specs/05%20-%20Security%20Specification.md); [10 - Platform Backend API Specification](../specs/10%20-%20Platform%20Backend%20API%20Specification.md)  
 **Phase Scope:** Establish the runnable modular-monolith application foundation, foundational security and persistence, shared infrastructure contracts, and the durable task/outbox primitives required by subsequent phases.
@@ -282,7 +282,7 @@ Record material changes in the TADR or linked implementation ADRs.
 
 ## 12. Completion and handoff
 
-Phase 1 repository implementation acceptance is complete on `f2a31c983c580d4710c9590f1300956ab11b177e`. The final audit and CI evidence are recorded in `docs/development/PHASE_1_POST_MERGE_AUDIT.md` and `docs/development/PHASE_1_IMPLEMENTATION_STATUS.md`.
+Phase 1 repository implementation acceptance is complete on `f2a31c983c580d4710c9590f1300956ab11b177e`. The final audit and CI evidence are recorded in `Milestones Task List.md` (Phase 1 acceptance and evidence section).
 
 On completion, publish the actual implementation status, migration and deployment instructions, interface contracts, test evidence, and known limitations. Update Document 00 only if the phase scope or sequencing materially changes.
 
