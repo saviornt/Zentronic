@@ -84,7 +84,12 @@ async def read_secret(
             raise HTTPException(status_code=404, detail="Secret not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=500, detail="Secret integrity check failed") from exc
-    return {"secret_id": str(record.id), "name": record.name, "version": record.version, "value": value.decode("utf-8")}
+    return {
+        "secret_id": str(record.id),
+        "name": record.name,
+        "version": record.version,
+        "value": value.decode("utf-8"),
+    }
 
 
 @router.put("/{secret_id}")
