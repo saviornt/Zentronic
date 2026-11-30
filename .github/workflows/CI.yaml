@@ -82,6 +82,8 @@ jobs:
         run: ruff format --check src migrations tests
       - name: Ruff lint
         run: ruff check src migrations tests
+      - name: Strict type checking
+        run: mypy src migrations
       - name: Apply database migrations
         run: alembic upgrade head
       - name: Run tests
