@@ -1,6 +1,7 @@
 name: Python Dependency Lock
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - "pyproject.toml"
