@@ -16,10 +16,21 @@ class WorkflowDefinitionValidator:
     """Validate task identifiers and return a stable topological execution order."""
 
     def validate(self, definition: WorkflowDefinitionDocument) -> tuple[str, ...]:
-        """Reject invalid dependency references/cycles and return topological order.
+        """Validate the dependency graph and return a deterministic topological order.
 
-        The returned order is deterministic: independent tasks retain declaration order,
-        and newly-ready dependents are considered in their declaration order.
+        Independent tasks retain declaration order, and newly ready dependents are
+        considered in their declaration order.
+
+        Args:
+            definition: Canonical immutable workflow definition to validate.
+
+        Returns:
+            Task identifiers in deterministic topological execution order.
+
+        Raises:
+            WorkflowDefinitionValidationError: If identifiers, dependencies, or graph
+                structure are invalid or contain a cycle.
+
         """
         tasks_by_id: dict[str, WorkflowTaskDefinition] = {}
         declaration_order: list[str] = []
