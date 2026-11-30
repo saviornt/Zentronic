@@ -11,7 +11,7 @@ This checklist covers deployment-owned verification that cannot be proven by rep
 - [ ] Record measured recovery time, restored migration revision, and application data-integrity results.
 - [ ] Verify recovery of encryption keys and external storage objects required by restored records.
 
-Runbook: `docs/development/POSTGRES_BACKUP_RESTORE_RUNBOOK.md`.
+Runbook: `docs/development/POSTGRES_BACKUP_RESTORE_RUNBOOK.md`. For encryption-key custody, backup, restore, and rotation, see `docs/operations/SECRETS_KEY_MANAGEMENT.md`.
 
 ## 2. Audit durability and signing-key custody
 
