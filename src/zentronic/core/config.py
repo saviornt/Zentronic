@@ -57,9 +57,18 @@ class Settings(BaseSettings):
     inbox_retention_days: int = Field(default=90, ge=7, le=3650)
     otlp_endpoint: str | None = None
     otlp_headers: SecretStr | None = None
+    jwt_issuer: str = "zentronic-platform"
+    jwt_audience: str = "zentronic-api"
+    jwt_algorithm: Literal[
+        "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "ES256", "ES384", "ES512"
+    ] = "HS256"
+    jwt_active_key_id: str = "dev"
+    jwt_signing_key: SecretStr | None = None
+    jwt_verification_keys: dict[str, SecretStr] = Field(default_factory=dict)
+    jwt_access_ttl_seconds: int = Field(default=300, ge=30, le=900)
 
     @field_validator(
-        "secrets_master_key", "smtp_password", "otlp_headers", mode="before"
+        "secrets_master_key", "smtp_password", "otlp_headers", "jwt_signing_key", mode="before"
     )
     @classmethod
     def empty_secrets_are_unset(cls, value: object) -> object:
@@ -110,6 +119,22 @@ class Settings(BaseSettings):
             raise ValueError("Trusted hosts must be non-empty host patterns")
         if not self.session_cookie_name or len(self.session_cookie_name) > 64 or any(char.isspace() for char in self.session_cookie_name):
             raise ValueError("Session cookie name must be a bounded token")
+        if not self.jwt_issuer or not self.jwt_audience or not self.jwt_active_key_id:
+            raise ValueError("JWT issuer, audience, and active key ID are required")
+        if len(self.jwt_active_key_id) > 64:
+            raise ValueError("JWT active key ID is too long")
+        if (
+            self.jwt_algorithm.startswith("HS")
+            and self.jwt_signing_key is not None
+            and len(self.jwt_signing_key.get_secret_value().encode("utf-8")) < 32
+        ):
+            raise ValueError("HMAC JWT signing keys must contain at least 32 bytes")
+        if (
+            self.jwt_algorithm.startswith(("RS", "ES"))
+            and self.jwt_signing_key is not None
+            and "PRIVATE KEY" not in self.jwt_signing_key.get_secret_value()
+        ):
+            raise ValueError("Asymmetric JWT signing key must be a PEM private key")
         if self.otlp_headers is not None and self.otlp_endpoint is None:
             raise ValueError("OTLP headers require an OTLP endpoint")
         if self.smtp_host is not None:
