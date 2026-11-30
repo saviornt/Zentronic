@@ -61,6 +61,14 @@ class ServiceIdentityService:
             not _SCOPE.fullmatch(scope) for scope in normalized_scopes
         ):
             raise ValueError("Service scopes must be bounded resource:action keys")
+        duplicate = await session.scalar(
+            select(ServiceIdentity.id).where(
+                ServiceIdentity.organization_id == principal.organization_id,
+                ServiceIdentity.name == name,
+            )
+        )
+        if duplicate is not None:
+            raise ValueError("Service identity name already exists")
         await self._authorization.authorize(
             session,
             principal,
