@@ -42,7 +42,6 @@ def test_registry_rejects_cycles_and_missing_dependencies() -> None:
         SubsystemRegistry([Module("a", ("missing",))]).resolve_order()
 
 
-
 class FailingModule(Module):
     """Subsystem that fails during startup after resource initialization."""
 
