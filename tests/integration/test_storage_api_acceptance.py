@@ -98,9 +98,7 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(t
             assert created_secret.status_code == 201
             secret_id = created_secret.json()["secret_id"]
 
-            read_secret = await client.post(
-                f"/api/v1/secrets/{secret_id}/read", headers=headers
-            )
+            read_secret = await client.post(f"/api/v1/secrets/{secret_id}/read", headers=headers)
             assert read_secret.status_code == 200
             assert read_secret.json()["value"] == "secret-value"
 
@@ -126,9 +124,7 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(t
             assert created_artifact.status_code == 201
             artifact_id = created_artifact.json()["artifact_id"]
 
-            downloaded = await client.get(
-                f"/api/v1/artifacts/{artifact_id}", headers=headers
-            )
+            downloaded = await client.get(f"/api/v1/artifacts/{artifact_id}", headers=headers)
             assert downloaded.status_code == 200
             assert downloaded.content == b"first-content"
             assert downloaded.headers["cache-control"] == "private, no-store"
@@ -147,15 +143,11 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(t
             assert new_version.status_code == 201
             assert new_version.json()["version"] == 2
 
-            latest = await client.get(
-                f"/api/v1/artifacts/{artifact_id}", headers=headers
-            )
+            latest = await client.get(f"/api/v1/artifacts/{artifact_id}", headers=headers)
             assert latest.status_code == 200
             assert latest.content == b"second-content"
 
-            deleted_secret = await client.delete(
-                f"/api/v1/secrets/{secret_id}", headers=headers
-            )
+            deleted_secret = await client.delete(f"/api/v1/secrets/{secret_id}", headers=headers)
             assert deleted_secret.status_code == 204
 
             deleted_artifact = await client.delete(
