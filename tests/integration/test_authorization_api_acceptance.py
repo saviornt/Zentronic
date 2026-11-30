@@ -134,7 +134,7 @@ async def test_role_assignment_revocation_takes_effect_and_is_audited(tmp_path) 
                     "permissions": ["acceptance:read"],
                 },
             )
-            assert created_role.status_code == 201
+            assert created_role.status_code == 201, created_role.text
             role_id = created_role.json()["role_id"]
 
             assigned = await admin_client.post(
