@@ -1,0 +1,311 @@
+"""Transactional Workflow execution creation and lifecycle coordination."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from zentronic.infrastructure.database.models_identity import Organization
+from zentronic.infrastructure.database.models_workflows import (
+    WorkflowExecutionEventRecord,
+    WorkflowExecutionRecord,
+    WorkflowRecord,
+    WorkflowTaskExecutionRecord,
+    WorkflowVersionRecord,
+)
+from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.workflows.definitions import WorkflowDefinitionDocument
+from zentronic.subsystems.workflows.execution import (
+    WorkflowExecutionStateMachine,
+    WorkflowExecutionStatus,
+    WorkflowExecutionTransitionError,
+    WorkflowTriggerType,
+)
+from zentronic.subsystems.workflows.validation import WorkflowDefinitionValidator
+
+
+class WorkflowExecutionIdempotencyConflict(ValueError):
+    """Raised when an idempotency key is reused for a different execution request."""
+
+
+@dataclass(frozen=True, slots=True)
+class WorkflowExecutionProjection:
+    """Stable execution identity and lifecycle projection."""
+
+    execution_id: UUID
+    organization_id: UUID
+    workflow_id: UUID
+    workflow_version_id: UUID
+    status: WorkflowExecutionStatus
+    trigger_type: WorkflowTriggerType
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+
+
+class WorkflowExecutionCoordinator:
+    """Create authorized executions and serialize lifecycle transitions."""
+
+    def __init__(
+        self,
+        authorization: PersistentAuthorizationService,
+        audit: AuditService,
+        validator: WorkflowDefinitionValidator | None = None,
+    ) -> None:
+        self._authorization = authorization
+        self._audit = audit
+        self._validator = validator or WorkflowDefinitionValidator()
+
+    @staticmethod
+    def _projection(execution: WorkflowExecutionRecord) -> WorkflowExecutionProjection:
+        return WorkflowExecutionProjection(
+            execution_id=execution.id,
+            organization_id=execution.organization_id,
+            workflow_id=execution.workflow_id,
+            workflow_version_id=execution.workflow_version_id,
+            status=WorkflowExecutionStatus(execution.status),
+            trigger_type=WorkflowTriggerType(execution.trigger_type),
+            created_at=execution.created_at,
+            started_at=execution.started_at,
+            completed_at=execution.completed_at,
+        )
+
+    async def _append_event(
+        self,
+        session: AsyncSession,
+        execution: WorkflowExecutionRecord,
+        *,
+        event_type: str,
+        actor_user_id: UUID | None,
+        metadata: dict[str, object],
+    ) -> None:
+        """Append an event while the caller holds the execution row lock."""
+        latest_sequence = await session.scalar(
+            select(func.max(WorkflowExecutionEventRecord.sequence_number)).where(
+                WorkflowExecutionEventRecord.execution_id == execution.id
+            )
+        )
+        session.add(
+            WorkflowExecutionEventRecord(
+                execution_id=execution.id,
+                sequence_number=(latest_sequence or 0) + 1,
+                event_type=event_type,
+                event_metadata=metadata,
+                actor_user_id=actor_user_id,
+            )
+        )
+        await session.flush()
+
+    async def create_execution(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        workflow_id: UUID,
+        workflow_version_id: UUID,
+        input_data: dict[str, object],
+        context_data: dict[str, object] | None = None,
+        trigger_type: WorkflowTriggerType = WorkflowTriggerType.MANUAL,
+        trigger_reference: str | None = None,
+        idempotency_key: str | None = None,
+        correlation_id: str | None = None,
+        deadline_at: datetime | None = None,
+    ) -> WorkflowExecutionProjection:
+        """Create an execution against an exact published version.
+
+        Input/context values must contain only non-secret data and authorized resource
+        references. Secret material belongs in the Secrets subsystem, never execution state.
+        """
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="execute",
+            resource_type="workflow",
+            resource_id=str(workflow_id),
+        )
+        if idempotency_key is not None:
+            if not idempotency_key or len(idempotency_key) > 255:
+                raise ValueError("Idempotency key must contain 1-255 characters")
+            await session.scalar(
+                select(Organization.id)
+                .where(Organization.id == principal.organization_id)
+                .with_for_update()
+            )
+            existing = await session.scalar(
+                select(WorkflowExecutionRecord).where(
+                    WorkflowExecutionRecord.organization_id == principal.organization_id,
+                    WorkflowExecutionRecord.idempotency_key == idempotency_key,
+                )
+            )
+            if existing is not None:
+                if (
+                    existing.workflow_id != workflow_id
+                    or existing.workflow_version_id != workflow_version_id
+                    or existing.input_data != input_data
+                    or existing.context_data != (context_data or {})
+                    or existing.trigger_type != trigger_type.value
+                ):
+                    raise WorkflowExecutionIdempotencyConflict(
+                        "Idempotency key was already used for a different execution request"
+                    )
+                return self._projection(existing)
+
+        workflow = await session.scalar(
+            select(WorkflowRecord)
+            .where(
+                WorkflowRecord.id == workflow_id,
+                WorkflowRecord.organization_id == principal.organization_id,
+                WorkflowRecord.archived_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if workflow is None:
+            raise KeyError("Workflow not found")
+        version = await session.scalar(
+            select(WorkflowVersionRecord).where(
+                WorkflowVersionRecord.id == workflow_version_id,
+                WorkflowVersionRecord.workflow_id == workflow.id,
+                WorkflowVersionRecord.published_at.is_not(None),
+            )
+        )
+        if version is None:
+            raise KeyError("Published workflow version not found")
+
+        definition = WorkflowDefinitionDocument.model_validate(version.definition)
+        self._validator.validate(definition)
+        execution = WorkflowExecutionRecord(
+            organization_id=principal.organization_id,
+            workflow_id=workflow.id,
+            workflow_version_id=version.id,
+            status=WorkflowExecutionStatus.CREATED.value,
+            trigger_type=trigger_type.value,
+            trigger_reference=trigger_reference,
+            idempotency_key=idempotency_key,
+            correlation_id=correlation_id,
+            input_data=input_data,
+            context_data=context_data or {},
+            created_by_user_id=principal.user_id,
+            deadline_at=deadline_at,
+        )
+        session.add(execution)
+        await session.flush()
+
+        task_rows = [
+            WorkflowTaskExecutionRecord(
+                execution_id=execution.id,
+                task_id=task.id,
+                task_type=task.type.value,
+                status="ready" if not task.depends_on else "pending",
+                input_data={},
+            )
+            for task in definition.tasks
+        ]
+        session.add_all(task_rows)
+        await self._append_event(
+            session,
+            execution,
+            event_type="execution.created",
+            actor_user_id=principal.user_id,
+            metadata={
+                "status": WorkflowExecutionStatus.CREATED.value,
+                "workflow_version_id": str(version.id),
+                "task_count": len(task_rows),
+            },
+        )
+        await self._audit.record(
+            session,
+            action="workflow.execution.created",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return self._projection(execution)
+
+    async def transition_execution(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        execution_id: UUID,
+        target_status: WorkflowExecutionStatus,
+        metadata: dict[str, object] | None = None,
+    ) -> WorkflowExecutionProjection:
+        """Apply one authorized, row-locked execution transition and append history."""
+        execution = await session.scalar(
+            select(WorkflowExecutionRecord)
+            .where(
+                WorkflowExecutionRecord.id == execution_id,
+                WorkflowExecutionRecord.organization_id == principal.organization_id,
+            )
+            .with_for_update()
+        )
+        if execution is None:
+            raise KeyError("Workflow execution not found")
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="manage_execution",
+            resource_type="workflow",
+            resource_id=str(execution.workflow_id),
+        )
+
+        current_status = WorkflowExecutionStatus(execution.status)
+        if current_status == target_status:
+            return self._projection(execution)
+        WorkflowExecutionStateMachine.transition(current_status, target_status)
+
+        if target_status == WorkflowExecutionStatus.COMPLETED:
+            unfinished_count = await session.scalar(
+                select(func.count(WorkflowTaskExecutionRecord.id)).where(
+                    WorkflowTaskExecutionRecord.execution_id == execution.id,
+                    WorkflowTaskExecutionRecord.status.not_in(
+                        ("succeeded", "skipped", "compensated")
+                    ),
+                )
+            )
+            if unfinished_count:
+                raise WorkflowExecutionTransitionError(
+                    "Workflow execution cannot complete while task executions remain unfinished"
+                )
+
+        now = datetime.now(UTC)
+        execution.status = target_status.value
+        if target_status == WorkflowExecutionStatus.RUNNING and execution.started_at is None:
+            execution.started_at = now
+        if target_status == WorkflowExecutionStatus.CANCELLING:
+            execution.cancel_requested_at = now
+        if target_status in {
+            WorkflowExecutionStatus.CANCELLED,
+            WorkflowExecutionStatus.COMPLETED,
+            WorkflowExecutionStatus.FAILED,
+            WorkflowExecutionStatus.TIMED_OUT,
+            WorkflowExecutionStatus.COMPENSATED,
+        }:
+            execution.completed_at = now
+        await session.flush()
+
+        event_metadata: dict[str, object] = {
+            "from_status": current_status.value,
+            "to_status": target_status.value,
+        }
+        if metadata:
+            event_metadata["details"] = metadata
+        await self._append_event(
+            session,
+            execution,
+            event_type="execution.status_changed",
+            actor_user_id=principal.user_id,
+            metadata=event_metadata,
+        )
+        await self._audit.record(
+            session,
+            action="workflow.execution.transitioned",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return self._projection(execution)
