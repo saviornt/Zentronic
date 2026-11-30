@@ -45,12 +45,23 @@ class WorkflowTaskExecutionContext:
     cancellation_requested: asyncio.Event = field(default_factory=asyncio.Event)
 
     def require_scope(self, scope: str) -> None:
-        """Fail closed when a handler attempts an operation not explicitly delegated."""
+        """Require a scope to be explicitly delegated to this task execution.
+
+        Args:
+            scope: Canonical resource:action scope required by the operation.
+
+        Raises:
+            PermissionError: If the requested scope was not delegated.
+        """
         if scope not in self.delegated_scopes:
             raise PermissionError("Workflow task execution lacks the required delegated scope")
 
     def raise_if_cancelled(self) -> None:
-        """Allow cooperative handlers to stop when execution cancellation is requested."""
+        """Raise cancellation when the execution has requested that the handler stop.
+
+        Raises:
+            asyncio.CancelledError: If cancellation has been requested.
+        """
         if self.cancellation_requested.is_set():
             raise asyncio.CancelledError
 
@@ -70,17 +81,37 @@ class WorkflowTaskHandler(Protocol):
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskValidationContext,
     ) -> None:
-        """Validate task-specific parameters without performing side effects."""
+        """Validate task-specific parameters without performing side effects.
+
+        Args:
+            task_definition: Immutable task node being validated.
+            context: Non-secret metadata and workflow schema context.
+
+        Raises:
+            ValueError: If task parameters or referenced contracts are invalid.
+        """
 
     async def execute(
         self,
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult:
-        """Execute through the owning subsystem's supported contracts."""
+        """Execute a task through the owning subsystem's supported contracts.
+
+        Args:
+            task_definition: Immutable task node being executed.
+            context: Scoped execution identity, inputs, outputs, and delegated authority.
+
+        Returns:
+            Structured task output produced by the registered handler.
+        """
 
     async def cancel(self, task_execution_id: UUID) -> None:
-        """Request cooperative cancellation where supported."""
+        """Request cooperative cancellation where supported.
+
+        Args:
+            task_execution_id: Logical Workflow task execution being cancelled.
+        """
 
     async def recover(
         self,
@@ -88,7 +119,16 @@ class WorkflowTaskHandler(Protocol):
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult | None:
-        """Reconcile an interrupted attempt without blindly repeating side effects."""
+        """Reconcile an interrupted attempt without blindly repeating side effects.
+
+        Args:
+            task_execution_id: Logical Workflow task execution being recovered.
+            task_definition: Immutable task node associated with the attempt.
+            context: Scoped execution identity and previously persisted task outputs.
+
+        Returns:
+            Recovered task output when the operation can be reconciled; otherwise None.
+        """
 
 
 class WorkflowTransformTaskHandler:
@@ -101,7 +141,17 @@ class WorkflowTransformTaskHandler:
 
     @classmethod
     def _assignments(cls, task_definition: WorkflowTaskDefinition) -> dict[str, str]:
-        """Validate and return the target-to-source mapping."""
+        """Validate and return the target-to-source mapping.
+
+        Args:
+            task_definition: Transform task whose assignment mapping is checked.
+
+        Returns:
+            Mapping from output field names to validated input/dependency paths.
+
+        Raises:
+            ValueError: If the assignment object, target names, or source paths are invalid.
+        """
         parameters = task_definition.parameters
         if set(parameters) != {"assign"} or not isinstance(parameters.get("assign"), dict):
             raise ValueError("Transform parameters must contain only an assign object")
@@ -139,14 +189,33 @@ class WorkflowTransformTaskHandler:
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskValidationContext,
     ) -> None:
-        """Reject arbitrary expressions and references outside declared dependencies."""
+        """Reject arbitrary expressions and references outside declared dependencies.
+
+        Args:
+            task_definition: Transform task definition to validate.
+            context: Workflow schemas and task identifiers available to the definition.
+
+        Raises:
+            ValueError: If the task type or any transform parameter is unsupported.
+        """
         if task_definition.type != WorkflowTaskType.TRANSFORM:
             raise ValueError("Transform handler only supports transform tasks")
         self._assignments(task_definition)
 
     @staticmethod
     def _resolve(source: str, context: WorkflowTaskExecutionContext) -> object:
-        """Resolve a validated input or direct-dependency output field path."""
+        """Resolve a validated input or direct-dependency output field path.
+
+        Args:
+            source: Validated dotted path beginning with input or tasks.
+            context: Scoped input and completed dependency output data.
+
+        Returns:
+            Value at the requested path.
+
+        Raises:
+            ValueError: If a referenced field is absent or is not a mapping.
+        """
         segments = source.split(".")
         if segments[0] == "input":
             value: object = context.input_data
@@ -165,7 +234,20 @@ class WorkflowTransformTaskHandler:
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult:
-        """Copy selected fields into a bounded JSON object without coercion or side effects."""
+        """Copy selected fields into a bounded JSON object without coercion or side effects.
+
+        Args:
+            task_definition: Validated transform task and its source mappings.
+            context: Scoped execution inputs and completed dependency outputs.
+
+        Returns:
+            JSON-compatible output containing only the selected fields.
+
+        Raises:
+            asyncio.CancelledError: If execution cancellation has been requested.
+            ValueError: If a source path is missing, output is not finite JSON, or the
+                serialized output exceeds the configured size limit.
+        """
         context.raise_if_cancelled()
         assignments = self._assignments(task_definition)
         output = {target: self._resolve(source, context) for target, source in assignments.items()}
@@ -183,7 +265,11 @@ class WorkflowTransformTaskHandler:
         return WorkflowTaskResult(output_data=json.loads(serialized))
 
     async def cancel(self, task_execution_id: UUID) -> None:
-        """Return immediately because this pure synchronous handler has no external work."""
+        """Return immediately because this pure transform handler has no external work.
+
+        Args:
+            task_execution_id: Logical task execution identifier; no external resource is held.
+        """
 
     async def recover(
         self,
@@ -191,7 +277,16 @@ class WorkflowTransformTaskHandler:
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult:
-        """Re-evaluate the deterministic mapping; it has no external side effects."""
+        """Re-evaluate the deterministic mapping; it has no external side effects.
+
+        Args:
+            task_execution_id: Logical task execution being recovered.
+            task_definition: Immutable transform task definition.
+            context: Scoped execution inputs and dependency outputs.
+
+        Returns:
+            Deterministic output produced by re-evaluating the transform.
+        """
         return await self.execute(task_definition, context)
 
 
@@ -203,7 +298,12 @@ class WorkflowTaskHandlerRegistration:
     required_scopes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        """Validate handler methods and its declared least-privilege requirements."""
+        """Validate handler methods and its declared least-privilege requirements.
+
+        Raises:
+            TypeError: If the handler does not implement the required methods.
+            ValueError: If delegated scopes are duplicated or malformed.
+        """
         required_methods = ("validate", "execute", "cancel", "recover")
         if any(not callable(getattr(self.handler, method, None)) for method in required_methods):
             raise TypeError(
@@ -230,6 +330,12 @@ class WorkflowTaskHandlerRegistry:
         ]
         | None = None,
     ) -> None:
+        """Initialize the explicit allow-list of trusted Workflow task handlers.
+
+        Args:
+            handlers: Optional mapping of task types to handlers or registrations.
+                The default registry installs only the built-in transform handler.
+        """
         self._handlers: dict[WorkflowTaskType, WorkflowTaskHandlerRegistration] = {}
         self._sealed = False
         if handlers is None:
@@ -239,7 +345,11 @@ class WorkflowTaskHandlerRegistry:
 
     @property
     def supported_types(self) -> frozenset[WorkflowTaskType]:
-        """Return task types backed by explicitly registered handlers."""
+        """Return task types backed by explicitly registered handlers.
+
+        Returns:
+            Immutable set of task types with registered implementations.
+        """
         return frozenset(self._handlers)
 
     def register(
@@ -249,7 +359,17 @@ class WorkflowTaskHandlerRegistry:
         *,
         required_scopes: tuple[str, ...] = (),
     ) -> None:
-        """Register one trusted handler before startup seals the registry."""
+        """Register one trusted handler before startup seals the registry.
+
+        Args:
+            task_type: Canonical workflow task type implemented by the handler.
+            handler: Trusted handler or registration with explicit scope requirements.
+            required_scopes: Optional least-privilege scopes required by the handler.
+
+        Raises:
+            RuntimeError: If registration is attempted after the registry is sealed.
+            ValueError: If a handler already exists or scope configuration is invalid.
+        """
         if self._sealed:
             raise RuntimeError("Workflow task handler registry is sealed")
         task_type = WorkflowTaskType(task_type)
@@ -269,7 +389,17 @@ class WorkflowTaskHandlerRegistry:
         self._sealed = True
 
     def get(self, task_type: WorkflowTaskType) -> WorkflowTaskHandler:
-        """Resolve a registered handler for side-effect-free definition validation."""
+        """Resolve a registered handler for side-effect-free definition validation.
+
+        Args:
+            task_type: Task type whose registered implementation is required.
+
+        Returns:
+            Trusted handler registered for the requested task type.
+
+        Raises:
+            WorkflowTaskHandlerUnavailable: If no handler is registered for the type.
+        """
         task_type = WorkflowTaskType(task_type)
         registration = self._handlers.get(task_type)
         if registration is None:
@@ -279,7 +409,17 @@ class WorkflowTaskHandlerRegistry:
         return registration.handler
 
     def required_scopes_for(self, task_type: WorkflowTaskType) -> tuple[str, ...]:
-        """Return the immutable least-privilege scope requirements for a handler."""
+        """Return the immutable least-privilege scope requirements for a handler.
+
+        Args:
+            task_type: Task type whose scope requirements are requested.
+
+        Returns:
+            Tuple of canonical resource:action scopes required by the handler.
+
+        Raises:
+            WorkflowTaskHandlerUnavailable: If no handler is registered for the type.
+        """
         task_type = WorkflowTaskType(task_type)
         registration = self._handlers.get(task_type)
         if registration is None:
@@ -293,7 +433,19 @@ class WorkflowTaskHandlerRegistry:
         task_type: WorkflowTaskType,
         delegated_scopes: frozenset[str],
     ) -> WorkflowTaskHandler:
-        """Resolve a handler only when its complete scope requirements are delegated."""
+        """Resolve a handler only when its complete scope requirements are delegated.
+
+        Args:
+            task_type: Task type whose registered implementation is required.
+            delegated_scopes: Immutable set of scopes granted to this execution.
+
+        Returns:
+            Trusted handler whose required scopes are all delegated.
+
+        Raises:
+            WorkflowTaskHandlerUnavailable: If no handler is registered for the type.
+            PermissionError: If one or more required scopes are missing.
+        """
         task_type = WorkflowTaskType(task_type)
         registration = self._handlers.get(task_type)
         if registration is None:
@@ -312,7 +464,15 @@ class WorkflowTaskHandlerRegistry:
         self,
         definition: WorkflowDefinitionDocument,
     ) -> None:
-        """Reject unavailable task types and validate every task before publication."""
+        """Reject unavailable task types and validate every task before publication.
+
+        Args:
+            definition: Immutable workflow definition to validate before publication.
+
+        Raises:
+            WorkflowTaskHandlerUnavailable: If any task type lacks a registered handler.
+            ValueError: If any task handler rejects its task-specific configuration.
+        """
         context = WorkflowTaskValidationContext(
             workflow_input_schema=definition.input_schema,
             workflow_output_schema=definition.output_schema,
