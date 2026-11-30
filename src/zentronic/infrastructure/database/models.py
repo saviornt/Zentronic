@@ -34,6 +34,16 @@ class TaskRecord(Base):
     organization_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False
     )
+    submitted_by_user_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("users.id")
+    )
+    submitted_by_service_identity_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("platform_service_identities.id")
+    )
+    execution_target: Mapped[str] = mapped_column(
+        String(200), nullable=False, default="platform"
+    )
+    delegated_scopes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     task_type: Mapped[str] = mapped_column(String(160), nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
