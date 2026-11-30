@@ -1,5 +1,7 @@
-"""Platform task submission with explicit authorization and execution delegation."""
+"""Platform task application service with explicit authorization and execution delegation."""
 
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -15,6 +17,30 @@ from zentronic.subsystems.authorization.policy import (
     ServicePrincipal,
 )
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+
+
+@dataclass(frozen=True, slots=True)
+class TaskSubmissionResult:
+    """Stable task submission response independent of persistence models."""
+
+    task_id: UUID
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class TaskStateResult:
+    """Authorized task state projection returned to API adapters."""
+
+    task_id: UUID
+    task_type: str
+    status: str
+    attempts: int
+    max_attempts: int
+    execution_target: str
+    delegated_scopes: tuple[str, ...]
+    cancel_requested: bool
+    created_at: datetime
+    available_at: datetime
 
 
 class TaskSubmissionService:
@@ -58,6 +84,106 @@ class TaskSubmissionService:
         if harness is None:
             raise KeyError("Harness not found")
 
+    @staticmethod
+    def _state(task: TaskRecord) -> TaskStateResult:
+        """Map persistence state to an explicit internal API projection."""
+        return TaskStateResult(
+            task_id=task.id,
+            task_type=task.task_type,
+            status=task.status,
+            attempts=task.attempts,
+            max_attempts=task.max_attempts,
+            execution_target=task.execution_target,
+            delegated_scopes=tuple(task.delegated_scopes),
+            cancel_requested=task.cancel_requested_at is not None,
+            created_at=task.created_at,
+            available_at=task.available_at,
+        )
+
+    async def _require_active_service(
+        self, session: AsyncSession, principal: ServicePrincipal
+    ) -> None:
+        """Recheck service-principal activity at the application-service boundary."""
+        await self._require_active_service(session, principal)
+
+    async def get_for_human(
+        self, session: AsyncSession, principal: Principal, *, task_id: UUID
+    ) -> TaskStateResult | None:
+        """Authorize and return a task only within the human principal's tenant."""
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="read",
+            resource_type="task",
+            resource_id=str(task_id),
+        )
+        task = await session.scalar(
+            select(TaskRecord).where(
+                TaskRecord.id == task_id,
+                TaskRecord.organization_id == principal.organization_id,
+            )
+        )
+        return self._state(task) if task is not None else None
+
+    async def get_for_service(
+        self, session: AsyncSession, principal: ServicePrincipal, *, task_id: UUID
+    ) -> TaskStateResult | None:
+        """Enforce token scope and tenant ownership before returning task state."""
+        if "task:read" not in principal.scopes:
+            raise AuthorizationDenied("The service token lacks task:read")
+        await self._require_active_service(session, principal)
+        task = await session.scalar(
+            select(TaskRecord).where(
+                TaskRecord.id == task_id,
+                TaskRecord.organization_id == principal.organization_id,
+            )
+        )
+        return self._state(task) if task is not None else None
+
+    async def cancel_for_human(
+        self, session: AsyncSession, principal: Principal, *, task_id: UUID
+    ) -> str | None:
+        """Authorize cancellation and record its audit event in the caller transaction."""
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="cancel",
+            resource_type="task",
+            resource_id=str(task_id),
+        )
+        result = await self._queue.request_cancel(
+            session, task_id=task_id, organization_id=principal.organization_id
+        )
+        if result is not None:
+            await self._audit.record(
+                session,
+                action="task.cancel_requested",
+                outcome="success",
+                organization_id=principal.organization_id,
+                principal_id=principal.user_id,
+            )
+        return result
+
+    async def cancel_for_service(
+        self, session: AsyncSession, principal: ServicePrincipal, *, task_id: UUID
+    ) -> str | None:
+        """Enforce service scope, tenant ownership, and audit cancellation."""
+        if "task:cancel" not in principal.scopes:
+            raise AuthorizationDenied("The service token lacks task:cancel")
+        await self._require_active_service(session, principal)
+        result = await self._queue.request_cancel(
+            session, task_id=task_id, organization_id=principal.organization_id
+        )
+        if result is not None:
+            await self._audit.record(
+                session,
+                action="task.cancel_requested",
+                outcome="success",
+                organization_id=principal.organization_id,
+                principal_id=principal.service_identity_id,
+            )
+        return result
+
     async def submit_for_human(
         self,
         session: AsyncSession,
@@ -69,7 +195,7 @@ class TaskSubmissionService:
         delegated_scopes: list[str] | None = None,
         idempotency_key: str | None = None,
         max_attempts: int = 5,
-    ) -> TaskRecord:
+    ) -> TaskSubmissionResult:
         """Submit under human authority and persist only explicitly delegated scopes."""
         await self._authorization.authorize(
             session, principal, action="submit", resource_type="task"
@@ -112,7 +238,7 @@ class TaskSubmissionService:
             organization_id=principal.organization_id,
             principal_id=principal.user_id,
         )
-        return task
+        return TaskSubmissionResult(task_id=task.id, status=task.status)
 
     async def submit_for_service(
         self,
@@ -125,7 +251,7 @@ class TaskSubmissionService:
         delegated_scopes: list[str] | None = None,
         idempotency_key: str | None = None,
         max_attempts: int = 5,
-    ) -> TaskRecord:
+    ) -> TaskSubmissionResult:
         """Submit under service scopes without impersonating a human or harness."""
         if "task:submit" not in principal.scopes:
             raise AuthorizationDenied("The service token lacks task:submit")
@@ -171,4 +297,4 @@ class TaskSubmissionService:
             organization_id=principal.organization_id,
             principal_id=principal.service_identity_id,
         )
-        return task
+        return TaskSubmissionResult(task_id=task.id, status=task.status)
