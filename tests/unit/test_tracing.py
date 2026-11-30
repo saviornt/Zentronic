@@ -1,8 +1,10 @@
 """Acceptance tests for optional OTLP tracing configuration and shutdown flush."""
 
 import pytest
+from typing import cast
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http import trace_exporter
+from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import SecretStr
 
@@ -15,8 +17,6 @@ def test_otlp_batch_processor_flushes_spans_on_shutdown(
 ) -> None:
     """The configured provider exports queued spans when application shutdown runs."""
     captured: dict[str, object] = {}
-    exporter = InMemorySpanExporter()
-
     class RecordingExporter(InMemorySpanExporter):
         def __init__(self, *, endpoint: str, headers: dict[str, str] | None) -> None:
             super().__init__()
@@ -44,14 +44,14 @@ def test_otlp_batch_processor_flushes_spans_on_shutdown(
         "x-tenant": "zentronic",
     }
 
-    provider = captured["provider"]
+    provider = cast(TracerProvider, captured["provider"])
     with provider.get_tracer("zentronic.otlp-acceptance").start_as_current_span(
         "shutdown-flush-acceptance"
     ):
         pass
 
     shutdown()
-    configured_exporter = captured["exporter"]
+    configured_exporter = cast(InMemorySpanExporter, captured["exporter"])
     assert len(configured_exporter.get_finished_spans()) == 1
     assert configured_exporter.get_finished_spans()[0].name == "shutdown-flush-acceptance"
 
