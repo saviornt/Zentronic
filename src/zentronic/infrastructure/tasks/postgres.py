@@ -11,7 +11,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 
-_SENSITIVE_KEYS = {"password", "passwd", "secret", "client_secret", "access_token", "refresh_token", "api_key", "authorization", "credential", "credentials"}
+_SENSITIVE_KEYS = {
+    "password",
+    "passwd",
+    "secret",
+    "client_secret",
+    "access_token",
+    "refresh_token",
+    "api_key",
+    "authorization",
+    "credential",
+    "credentials",
+}
 _SCOPE = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 
@@ -88,7 +99,12 @@ class PostgresTaskQueue:
             "max_attempts": max_attempts,
         }
         if idempotency_key is None:
-            task = TaskRecord(**{key: value for key, value in values.items() if key != "idempotency_key"})
+            task_values = {
+                key: value
+                for key, value in values.items()
+                if key != "idempotency_key"
+            }
+            task = TaskRecord(**task_values)
             session.add(task)
             await session.flush()
             return task
