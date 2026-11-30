@@ -7,10 +7,11 @@ from uuid import uuid4
 import httpx
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import select
 
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
-from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
 from zentronic.infrastructure.security.mfa import totp_code
 
 
@@ -105,6 +106,26 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
             assert confirmation.status_code == 200
             recovery_codes = confirmation.json()["recovery_codes"]
             assert len(recovery_codes) == 10
+
+            admin_disable = await client.post(
+                "/api/v1/auth/mfa/totp/disable",
+                json={
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                    "code": totp_code(secret),
+                },
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert admin_disable.status_code == 403
+            async with container.session_factory() as session:
+                denial_event = await session.scalar(
+                    select(AuditEvent).where(
+                        AuditEvent.action == "identity.mfa.disabled",
+                        AuditEvent.outcome == "denied",
+                        AuditEvent.principal_id == user.id,
+                        AuditEvent.request_id == admin_disable.headers["X-Request-ID"],
+                    )
+                )
+                assert denial_event is not None
 
             identity = await client.get("/api/v1/auth/me")
             assert identity.status_code == 200
