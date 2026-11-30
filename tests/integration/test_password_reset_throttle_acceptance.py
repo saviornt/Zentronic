@@ -1,6 +1,7 @@
 """HTTP acceptance for password-reset expiry and abuse-throttle boundaries."""
 
 import base64
+import hashlib
 import os
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -14,7 +15,10 @@ from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models import OutboxEvent
 from zentronic.infrastructure.database.models_identity import AuditEvent
-from zentronic.infrastructure.database.models_security import PasswordResetToken
+from zentronic.infrastructure.database.models_security import (
+    AuthenticationThrottle,
+    PasswordResetToken,
+)
 from zentronic.infrastructure.email.outbox import PASSWORD_RESET_EVENT, SMTPOutboxTransport
 
 
@@ -169,3 +173,101 @@ async def test_password_reset_expiry_and_request_throttle_boundary(tmp_path) -> 
             )
             assert completion_event is not None
             assert completion_event.outcome == "failure"
+
+
+@pytest.mark.asyncio
+async def test_password_reset_completion_throttle_and_window_expiry(tmp_path) -> None:
+    """Invalid reset tokens lock by token and IP, then recover after the throttle window."""
+    settings = Settings(
+        environment="test",
+        database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
+        storage_root=str(tmp_path),
+        secrets_master_key=SecretStr(
+            base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
+        ),
+        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        auth_failure_limit=3,
+        metrics_enabled=False,
+    )
+    app = create_app(settings)
+    client_ip = f"198.51.100.{(uuid4().int % 254) + 1}"
+    invalid_token = "x" * 64
+    token_identifier = (
+        "password-reset-token:" + hashlib.sha256(invalid_token.encode("utf-8")).hexdigest()
+    )
+    ip_identifier = f"password-reset-complete-ip:{client_ip}"
+
+    async with app.router.lifespan_context(app):
+        container = app.state.container
+        audit_started_at = datetime.now(UTC)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, client=(client_ip, 12345)),
+            base_url="http://zentronic.test",
+        ) as client:
+            failures = []
+            for _ in range(3):
+                response = await client.post(
+                    "/api/v1/auth/password-reset/complete",
+                    json={"token": invalid_token, "new_password": "New-Correct-Horse-Battery-2026!"},
+                )
+                failures.append(response.status_code)
+            locked = await client.post(
+                "/api/v1/auth/password-reset/complete",
+                json={"token": invalid_token, "new_password": "New-Correct-Horse-Battery-2026!"},
+            )
+            assert failures == [400, 400, 400]
+            assert locked.status_code == 429
+
+            token_digest = container.throttle._digest(token_identifier)
+            ip_digest = container.throttle._digest(ip_identifier)
+            async with container.session_factory() as session, session.begin():
+                throttles = list(
+                    (
+                        await session.scalars(
+                            select(AuthenticationThrottle).where(
+                                AuthenticationThrottle.identifier_digest.in_(
+                                    (token_digest, ip_digest)
+                                )
+                            )
+                        )
+                    ).all()
+                )
+                assert len(throttles) == 2
+                assert all(record.failures == 3 for record in throttles)
+                for record in throttles:
+                    record.locked_until = datetime.now(UTC) - timedelta(seconds=1)
+                    record.window_started_at = datetime.now(UTC) - timedelta(days=1)
+
+            after_window = await client.post(
+                "/api/v1/auth/password-reset/complete",
+                json={"token": invalid_token, "new_password": "New-Correct-Horse-Battery-2026!"},
+            )
+            assert after_window.status_code == 400
+
+            async with container.session_factory() as session:
+                throttles = list(
+                    (
+                        await session.scalars(
+                            select(AuthenticationThrottle).where(
+                                AuthenticationThrottle.identifier_digest.in_(
+                                    (token_digest, ip_digest)
+                                )
+                            )
+                        )
+                    ).all()
+                )
+                assert len(throttles) == 2
+                assert all(record.failures == 1 for record in throttles)
+                outcomes = list(
+                    (
+                        await session.scalars(
+                            select(AuditEvent.outcome)
+                            .where(
+                                AuditEvent.action == "identity.password_reset.completed",
+                                AuditEvent.created_at >= audit_started_at,
+                            )
+                            .order_by(AuditEvent.created_at)
+                        )
+                    ).all()
+                )
+                assert outcomes == ["failure", "failure", "failure", "denied", "failure"]
