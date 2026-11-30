@@ -315,6 +315,7 @@ def upgrade() -> None:
         BEGIN
             RAISE EXCEPTION 'Workflow execution events are append-only'
                 USING ERRCODE = '55000';
+            RETURN NULL;
         END;
         $$
         """
