@@ -260,7 +260,7 @@ A phase is not complete merely because its code merges. Its acceptance criteria 
 
 ### 6.5 Documentation and technical decision governance
 
-Specifications, development plans, implementation notes, and operational documentation must evolve with the code. Cross-subsystem contract changes must be reconciled across affected documents.
+Specifications, development plans, implementation notes, and operational documentation must evolve with the code. Cross-subsystem contract changes must be reconciled across affected documents. Python modules, classes, and callables use the repository's Google-style docstring standard, with Sphinx autodoc and Napoleon providing the generated API reference; see [Python Documentation Standards](PYTHON_DOCUMENTATION.md).
 
 Technical prototypes must be completed where the Technical Architecture Decision Register requires validation. Prototype outcomes and any resulting decision changes must be recorded before dependent implementation treats the choice as final.
 

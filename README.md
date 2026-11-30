@@ -88,7 +88,7 @@ The repository's current source of truth is its specification set:
 - **[Harness Runtime Specification](docs/specs/09%20-%20Harness%20Runtime%20Specification.md)** — harness execution and supervision.
 - **[Platform Backend API Specification](docs/specs/10%20-%20Platform%20Backend%20API%20Specification.md)** — frontend/backend, domain, internal, and external API boundaries.
 
-See the [complete specification catalog](docs/specs/README.md) for all documents and their relationships.
+See the [complete specification catalog](docs/specs/README.md) for all documents and their relationships. The [Python Documentation Standards](docs/development/PYTHON_DOCUMENTATION.md) define Google-style docstrings and the Sphinx workflow; the [generated Python API reference sources](docs/api/index.rst) describe the currently documented implementation modules.
 
 ## Implementation direction
 
@@ -106,9 +106,21 @@ These choices and their decision statuses are documented in the [Technical Archi
 
 ## Repository status and contribution
 
-At present, the repository content reviewed for this README is the platform specification set under `docs/specs/`. No application source tree, dependency manifest, executable entry point, or test suite was present in the reviewed repository listing. Consequently, there are no verified setup, build, run, or test commands to publish here.
+The repository now contains a Python application under `src/zentronic/`, PostgreSQL migrations under `migrations/`, operational scripts, and unit, integration, and architecture tests under `tests/`. Implementation is in progress; the presence of these foundations does not mean that every capability described by the specifications is complete or released.
 
-As implementation files are added, this README should be updated with verified development prerequisites, setup instructions, configuration guidance, test commands, and deployment procedures. Do not infer those instructions from proposed architecture alone.
+The following development commands are exercised by the repository's CI workflow:
+
+```bash
+uv sync --locked --extra dev --extra docs
+uv run --locked ruff format --check src migrations tests
+uv run --locked ruff check src migrations tests
+uv run --locked mypy src migrations
+uv run --locked pytest -q
+uv run --locked alembic upgrade head
+uv run --locked sphinx-build -b html -W --keep-going docs/api docs/_build/html
+```
+
+Local configuration and PostgreSQL prerequisites are documented in the development and operations guides. Consult the phase plans and specifications before treating a planned capability as implemented.
 
 When changing platform behavior or shared contracts:
 

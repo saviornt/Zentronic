@@ -12,6 +12,16 @@ class FilesystemStorage:
     """Store opaque artifact identifiers beneath a dedicated private root."""
 
     def __init__(self, root: str | Path, *, max_artifact_bytes: int = 1_073_741_824) -> None:
+        """Initialize a private filesystem root and enforce an artifact-size limit.
+
+        Args:
+            root: Directory dedicated to Zentronic artifact storage.
+            max_artifact_bytes: Maximum accepted artifact size, from 1 byte to 10 GiB.
+
+        Raises:
+            ValueError: If the configured artifact-size limit is outside the supported range.
+            OSError: If the storage root cannot be created or secured.
+        """
         if not 1 <= max_artifact_bytes <= 10_737_418_240:
             raise ValueError("Artifact size limit must be between 1 byte and 10 GiB")
         self._root = Path(root).expanduser().resolve()
@@ -20,7 +30,17 @@ class FilesystemStorage:
         self._max_artifact_bytes = max_artifact_bytes
 
     def _path(self, key: str) -> Path:
-        """Resolve only canonical UUID artifact identifiers."""
+        """Resolve only canonical UUID artifact identifiers.
+
+        Args:
+            key: Canonical UUID string identifying the artifact.
+
+        Returns:
+            The artifact path beneath the configured private storage root.
+
+        Raises:
+            ValueError: If the key is not a valid UUID or escapes the storage root.
+        """
         try:
             artifact_id = UUID(key)
         except (ValueError, TypeError) as exc:
@@ -31,7 +51,19 @@ class FilesystemStorage:
         return path
 
     async def put(self, key: str, content: bytes) -> str:
-        """Atomically persist bytes and return their SHA-256 digest."""
+        """Atomically persist bytes and return their SHA-256 digest.
+
+        Args:
+            key: Canonical UUID string identifying the new artifact.
+            content: Complete artifact payload.
+
+        Returns:
+            Lowercase SHA-256 digest of the persisted content.
+
+        Raises:
+            ValueError: If the payload exceeds the configured artifact-size limit.
+            FileExistsError: If an artifact already exists for the identifier.
+        """
         if len(content) > self._max_artifact_bytes:
             raise ValueError("Artifact exceeds configured size limit")
         path = self._path(key)
@@ -69,7 +101,20 @@ class FilesystemStorage:
         key: str,
         chunks: AsyncIterable[bytes],
     ) -> tuple[str, int]:
-        """Stream an artifact to an atomic temporary file with a hard size limit."""
+        """Stream an artifact to an atomic temporary file with a hard size limit.
+
+        Args:
+            key: Canonical UUID string identifying the new artifact.
+            chunks: Asynchronous iterable yielding byte chunks.
+
+        Returns:
+            A tuple containing the SHA-256 digest and total number of bytes written.
+
+        Raises:
+            TypeError: If the stream yields a value other than bytes.
+            ValueError: If the payload exceeds the configured artifact-size limit.
+            FileExistsError: If an artifact already exists for the identifier.
+        """
         path = self._path(key)
         temporary = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
         descriptor = await asyncio.to_thread(
@@ -111,7 +156,20 @@ class FilesystemStorage:
             await asyncio.to_thread(temporary.unlink, missing_ok=True)
 
     async def get_stream(self, key: str, *, chunk_size: int = 1024 * 1024) -> AsyncIterator[bytes]:
-        """Yield bounded chunks without following a final-component symlink."""
+        """Yield bounded chunks without following a final-component symlink.
+
+        Args:
+            key: Canonical UUID string identifying the artifact.
+            chunk_size: Number of bytes requested per read.
+
+        Yields:
+            Byte chunks read from the artifact.
+
+        Raises:
+            ValueError: If the chunk size is outside the supported range.
+            FileNotFoundError: If the artifact does not exist.
+            OSError: If the artifact cannot be opened or read safely.
+        """
         if not 4096 <= chunk_size <= 8 * 1024 * 1024:
             raise ValueError("Chunk size must be between 4 KiB and 8 MiB")
         path = self._path(key)
@@ -125,15 +183,30 @@ class FilesystemStorage:
             await asyncio.to_thread(stream.close)
 
     async def get(self, key: str) -> bytes:
-        """Read an artifact into memory; use get_stream for large objects."""
+        """Read an artifact into memory; use get_stream for large objects.
+
+        Args:
+            key: Canonical UUID string identifying the artifact.
+
+        Returns:
+            Complete artifact content.
+        """
         return b"".join([chunk async for chunk in self.get_stream(key)])
 
     async def delete(self, key: str) -> None:
-        """Delete an artifact if present."""
+        """Delete an artifact if present.
+
+        Args:
+            key: Canonical UUID string identifying the artifact.
+        """
         await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
 
     async def health_check(self) -> bool:
-        """Check that the storage root is a writable directory without creating data."""
+        """Check that the storage root is a writable directory without creating data.
+
+        Returns:
+            True when the root is a writable, searchable directory; otherwise False.
+        """
 
         def check() -> bool:
             if not self._root.is_dir() or self._root.is_symlink():
@@ -143,6 +216,13 @@ class FilesystemStorage:
         return await asyncio.to_thread(check)
 
     async def exists(self, key: str) -> bool:
-        """Check whether an artifact exists as a regular file."""
+        """Check whether an artifact exists as a regular file.
+
+        Args:
+            key: Canonical UUID string identifying the artifact.
+
+        Returns:
+            True when the artifact exists as a regular non-symlink file.
+        """
         path = self._path(key)
         return await asyncio.to_thread(lambda: path.is_file() and not path.is_symlink())

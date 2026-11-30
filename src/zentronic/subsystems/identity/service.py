@@ -80,7 +80,16 @@ class IdentityService:
         user_id: UUID,
         organization_id: UUID,
     ) -> UUID | None:
-        """Resolve an active organization membership through the identity owner."""
+        """Resolve an active organization membership through the identity owner.
+
+        Args:
+            session: Active database session.
+            user_id: User whose membership is being resolved.
+            organization_id: Organization that scopes the membership lookup.
+
+        Returns:
+            The membership identifier, or None when no membership exists.
+        """
         return await session.scalar(
             select(Membership.id).where(
                 Membership.user_id == user_id,
@@ -95,7 +104,16 @@ class IdentityService:
         membership_id: UUID,
         organization_id: UUID,
     ) -> bool:
-        """Check membership ownership without exposing the membership ORM entity."""
+        """Check membership ownership without exposing the membership ORM entity.
+
+        Args:
+            session: Active database session.
+            membership_id: Membership identifier to check.
+            organization_id: Organization that must own the membership.
+
+        Returns:
+            True when the membership belongs to the organization.
+        """
         return (
             await session.scalar(
                 select(Membership.id).where(
@@ -113,7 +131,16 @@ class IdentityService:
         user_id: UUID,
         organization_id: UUID,
     ) -> bool:
-        """Check administrator role membership through the identity owner."""
+        """Check administrator role membership through the identity owner.
+
+        Args:
+            session: Active database session.
+            user_id: User whose role is being checked.
+            organization_id: Organization that scopes the administrator role.
+
+        Returns:
+            True when the user has an administrator or security-administrator role.
+        """
         return (
             await session.scalar(
                 select(Membership.id).where(
@@ -128,14 +155,31 @@ class IdentityService:
     async def authenticate_user(
         self, session: AsyncSession, *, email: str, password: str
     ) -> IdentityUserProjection | None:
-        """Return a safe identity projection after credential verification."""
+        """Return a safe identity projection after credential verification.
+
+        Args:
+            session: Active database session.
+            email: Account email address supplied for authentication.
+            password: Plaintext password supplied for verification.
+
+        Returns:
+            A safe identity projection, or None when credentials are invalid.
+        """
         user = await self.verify_credentials(session, email=email, password=password)
         return IdentityUserProjection(id=user.id, email=user.email) if user is not None else None
 
     async def resolve_session_context(
         self, session: AsyncSession, *, token: str
     ) -> ResolvedSessionProjection | None:
-        """Resolve a browser session without exposing ORM entities to the API layer."""
+        """Resolve a browser session without exposing ORM entities to the API layer.
+
+        Args:
+            session: Active database session.
+            token: Raw opaque session bearer token.
+
+        Returns:
+            A safe user/session projection, or None when the session is invalid.
+        """
         resolved = await self.resolve_session_record(session, token=token)
         if resolved is None:
             return None
@@ -152,7 +196,15 @@ class IdentityService:
     async def authentication_flags(
         self, session: AsyncSession, *, user_id: UUID
     ) -> AuthenticationFlags:
-        """Return the current admin and confirmed-MFA flags for a local account."""
+        """Return the current admin and confirmed-MFA flags for a local account.
+
+        Args:
+            session: Active database session.
+            user_id: Local account identifier.
+
+        Returns:
+            Current administrator and confirmed-MFA enrollment flags.
+        """
         is_admin = (
             await session.scalar(
                 select(Membership.id)
@@ -181,7 +233,16 @@ class IdentityService:
     async def verify_user_password(
         self, session: AsyncSession, *, user_id: UUID, password: str
     ) -> bool:
-        """Verify a current password without exposing its stored hash to API adapters."""
+        """Verify a current password without exposing its stored hash to API adapters.
+
+        Args:
+            session: Active database session.
+            user_id: Account whose password is being verified.
+            password: Plaintext password supplied for verification.
+
+        Returns:
+            True when the account is active and the password is valid.
+        """
         user = await session.get(User, user_id)
         if user is None or not user.is_active:
             await asyncio.to_thread(verify_password, password, self._dummy_hash)
@@ -191,7 +252,15 @@ class IdentityService:
     async def list_active_sessions(
         self, session: AsyncSession, *, user_id: UUID
     ) -> list[SessionListingProjection]:
-        """List active session metadata without returning bearer digests."""
+        """List active session metadata without returning bearer digests.
+
+        Args:
+            session: Active database session.
+            user_id: Account whose active sessions are listed.
+
+        Returns:
+            Active session metadata ordered from newest to oldest.
+        """
         now = datetime.now(UTC)
         records = list(
             (
@@ -220,7 +289,16 @@ class IdentityService:
     async def revoke_session_by_id(
         self, session: AsyncSession, *, user_id: UUID, session_id: UUID
     ) -> bool:
-        """Revoke one active session only when it belongs to the authenticated user."""
+        """Revoke one active session only when it belongs to the authenticated user.
+
+        Args:
+            session: Active database session.
+            user_id: Authenticated account that owns the session.
+            session_id: Session identifier to revoke.
+
+        Returns:
+            True when an active session was revoked; otherwise False.
+        """
         result = await session.execute(
             update(AuthSession)
             .where(
@@ -234,7 +312,19 @@ class IdentityService:
         return result.scalar_one_or_none() is not None
 
     async def create_user(self, session: AsyncSession, *, email: str, password: str) -> User:
-        """Create a normalized local account; the unique constraint prevents duplicates."""
+        """Create a normalized local account; the unique constraint prevents duplicates.
+
+        Args:
+            session: Active database session.
+            email: Email address to normalize and register.
+            password: Plaintext password to hash before persistence.
+
+        Returns:
+            The newly persisted user entity.
+
+        Raises:
+            ValueError: If the email address is malformed or exceeds the supported length.
+        """
         normalized = email.strip().casefold()
         if "@" not in normalized or len(normalized) > 320:
             raise ValueError("A valid email address is required")
@@ -247,7 +337,16 @@ class IdentityService:
     async def verify_credentials(
         self, session: AsyncSession, *, email: str, password: str
     ) -> User | None:
-        """Verify credentials with a dummy hash for unknown/inactive accounts."""
+        """Verify credentials with a dummy hash for unknown/inactive accounts.
+
+        Args:
+            session: Active database session.
+            email: Email address supplied for authentication.
+            password: Plaintext password supplied for verification.
+
+        Returns:
+            The active user when credentials are valid; otherwise None.
+        """
         normalized = email.strip().casefold()
         user = await session.scalar(select(User).where(User.email == normalized))
         encoded = user.password_hash if user is not None and user.is_active else self._dummy_hash
@@ -262,7 +361,17 @@ class IdentityService:
         csrf_token: str,
         mfa_verified: bool,
     ) -> str:
-        """Create an opaque session; only digests of both bearer values are persisted."""
+        """Create an opaque session; only digests of both bearer values are persisted.
+
+        Args:
+            session: Active database session.
+            user_id: Account that owns the new session.
+            csrf_token: CSRF token whose digest is stored with the session.
+            mfa_verified: Whether the session has satisfied the MFA requirement.
+
+        Returns:
+            The raw opaque session token. It is returned once and is not persisted.
+        """
         now = datetime.now(UTC)
         raw_token = secrets.token_urlsafe(48)
         session.add(
@@ -282,7 +391,16 @@ class IdentityService:
     async def resolve_session_record(
         self, session: AsyncSession, *, token: str, touch: bool = True
     ) -> tuple[AuthSession, User] | None:
-        """Resolve an unrevoked session within both absolute and idle expiry."""
+        """Resolve an unrevoked session within both absolute and idle expiry.
+
+        Args:
+            session: Active database session.
+            token: Raw opaque session bearer token.
+            touch: Whether to update last-seen and idle-expiry timestamps.
+
+        Returns:
+            The session record and active user, or None when the session is invalid.
+        """
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         now = datetime.now(UTC)
         record = await session.scalar(
@@ -308,12 +426,28 @@ class IdentityService:
         return record, user
 
     async def resolve_session(self, session: AsyncSession, *, token: str) -> User | None:
-        """Compatibility helper returning the active user for a valid session."""
+        """Return the active user for a valid session.
+
+        Args:
+            session: Active database session.
+            token: Raw opaque session bearer token.
+
+        Returns:
+            The active user, or None when the session is invalid.
+        """
         resolved = await self.resolve_session_record(session, token=token)
         return resolved[1] if resolved is not None else None
 
     async def revoke_session(self, session: AsyncSession, *, token: str) -> bool:
-        """Revoke a session by digest without persisting its raw bearer token."""
+        """Revoke a session by digest without persisting its raw bearer token.
+
+        Args:
+            session: Active database session.
+            token: Raw opaque session bearer token to revoke.
+
+        Returns:
+            True when an active session was revoked; otherwise False.
+        """
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         result = await session.execute(
             update(AuthSession)
@@ -327,7 +461,15 @@ class IdentityService:
         return result.scalar_one_or_none() is not None
 
     async def revoke_all_sessions(self, session: AsyncSession, *, user_id: UUID) -> int:
-        """Revoke every active session for a user, including sessions on other devices."""
+        """Revoke every active session for a user, including sessions on other devices.
+
+        Args:
+            session: Active database session.
+            user_id: Account whose active sessions are revoked.
+
+        Returns:
+            The number of sessions revoked.
+        """
         result = await session.execute(
             update(AuthSession)
             .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
@@ -339,7 +481,16 @@ class IdentityService:
     async def revoke_other_sessions(
         self, session: AsyncSession, *, user_id: UUID, current_token: str
     ) -> int:
-        """Revoke every active session except the session being rotated."""
+        """Revoke every active session except the session being rotated.
+
+        Args:
+            session: Active database session.
+            user_id: Account whose other sessions are revoked.
+            current_token: Raw bearer token identifying the session to retain.
+
+        Returns:
+            The number of other sessions revoked.
+        """
         current_digest = hashlib.sha256(current_token.encode("utf-8")).hexdigest()
         result = await session.execute(
             update(AuthSession)
@@ -356,7 +507,17 @@ class IdentityService:
     async def rotate_session(
         self, session: AsyncSession, *, token: str, csrf_token: str, mfa_verified: bool
     ) -> str | None:
-        """Revoke the old session and issue a replacement in the same transaction."""
+        """Revoke the old session and issue a replacement in the same transaction.
+
+        Args:
+            session: Active database session.
+            token: Raw opaque bearer token for the current session.
+            csrf_token: CSRF token to associate with the replacement session.
+            mfa_verified: Whether the replacement session has satisfied MFA.
+
+        Returns:
+            The replacement raw bearer token, or None when the old session is invalid.
+        """
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         record = await session.scalar(
             select(AuthSession)
