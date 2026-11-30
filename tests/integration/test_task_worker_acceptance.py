@@ -263,6 +263,16 @@ async def test_hard_killed_worker_is_recovered_by_replacement_process(tmp_path) 
         )
         await wait_for_marker(marker.with_suffix(".completed"), replacement_process)
 
+        completion_deadline = asyncio.get_running_loop().time() + 10
+        while asyncio.get_running_loop().time() < completion_deadline:
+            async with factory() as status_session:
+                recovered_task = await status_session.get(TaskRecord, task_id)
+                if recovered_task is not None and recovered_task.status == "completed":
+                    break
+            await asyncio.sleep(0.05)
+        else:
+            raise AssertionError("Replacement worker did not persist task completion")
+
         async with factory() as session:
             task = await session.get(TaskRecord, task_id)
             assert task is not None
