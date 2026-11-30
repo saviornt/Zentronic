@@ -32,7 +32,7 @@ def upgrade() -> None:
             "updated_at",
             sa.DateTime(timezone=True),
             server_default=sa.text("now()"),
-            nullable=False
+            nullable=False,
         ),
         sa.CheckConstraint(
             "(created_by_user_id IS NULL) <> (created_by_service_identity_id IS NULL)",
@@ -51,7 +51,8 @@ def upgrade() -> None:
             ondelete="RESTRICT",
         ),
         sa.ForeignKeyConstraint(
-            ["created_by_service_identity_id"], ["platform_service_identities.id"],
+            ["created_by_service_identity_id"],
+            ["platform_service_identities.id"],
             name="fk_workflow_definitions_created_by_service_identity_id_platform_service_identities",
             ondelete="RESTRICT",
         ),
@@ -96,12 +97,14 @@ def upgrade() -> None:
             name="ck_workflow_versions_single_creator",
         ),
         sa.ForeignKeyConstraint(
-            ["workflow_id"], ["workflow_definitions.id"],
+            ["workflow_id"],
+            ["workflow_definitions.id"],
             name="fk_workflow_versions_workflow_id_workflow_definitions",
             ondelete="RESTRICT",
         ),
         sa.ForeignKeyConstraint(
-            ["created_by_user_id"], ["users.id"],
+            ["created_by_user_id"],
+            ["users.id"],
             name="fk_workflow_versions_created_by_user_id_users",
             ondelete="RESTRICT",
         ),
