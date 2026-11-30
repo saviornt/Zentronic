@@ -3,7 +3,7 @@
 **Document ID:** 01_Platform_Foundation  
 **Version:** 0.1.0  
 **Status:** Implementation acceptance complete — 2026-11-30
-**Accepted main baseline:** `f2a31c983c580d4710c9590f1300956ab11b177e` ([full CI #1294](https://github.com/saviornt/Zentronic/actions/runs/46469609929)); PR-event Dependency Review passed in [CI #1290](https://github.com/saviornt/Zentronic/actions/runs/46467981627). Production deployment acceptance remains tracked separately in `Milestones Task List.md` (Phase 1 deployment acceptance section).
+**Accepted main baseline:** `f2a31c983c580d4710c9590f1300956ab11b177e` ([full CI #1294](https://github.com/saviornt/Zentronic/actions/runs/46469609929)); PR-event Dependency Review passed in [CI #1290](https://github.com/saviornt/Zentronic/actions/runs/46467981627). [#55](https://github.com/saviornt/Zentronic/issues/55) tracks repository-owned follow-through and reproducible reference deployment acceptance. [#105](https://github.com/saviornt/Zentronic/issues/105) tracks target-environment operational acceptance under the [Milestones Task List](Milestones%20Task%20List.md#phase-1-deployment-acceptance--per-environment).
 
 **Parent Plan:** [Development plan](00_DEVELOPMENT_PLAN.md)
 
@@ -288,7 +288,7 @@ Phase 1 repository implementation acceptance is complete on `f2a31c983c580d4710c
 
 On completion, publish the actual implementation status, migration and deployment instructions, interface contracts, test evidence, and known limitations. Update Document 00 only if the phase scope or sequencing materially changes.
 
-**Handoff to Phase 2:** Phase 2 may build the native Workflow subsystem on the durable task, worker, idempotency, event, and outbox foundations. It must retain its own authoritative workflow definitions, execution state, scheduler/coordinator responsibilities, and recovery semantics. Production deployment checks remain open and are not a blocker to repository-level Phase 2 implementation.
+**Handoff to Phase 2:** Phase 2 may build the native Workflow subsystem on the durable task, worker, idempotency, event, and outbox foundations. It must retain its own authoritative workflow definitions, execution state, scheduler/coordinator responsibilities, and recovery semantics. Target-environment checks remain open under #105. They gate operational approval for each deployment and only gate Phase 2 or later development when a specific technical or security dependency requires them.
 
 
 ---

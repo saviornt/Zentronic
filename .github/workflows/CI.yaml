@@ -396,6 +396,8 @@ jobs:
       - name: Verify combined reference deployment recovery
         run: bash scripts/reference_postgres_recovery.sh
       - name: Run tests
+        env:
+          ZENTRONIC_REFERENCE_INGRESS: "1"
         run: uv run --locked pytest -q
       - name: Bandit
         run: uv run --locked bandit -r src migrations -ll
