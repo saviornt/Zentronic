@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models_security import HarnessIdentity
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
+from zentronic.subsystems.authorization.policy import Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 
 
