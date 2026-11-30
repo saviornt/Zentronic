@@ -1,4 +1,4 @@
-"""Rotate persisted secret ciphertext to the configured active encryption key."""
+"""Rotate all persisted secret-bearing ciphertext to the configured active key."""
 
 import asyncio
 
@@ -6,14 +6,16 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
+from zentronic.infrastructure.events.outbox import Outbox
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.identity.security import MFAService
 from zentronic.subsystems.secrets.service import SecretService
 
 
 async def _run() -> None:
-    """Re-encrypt all active secret records in bounded committed batches."""
+    """Re-encrypt secret records, MFA factors, and queued recovery tokens in batches."""
     settings = get_settings()
     if settings.secrets_master_key is None:
         raise RuntimeError("ZENTRONIC_SECRETS_MASTER_KEY is required")
@@ -25,27 +27,56 @@ async def _run() -> None:
             for key_id, key in settings.secrets_decryption_keys.items()
         },
     )
-    service = SecretService(
-        encryption,
-        PersistentAuthorizationService(),
-        AuditService(),
-    )
+    audit = AuditService()
+    authorization = PersistentAuthorizationService()
+    secret_service = SecretService(encryption, authorization, audit)
+    mfa_service = MFAService(encryption)
+    outbox = Outbox()
     engine = create_database_engine(settings)
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
-    cursor = None
-    total = 0
+    secret_cursor = None
+    mfa_cursor = None
+    outbox_cursor = None
+    totals = {"secrets": 0, "mfa_factors": 0, "outbox_tokens": 0}
     try:
         while True:
             async with factory() as session, session.begin():
-                rotated, cursor = await service.rotate_encryption_batch(
-                    session, after_id=cursor, limit=100
+                secret_count, secret_cursor = await secret_service.rotate_encryption_batch(
+                    session, after_id=secret_cursor, limit=100
                 )
-            total += rotated
-            if cursor is None:
+                mfa_count, mfa_cursor = await mfa_service.rotate_encryption_batch(
+                    session, after_id=mfa_cursor, limit=100
+                )
+                outbox_count, outbox_cursor = await outbox.rotate_encrypted_payloads(
+                    session,
+                    encryption,
+                    after_id=outbox_cursor,
+                    limit=100,
+                )
+                totals["secrets"] += secret_count
+                totals["mfa_factors"] += mfa_count
+                totals["outbox_tokens"] += outbox_count
+                if secret_count or mfa_count or outbox_count:
+                    await audit.record(
+                        session,
+                        action="platform.encryption_key_rotation",
+                        outcome="success",
+                        detail=(
+                            f"secrets={secret_count};mfa_factors={mfa_count};"
+                            f"outbox_tokens={outbox_count}"
+                        ),
+                    )
+            if secret_cursor is None and mfa_cursor is None and outbox_cursor is None:
                 break
     finally:
         await engine.dispose()
-    print(f"Re-encrypted {total} secret record(s) with key ID {encryption.active_key_id}.")
+    print(
+        "Re-encrypted "
+        f"{totals['secrets']} secret(s), "
+        f"{totals['mfa_factors']} MFA factor(s), and "
+        f"{totals['outbox_tokens']} outbox token(s) with key ID "
+        f"{encryption.active_key_id}."
+    )
 
 
 def main() -> None:
