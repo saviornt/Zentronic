@@ -131,6 +131,7 @@ class WorkflowExecutionCoordinator:
         Input/context values must contain only non-secret data and authorized resource
         references. Secret material belongs in the Secrets subsystem, never execution state.
         """
+        trigger_type = WorkflowTriggerType(trigger_type)
         self._validate_json_object("input_data", input_data)
         self._validate_json_object("context_data", context_data or {})
         if trigger_reference is not None and len(trigger_reference) > 255:
@@ -297,6 +298,9 @@ class WorkflowExecutionCoordinator:
                     "Workflow execution cannot complete while task executions remain unfinished"
                 )
 
+        if metadata:
+            self._validate_json_object("transition metadata", metadata)
+
         now = datetime.now(UTC)
         execution.status = target_status.value
         if target_status == WorkflowExecutionStatus.RUNNING and execution.started_at is None:
@@ -318,7 +322,6 @@ class WorkflowExecutionCoordinator:
             "to_status": target_status.value,
         }
         if metadata:
-            self._validate_json_object("transition metadata", metadata)
             event_metadata["details"] = metadata
         await self._append_event(
             session,
