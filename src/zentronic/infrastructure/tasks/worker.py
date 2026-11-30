@@ -34,6 +34,11 @@ class TaskExecutionContext:
         if scope not in self.delegated_scopes:
             raise PermissionError("Task execution lacks the required delegated scope")
 
+    def raise_if_cancelled(self) -> None:
+        """Allow cooperative handlers to stop promptly after a cancellation request."""
+        if self.cancellation_requested.is_set():
+            raise asyncio.CancelledError
+
 
 TaskHandler = Callable[[TaskExecutionContext, dict[str, Any]], Awaitable[None]]
 
