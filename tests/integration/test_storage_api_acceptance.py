@@ -6,6 +6,8 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from sqlalchemy import event
+from sqlalchemy.orm import Session
 from pydantic import SecretStr
 
 from zentronic.bootstrap.application import create_app
@@ -21,7 +23,9 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.mark.asyncio
-async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(tmp_path) -> None:
+async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(
+    tmp_path, monkeypatch
+) -> None:
     """Exercise public secret/artifact routes, CSRF, versions, and cross-tenant denial."""
     settings = Settings(
         environment="test",
@@ -146,6 +150,39 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(t
             latest = await client.get(f"/api/v1/artifacts/{artifact_id}", headers=headers)
             assert latest.status_code == 200
             assert latest.content == b"second-content"
+
+            existing_files = {path for path in tmp_path.rglob("*") if path.is_file()}
+            original_create = container.artifact_service.create
+
+            async def create_then_fail_commit(session, principal, *, name, chunks, media_type):
+                result = await original_create(
+                    session,
+                    principal,
+                    name=name,
+                    chunks=chunks,
+                    media_type=media_type,
+                )
+                session.sync_session.info["force_artifact_commit_failure"] = True
+                return result
+
+            def fail_marked_commit(session: Session) -> None:
+                if session.info.pop("force_artifact_commit_failure", False):
+                    raise RuntimeError("forced artifact metadata commit failure")
+
+            event.listen(Session, "before_commit", fail_marked_commit)
+            monkeypatch.setattr(container.artifact_service, "create", create_then_fail_commit)
+            try:
+                with pytest.raises(RuntimeError, match="forced artifact metadata commit failure"):
+                    await client.post(
+                        "/api/v1/artifacts",
+                        headers={**headers, "X-Artifact-Name": "rolled-back-artifact.bin"},
+                        content=b"must-be-compensated",
+                    )
+            finally:
+                event.remove(Session, "before_commit", fail_marked_commit)
+
+            remaining_files = {path for path in tmp_path.rglob("*") if path.is_file()}
+            assert remaining_files == existing_files
 
             deleted_secret = await client.delete(f"/api/v1/secrets/{secret_id}", headers=headers)
             assert deleted_secret.status_code == 204
