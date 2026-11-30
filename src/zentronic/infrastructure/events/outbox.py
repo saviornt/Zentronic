@@ -1,6 +1,8 @@
 """Transactional outbox, fenced dispatch, consumer inbox, and retention helpers."""
 
 import asyncio
+import base64
+import binascii
 import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -12,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import OutboxEvent, ProcessedEvent
+from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.observability.metrics import OUTBOX_DELIVERIES
 
 
@@ -84,6 +87,55 @@ class Outbox:
             delete(OutboxEvent).where(OutboxEvent.id.in_(ids))
         )
         return int(result.rowcount or 0)
+
+    async def rotate_encrypted_payloads(
+        self,
+        session: AsyncSession,
+        encryption: LocalEncryptedSecrets,
+        *,
+        after_id: UUID | None = None,
+        limit: int = 100,
+    ) -> tuple[int, UUID | None]:
+        """Re-encrypt queued password-reset tokens while preserving event identity."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("Rotation batch size must be between 1 and 1000")
+        query = select(OutboxEvent).where(
+            OutboxEvent.event_type == "identity.password_reset.email"
+        )
+        if after_id is not None:
+            query = query.where(OutboxEvent.id > after_id)
+        events = list(
+            (
+                await session.scalars(
+                    query.order_by(OutboxEvent.id)
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
+                )
+            ).all()
+        )
+        rotated = 0
+        for event in events:
+            encrypted_value = event.payload.get("encrypted_token")
+            if not isinstance(encrypted_value, str):
+                raise ValueError("Password reset outbox payload is malformed")
+            try:
+                ciphertext = base64.b64decode(
+                    encrypted_value.encode("ascii"), altchars=b"-_", validate=True
+                )
+            except (ValueError, UnicodeError, binascii.Error) as exc:
+                raise ValueError("Password reset outbox ciphertext is malformed") from exc
+            if encryption.ciphertext_key_id(ciphertext) == encryption.active_key_id:
+                continue
+            payload = dict(event.payload)
+            payload["encrypted_token"] = base64.urlsafe_b64encode(
+                encryption.reencrypt(
+                    ciphertext,
+                    context=f"zentronic:outbox:{event.id}".encode("ascii"),
+                )
+            ).decode("ascii")
+            event.payload = payload
+            rotated += 1
+        return rotated, (events[-1].id if events else None)
 
     async def purge_processed(
         self,
