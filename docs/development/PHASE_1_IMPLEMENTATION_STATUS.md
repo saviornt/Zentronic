@@ -1,6 +1,6 @@
 # Phase 1 Implementation and Acceptance Status
 
-**Status: Implementation acceptance satisfied; sequential merge and post-merge verification pending.**  
+**Status: Phase 1 implementation acceptance satisfied; the PR stack is merge-ready in the documented order.**  
 **Source of truth:** current `main` branch.  
 **Stack note:** This register summarizes the current `main` baseline and validated open-PR additions; unmerged PR changes are not yet present on `main`.  
 **Last audited baseline:** `d0b3d21520e914836d4a17ba6865150f512d0914`.  
@@ -60,7 +60,7 @@ These bullets summarize the current `main` baseline plus validated additions in 
 
 ## 4. Remaining merge and deployment gates
 
-The open findings are tracked by ID in `docs/development/PHASE_1_POST_MERGE_AUDIT.md`. Stacked PRs #10–#18 add acceptance evidence for lifecycle rollback, audit integrity, artifact limits, authorization boundaries, worker concurrency, authenticated Prometheus scraping, OTLP flushing, historical secret-key recovery, and migration rollback/retry. PR #19 adds real filesystem subsystem health and redacted shutdown diagnostics; its current-head CI #46372719374 passed. All Phase 1 implementation acceptance criteria now have validated PR evidence. PR #29 closes replaceable infrastructure contracts and PR #30 closes local key-recovery acceptance; both passed push and PR-event CI. PR #28 is the final documentation-only reconciliation PR and must pass its current-head CI. After sequential merge, rerun CI on main and complete the post-merge audit. External key custody, off-host audit retention, SMTP/OTLP delivery, proxy sizing, and RPO/RTO remain deployment-owner checks in `docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md`.
+The open findings are tracked by ID in `docs/development/PHASE_1_POST_MERGE_AUDIT.md`. Stacked PRs #10–#18 add acceptance evidence for lifecycle rollback, audit integrity, artifact limits, authorization boundaries, worker concurrency, authenticated Prometheus scraping, OTLP flushing, historical secret-key recovery, and migration rollback/retry. PR #19 adds real filesystem subsystem health and redacted shutdown diagnostics; its current-head CI #46372719374 passed. All Phase 1 implementation acceptance criteria now have validated PR evidence. PR #29 closes replaceable infrastructure contracts and PR #30 closes local key-recovery acceptance; both passed push and PR-event CI. PR #28 is the final documentation-only reconciliation PR; push CI #46385016338 and PR-event CI #46385026214 both passed on its current head. After sequential merge, rerun CI on main and complete the post-merge audit. External key custody, off-host audit retention, SMTP/OTLP delivery, proxy sizing, and RPO/RTO remain deployment-owner checks in `docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md`.
 
 ## 5. Completion rule
 
