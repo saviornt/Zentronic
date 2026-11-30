@@ -370,11 +370,9 @@ class WorkflowExecutionCoordinator:
         }
         if queue_task.payload != expected_payload:
             raise ValueError("Workflow queue payload does not match the claimed task attempt")
-        if (
-            queue_task.submitted_by_user_id != claim.submitted_by_user_id
-            or tuple(queue_task.delegated_scopes)
-            != tuple(sorted(set(claim.delegated_scopes)))
-        ):
+        if queue_task.submitted_by_user_id != claim.submitted_by_user_id or tuple(
+            queue_task.delegated_scopes
+        ) != tuple(sorted(set(claim.delegated_scopes))):
             raise AuthorizationDenied(
                 "Workflow worker identity differs from the persisted delegation"
             )
@@ -609,11 +607,12 @@ class WorkflowExecutionCoordinator:
         )
         if task.status in {"failed", "cancelled"} and attempt.status in {"failed", "cancelled"}:
             return
-        valid_state = (task.status, attempt.status) in {("queued", "queued"), ("running", "running")}
+        valid_state = (task.status, attempt.status) in {
+            ("queued", "queued"),
+            ("running", "running"),
+        }
         if not valid_state:
-            raise WorkflowExecutionTransitionError(
-                "Only a queued or running task attempt can fail"
-            )
+            raise WorkflowExecutionTransitionError("Only a queued or running task attempt can fail")
         current = WorkflowExecutionStatus(execution.status)
         effective_cancelled = (
             cancelled
