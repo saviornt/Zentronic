@@ -132,6 +132,15 @@ class FilesystemStorage:
         """Delete an artifact if present."""
         await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
 
+    async def health_check(self) -> bool:
+        """Check that the storage root is a writable directory without creating data."""
+        def check() -> bool:
+            if not self._root.is_dir() or self._root.is_symlink():
+                return False
+            return os.access(self._root, os.R_OK | os.W_OK | os.X_OK)
+
+        return await asyncio.to_thread(check)
+
     async def exists(self, key: str) -> bool:
         """Check whether an artifact exists as a regular file."""
         path = self._path(key)
