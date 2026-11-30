@@ -36,6 +36,11 @@ class WorkflowTaskQueueHandler:
     """Execute one claimed Workflow task and persist its outcome through the coordinator."""
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        """Initialize the Workflow queue handler with its persistence session factory.
+
+        Args:
+            session_factory: Async session factory used for coordinator-owned transactions.
+        """
         self._session_factory = session_factory
         self._registry = WorkflowTaskHandlerRegistry()
         self._authorization = PersistentAuthorizationService()
@@ -56,7 +61,17 @@ class WorkflowTaskQueueHandler:
 
     @staticmethod
     def _parse_payload(payload: dict[str, Any]) -> tuple[UUID, UUID, int]:
-        """Validate the exact internal queue payload before using its identifiers."""
+        """Validate the exact internal queue payload before using its identifiers.
+
+        Args:
+            payload: Internal queue payload containing execution, task, and attempt IDs.
+
+        Returns:
+            Workflow execution ID, task execution ID, and positive attempt number.
+
+        Raises:
+            ValueError: If the payload shape, UUID values, or attempt number is invalid.
+        """
         if set(payload) != {"execution_id", "task_execution_id", "attempt_number"}:
             raise ValueError("Workflow queue payload has an invalid shape")
         try:
@@ -74,7 +89,21 @@ class WorkflowTaskQueueHandler:
         return execution_id, task_execution_id, attempt_number
 
     async def __call__(self, worker_context: TaskExecutionContext, payload: dict[str, Any]) -> None:
-        """Run or recover one logical task; queue delivery is not task completion."""
+        """Run or recover one logical task; queue delivery is not task completion.
+
+        The coordinator owns durable Workflow state. This handler validates the queue
+        claim, executes outside database transactions, and records outcomes through the
+        coordinator rather than treating queue acknowledgement as workflow completion.
+
+        Args:
+            worker_context: Queue-verified platform worker identity and delegated scopes.
+            payload: Internal queue payload for one workflow task attempt.
+
+        Raises:
+            PermissionError: If the worker lacks workflow delegation or initiating identity.
+            ValueError: If the payload or persisted workflow/task contract is inconsistent.
+            AuthorizationDenied: If the initiating principal is no longer authorized.
+        """
         worker_context.require_scope("workflow:execute")
         if worker_context.submitted_by_user_id is None:
             raise PermissionError("Workflow task has no initiating user")
