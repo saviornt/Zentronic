@@ -107,9 +107,10 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                     select(ServiceCredential).where(ServiceCredential.client_id == client_id)
                 )
                 assert credential is not None
-                assert credential.secret_digest == hashlib.sha256(
-                    client_secret.encode("utf-8")
-                ).hexdigest()
+                assert (
+                    credential.secret_digest
+                    == hashlib.sha256(client_secret.encode("utf-8")).hexdigest()
+                )
                 assert credential.secret_digest != client_secret
 
             invalid = await client.post(
