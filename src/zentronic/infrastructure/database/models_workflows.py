@@ -84,8 +84,7 @@ class WorkflowVersionRecord(Base):
             name="ck_workflow_versions_definition_object",
         ),
         CheckConstraint(
-            "(created_by_user_id IS NULL) <> "
-            "(created_by_service_identity_id IS NULL)",
+            "(created_by_user_id IS NULL) <> (created_by_service_identity_id IS NULL)",
             name="ck_workflow_versions_single_creator",
         ),
         Index("ix_workflow_versions_workflow_created", "workflow_id", "created_at"),
