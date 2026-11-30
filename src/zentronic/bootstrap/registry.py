@@ -88,6 +88,7 @@ class SubsystemRegistry:
     async def stop(self) -> None:
         """Stop started/initialized modules in reverse dependency order."""
 
+        errors: list[BaseException] = []
         for name in reversed(self._order):
             if self._states.get(name) in {
                 SubsystemState.STARTED,
@@ -95,8 +96,12 @@ class SubsystemRegistry:
             }:
                 try:
                     await self._modules[name].stop()
+                except BaseException as exc:
+                    errors.append(exc)
                 finally:
                     self._states[name] = SubsystemState.REGISTERED
+        if errors:
+            raise BaseExceptionGroup("One or more subsystem shutdowns failed", errors)
 
     async def health(self) -> dict[str, dict[str, object]]:
         """Return module lifecycle and health without leaking configuration."""
