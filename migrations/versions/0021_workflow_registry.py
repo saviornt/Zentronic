@@ -22,17 +22,27 @@ def upgrade() -> None:
         sa.Column("created_by_user_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("created_by_service_identity_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("archived_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+        ),
         sa.CheckConstraint(
             "(created_by_user_id IS NULL) <> (created_by_service_identity_id IS NULL)",
             name="ck_workflow_definitions_single_creator",
         ),
         sa.ForeignKeyConstraint(
-            ["organization_id"], ["organizations.id"], name="fk_workflow_definitions_organization_id_organizations", ondelete="RESTRICT"
+            ["organization_id"],
+            ["organizations.id"],
+            name="fk_workflow_definitions_organization_id_organizations",
+            ondelete="RESTRICT",
         ),
         sa.ForeignKeyConstraint(
-            ["created_by_user_id"], ["users.id"], name="fk_workflow_definitions_created_by_user_id_users", ondelete="RESTRICT"
+            ["created_by_user_id"],
+            ["users.id"],
+            name="fk_workflow_definitions_created_by_user_id_users",
+            ondelete="RESTRICT",
         ),
         sa.ForeignKeyConstraint(
             ["created_by_service_identity_id"], ["platform_service_identities.id"],
