@@ -1004,6 +1004,13 @@ Workflow cancellation must:
 
 Cancellation may not be instantaneous if an external provider or component cannot be interrupted.
 
+The Workflow coordinator owns the operator's cancellation transaction. It records
+the request and signals linked deliveries through Tasks. A live worker may
+acknowledge a cancellation only after the Workflow request and its queue signal
+are durable and its lease is current. Terminal cancellation history follows
+the settled task events. A repeated operator request may reconcile a queue
+delivery that settled after the first request.
+
 ### 15.2 Suspension
 
 An authorized operator or policy may suspend an execution.

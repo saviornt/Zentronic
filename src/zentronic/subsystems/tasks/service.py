@@ -301,6 +301,51 @@ class TaskSubmissionService:
             )
         return result
 
+    async def cancel_workflow_delivery(
+        self,
+        session: AsyncSession,
+        *,
+        organization_id: UUID,
+        task_id: UUID,
+        expected_payload: dict[str, object],
+    ) -> str:
+        """Cancel one platform delivery after verifying its exact Workflow linkage.
+
+        The Workflow coordinator authorizes the operator and owns the transaction.
+
+        Args:
+            session: Active session shared by the Workflow cancellation transaction.
+            organization_id: Organization owning the Workflow execution.
+            task_id: Platform queue identifier linked to the Workflow attempt.
+            expected_payload: Exact execution, task and attempt identifiers.
+
+        Returns:
+            The durable queue cancellation outcome.
+
+        Raises:
+            RuntimeError: If the linked Workflow queue delivery cannot be verified.
+
+        """
+        verified = await session.scalar(
+            select(TaskRecord.id)
+            .where(
+                TaskRecord.id == task_id,
+                TaskRecord.organization_id == organization_id,
+                TaskRecord.task_type == "workflow.task.execute",
+                TaskRecord.execution_target == "platform",
+                TaskRecord.payload == expected_payload,
+            )
+            .with_for_update()
+        )
+        if verified is None:
+            raise RuntimeError("Workflow queue cancellation could not verify the delivery")
+        result = await self._queue.request_cancel(
+            session, task_id=verified, organization_id=organization_id
+        )
+        if result is None:
+            raise RuntimeError("Workflow queue delivery disappeared during cancellation")
+        return result
+
     async def require_workflow_worker_claim(
         self,
         session: AsyncSession,

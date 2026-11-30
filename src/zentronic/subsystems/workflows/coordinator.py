@@ -451,6 +451,18 @@ class WorkflowExecutionCoordinator:
             raise AuthorizationDenied("Workflow worker claim lacks a valid delegated identity")
         if self._task_submission_service is None:
             raise RuntimeError("Task submission service is required for Workflow worker execution")
+        principal = Principal(claim.submitted_by_user_id, claim.organization_id)
+        execution = await session.scalar(
+            select(WorkflowExecutionRecord)
+            .where(
+                WorkflowExecutionRecord.id == execution_id,
+                WorkflowExecutionRecord.organization_id == claim.organization_id,
+                WorkflowExecutionRecord.created_by_user_id == claim.submitted_by_user_id,
+            )
+            .with_for_update()
+        )
+        if execution is None:
+            raise AuthorizationDenied("Workflow execution does not belong to the initiating user")
         expected_payload = {
             "execution_id": str(execution_id),
             "task_execution_id": str(task_execution_id),
@@ -465,18 +477,6 @@ class WorkflowExecutionCoordinator:
             delegated_scopes=claim.delegated_scopes,
             expected_payload=expected_payload,
         )
-        principal = Principal(claim.submitted_by_user_id, claim.organization_id)
-        execution = await session.scalar(
-            select(WorkflowExecutionRecord)
-            .where(
-                WorkflowExecutionRecord.id == execution_id,
-                WorkflowExecutionRecord.organization_id == claim.organization_id,
-                WorkflowExecutionRecord.created_by_user_id == claim.submitted_by_user_id,
-            )
-            .with_for_update()
-        )
-        if execution is None:
-            raise AuthorizationDenied("Workflow execution does not belong to the initiating user")
         await self._authorization.authorize(
             session,
             principal,
@@ -509,6 +509,16 @@ class WorkflowExecutionCoordinator:
         if attempt is None:
             raise ValueError("Workflow task attempt does not match the durable queue task")
         return queue_task, execution, task, attempt, principal
+
+    @staticmethod
+    def _has_cancellation_request(
+        execution: WorkflowExecutionRecord, queue_task: TaskWorkerClaimProjection
+    ) -> bool:
+        return (
+            execution.status == WorkflowExecutionStatus.CANCELLING.value
+            and execution.cancel_requested_at is not None
+            and queue_task.cancel_requested_at is not None
+        )
 
     async def start_task_attempt(
         self,
@@ -554,11 +564,7 @@ class WorkflowExecutionCoordinator:
                 f"Workflow task cannot start from task={task.status}, attempt={attempt.status}"
             )
         status = WorkflowExecutionStatus(execution.status)
-        if (
-            status == WorkflowExecutionStatus.CANCELLING
-            and execution.cancel_requested_at is not None
-            and queue_task.cancel_requested_at is not None
-        ):
+        if self._has_cancellation_request(execution, queue_task):
             await self.fail_task_attempt(
                 session,
                 claim,
@@ -637,7 +643,7 @@ class WorkflowExecutionCoordinator:
             output_data: JSON-compatible task output, excluding secret material.
 
         Returns:
-            True when this result completes the entire Workflow execution.
+            True when the caller should stop dispatching work for this execution.
 
         Raises:
             AuthorizationDenied: If the queue claim or initiating principal is invalid.
@@ -646,7 +652,7 @@ class WorkflowExecutionCoordinator:
 
         """
         self._validate_json_object("workflow task output", output_data)
-        _, execution, task, attempt, principal = await self._load_worker_task_claim(
+        queue_task, execution, task, attempt, principal = await self._load_worker_task_claim(
             session,
             claim,
             execution_id=execution_id,
@@ -656,6 +662,16 @@ class WorkflowExecutionCoordinator:
             return execution.status == WorkflowExecutionStatus.COMPLETED.value
         if task.status != "running" or attempt.status != "running":
             raise WorkflowExecutionTransitionError("Only a running task attempt can succeed")
+        if self._has_cancellation_request(execution, queue_task):
+            await self.fail_task_attempt(
+                session,
+                claim,
+                execution_id=execution_id,
+                task_execution_id=task_execution_id,
+                error_code="TASK_CANCELLED",
+                cancelled=True,
+            )
+            return True
         now = datetime.now(UTC)
         task.status = "succeeded"
         task.output_data = output_data
@@ -774,14 +790,14 @@ class WorkflowExecutionCoordinator:
         if not valid_state:
             raise WorkflowExecutionTransitionError("Only a queued or running task attempt can fail")
         current = WorkflowExecutionStatus(execution.status)
-        if cancelled and (
-            current != WorkflowExecutionStatus.CANCELLING
-            or execution.cancel_requested_at is None
-            or queue_task.cancel_requested_at is None
-        ):
+        has_request = self._has_cancellation_request(execution, queue_task)
+        if cancelled and not has_request:
             raise WorkflowTaskCancellationNotRequested(
                 "Workflow task cancellation requires execution and queue cancellation requests"
             )
+        cancelled = has_request
+        if cancelled:
+            error_code = "TASK_CANCELLED"
         target = WorkflowExecutionStatus.CANCELLED if cancelled else WorkflowExecutionStatus.FAILED
         WorkflowExecutionStateMachine.transition(current, target)
         now = datetime.now(UTC)
@@ -842,6 +858,155 @@ class WorkflowExecutionCoordinator:
             organization_id=claim.organization_id,
             principal_id=principal.user_id,
         )
+
+    async def request_cancellation(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        execution_id: UUID,
+    ) -> WorkflowExecutionProjection:
+        """Stop new Workflow work and request cancellation of scheduled deliveries.
+
+        The caller commits Workflow state, queue signals, history and audit together.
+        Repeat the request to reconcile deliveries that have settled since the
+        previous call. A live leased delivery must acknowledge cancellation before
+        the execution becomes terminal.
+
+        Args:
+            session: Active session in the caller's transaction.
+            principal: Tenant-scoped operator with Workflow management permission.
+            execution_id: Execution to cancel.
+
+        Returns:
+            The persisted cancelling or cancelled execution projection.
+
+        Raises:
+            AuthorizationDenied: If the caller cannot manage the execution.
+            KeyError: If the execution cannot be found in the caller's tenant.
+            RuntimeError: If a scheduled delivery cannot be resolved through Tasks.
+            WorkflowExecutionTransitionError: If cancellation is illegal from the
+                current execution state.
+
+        """
+        execution = await session.scalar(
+            select(WorkflowExecutionRecord)
+            .where(
+                WorkflowExecutionRecord.id == execution_id,
+                WorkflowExecutionRecord.organization_id == principal.organization_id,
+            )
+            .with_for_update()
+        )
+        if execution is None:
+            raise KeyError("Workflow execution not found")
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="manage_execution",
+            resource_type="workflow",
+            resource_id=str(execution.workflow_id),
+        )
+        current = WorkflowExecutionStatus(execution.status)
+        if current == WorkflowExecutionStatus.CANCELLED:
+            return self._projection(execution)
+        WorkflowExecutionStateMachine.transition(current, WorkflowExecutionStatus.CANCELLED)
+        if execution.cancel_requested_at is None:
+            execution.cancel_requested_at = datetime.now(UTC)
+            await self._append_event(
+                session,
+                execution,
+                event_type="execution.cancel_requested",
+                actor_user_id=principal.user_id,
+                metadata={"from_status": current.value},
+            )
+            await self._audit.record(
+                session,
+                action="workflow.execution.cancel_requested",
+                outcome="success",
+                organization_id=principal.organization_id,
+                principal_id=principal.user_id,
+            )
+        tasks = (
+            await session.scalars(
+                select(WorkflowTaskExecutionRecord)
+                .where(
+                    WorkflowTaskExecutionRecord.execution_id == execution_id,
+                    WorkflowTaskExecutionRecord.status.in_(
+                        ("pending", "ready", "waiting", "queued", "running")
+                    ),
+                )
+                .order_by(WorkflowTaskExecutionRecord.task_id)
+                .with_for_update()
+            )
+        ).all()
+        draining = False
+        for task in tasks:
+            if task.status in {"queued", "running"}:
+                if task.queue_task_id is None or self._task_submission_service is None:
+                    raise RuntimeError("Workflow queue delivery cannot be resolved")
+                queue_status = await self._task_submission_service.cancel_workflow_delivery(
+                    session,
+                    organization_id=principal.organization_id,
+                    task_id=task.queue_task_id,
+                    expected_payload={
+                        "execution_id": str(execution_id),
+                        "task_execution_id": str(task.id),
+                        "attempt_number": task.attempt_count,
+                    },
+                )
+                if queue_status == "requested":
+                    draining = True
+                    continue
+                attempt = await session.scalar(
+                    select(WorkflowTaskAttemptRecord)
+                    .where(
+                        WorkflowTaskAttemptRecord.task_execution_id == task.id,
+                        WorkflowTaskAttemptRecord.attempt_number == task.attempt_count,
+                        WorkflowTaskAttemptRecord.queue_task_id == task.queue_task_id,
+                    )
+                    .with_for_update()
+                )
+                if attempt is None or attempt.status not in {"queued", "running"}:
+                    raise RuntimeError("Workflow queue delivery has no matching active attempt")
+                attempt.status = "cancelled"
+                attempt.finished_at = datetime.now(UTC)
+                attempt.error_code = "TASK_CANCELLED"
+            task.status = "cancelled"
+            task.finished_at = datetime.now(UTC)
+            task.last_error_code = "TASK_CANCELLED"
+            await self._append_event(
+                session,
+                execution,
+                event_type="task.cancelled",
+                actor_user_id=principal.user_id,
+                metadata={"task_id": task.task_id, "task_execution_id": str(task.id)},
+            )
+
+        if draining:
+            if current != WorkflowExecutionStatus.CANCELLING:
+                WorkflowExecutionStateMachine.transition(
+                    current, WorkflowExecutionStatus.CANCELLING
+                )
+            execution.status = WorkflowExecutionStatus.CANCELLING.value
+            await session.flush()
+        else:
+            execution.status = WorkflowExecutionStatus.CANCELLED.value
+            execution.completed_at = datetime.now(UTC)
+            await self._append_event(
+                session,
+                execution,
+                event_type="execution.cancelled",
+                actor_user_id=principal.user_id,
+                metadata={"from_status": current.value, "to_status": execution.status},
+            )
+            await self._audit.record(
+                session,
+                action="workflow.execution.cancelled",
+                outcome="success",
+                organization_id=principal.organization_id,
+                principal_id=principal.user_id,
+            )
+        return self._projection(execution)
 
     async def transition_execution(
         self,

@@ -59,6 +59,7 @@ class WorkflowExecutionStateMachine:
             {
                 WorkflowExecutionStatus.RUNNING,
                 WorkflowExecutionStatus.WAITING,
+                WorkflowExecutionStatus.CANCELLING,
                 WorkflowExecutionStatus.CANCELLED,
                 WorkflowExecutionStatus.FAILED,
             }

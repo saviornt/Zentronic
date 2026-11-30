@@ -336,7 +336,7 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 delegated_scopes=tuple(queued.delegated_scopes),
                 attempt_number=1,
             )
-            with pytest.raises(AuthorizationDenied, match="persisted task delegation"):
+            with pytest.raises(AuthorizationDenied, match="initiating user"):
                 await coordinator.start_task_attempt(
                     session,
                     replace(claim, submitted_by_user_id=uuid4()),
@@ -361,12 +361,10 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                     error_code="TASK_CANCELLED",
                     cancelled=True,
                 )
-            assert (
-                await queue.request_cancel(
-                    session, task_id=queued.id, organization_id=organization_id
-                )
-                == "requested"
+            result = await coordinator.request_cancellation(
+                session, principal, execution_id=cancellation_id
             )
+            assert result.status == WorkflowExecutionStatus.CANCELLING
 
         cancellation_args = {
             "execution_id": cancellation_id,
@@ -377,6 +375,15 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             await coordinator.fail_task_attempt(
                 session, claim, **cancellation_args, error_code="TASK_CANCELLED", cancelled=True
             )
+            await transaction.rollback()
+        async with factory() as session, session.begin():
+            transaction = await session.begin_nested()
+            assert await coordinator.complete_task_attempt(
+                session, claim, **cancellation_args, output_data={"value": "late result"}
+            )
+            settled = await session.get(WorkflowTaskExecutionRecord, task_execution_id)
+            assert settled is not None and settled.status == "cancelled"
+            assert settled.output_data is None
             await transaction.rollback()
         async with factory() as session:
             row = await session.get(WorkflowExecutionRecord, cancellation_id)
@@ -445,5 +452,44 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                         )
                         .values(event_type="execution.failed")
                     )
+        async with factory() as session, session.begin():
+            queued_execution = await coordinator.create_execution(
+                session,
+                principal,
+                workflow_id=workflow.id,
+                workflow_version_id=version.id,
+                input_data={"value": "durable"},
+            )
+            await scheduler.schedule_ready_tasks(
+                session, principal, execution_id=queued_execution.execution_id
+            )
+            with pytest.raises(KeyError, match="Workflow execution not found"):
+                await coordinator.request_cancellation(
+                    session,
+                    Principal(user_id, uuid4()),
+                    execution_id=queued_execution.execution_id,
+                )
+            for _ in range(2):
+                result = await coordinator.request_cancellation(
+                    session, principal, execution_id=queued_execution.execution_id
+                )
+                assert result.status == WorkflowExecutionStatus.CANCELLED
+
+        async with factory() as session:
+            queued_events = list(
+                await session.scalars(
+                    select(WorkflowExecutionEventRecord.event_type)
+                    .where(
+                        WorkflowExecutionEventRecord.execution_id == queued_execution.execution_id
+                    )
+                    .order_by(WorkflowExecutionEventRecord.sequence_number)
+                )
+            )
+            assert queued_events[-4:] == [
+                "execution.cancel_requested",
+                "task.cancelled",
+                "task.cancelled",
+                "execution.cancelled",
+            ]
     finally:
         await engine.dispose()
