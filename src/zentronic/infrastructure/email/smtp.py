@@ -23,6 +23,23 @@ class SMTPEmailSender:
         implicit_tls: bool = False,
         timeout_seconds: float = 10.0,
     ) -> None:
+        """Configure SMTP delivery with one TLS mode and an optional paired login.
+
+        Args:
+            host: SMTP server hostname.
+            port: SMTP server port in the range 1 through 65535.
+            sender: Address to use as the sender.
+            username: Optional login paired with password.
+            password: Secret login value paired with username.
+            starttls: Upgrade the connection with STARTTLS.
+            implicit_tls: Establish TLS before sending SMTP commands.
+            timeout_seconds: Timeout for blocking SMTP socket operations.
+
+        Raises:
+            ValueError: If the host, sender, port, login pair, or TLS mode is invalid.
+
+        """
+
         if not host or not sender or not 1 <= port <= 65535:
             raise ValueError("SMTP host, sender, and valid port are required")
         if starttls == implicit_tls:

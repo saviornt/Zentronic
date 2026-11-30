@@ -67,6 +67,8 @@ class IdentityService:
         idle_timeout: timedelta = timedelta(minutes=30),
         absolute_timeout: timedelta = timedelta(hours=8),
     ) -> None:
+        """Configure positive idle and absolute session timeouts, with idle below absolute."""
+
         if idle_timeout <= timedelta(0) or absolute_timeout <= idle_timeout:
             raise ValueError("Session timeouts must be positive and idle < absolute")
         self._idle_timeout = idle_timeout

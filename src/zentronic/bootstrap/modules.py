@@ -10,6 +10,8 @@ class ArtifactStorageSubsystem:
     dependencies: tuple[str, ...] = ()
 
     def __init__(self) -> None:
+        """Create an artifact storage module awaiting its adapter at initialization."""
+
         self._storage: ArtifactStorage | None = None
 
     async def initialize(self, container: object) -> None:

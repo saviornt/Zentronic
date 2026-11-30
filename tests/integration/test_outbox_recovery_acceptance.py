@@ -27,9 +27,13 @@ class StealLeaseTransport:
     """Simulate a later dispatcher taking ownership while publish is in flight."""
 
     def __init__(self, factory: async_sessionmaker[AsyncSession]) -> None:
+        """Retain the session factory used to replace the active lease."""
+
         self.factory = factory
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Replace the claimed event lease before returning an acknowledgement."""
+
         async with self.factory() as session, session.begin():
             event = await session.get(OutboxEvent, event_id)
             assert event is not None
@@ -41,6 +45,8 @@ class SuccessfulTransport:
     """A deterministic successful delivery transport."""
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Acknowledge the event without sending it externally."""
+
         return None
 
 
@@ -119,6 +125,8 @@ class FailingTransport:
     """Transport that deterministically exhausts the configured retry budget."""
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
+        """Reject every publish attempt to exercise terminal failure."""
+
         raise RuntimeError("permanent test failure")
 
 

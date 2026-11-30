@@ -26,6 +26,8 @@ class ArtifactService:
         authorization: PersistentAuthorizationService,
         audit: AuditService,
     ) -> None:
+        """Bind artifact storage, authorization, and auditing for artifact operations."""
+
         self._storage = storage
         self._authorization = authorization
         self._audit = audit

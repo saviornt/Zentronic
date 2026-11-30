@@ -32,9 +32,13 @@ class CaptureEmailSender:
     """Capture the rendered recovery email without contacting an SMTP server."""
 
     def __init__(self) -> None:
+        """Start with an empty captured-email list."""
+
         self.messages: list[dict[str, str]] = []
 
     async def send(self, *, recipient: str, subject: str, body: str) -> None:
+        """Capture the message for the reset throttling assertions."""
+
         self.messages.append({"recipient": recipient, "subject": subject, "body": body})
 
 

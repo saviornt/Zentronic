@@ -36,6 +36,8 @@ class SecretService:
         authorization: PersistentAuthorizationService,
         audit: AuditService,
     ) -> None:
+        """Bind encryption, authorization, and auditing for organization secrets."""
+
         self._encryption = encryption
         self._authorization = authorization
         self._audit = audit

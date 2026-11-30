@@ -35,6 +35,8 @@ class AuthenticationThrottleService:
         window_seconds: int = 900,
         lock_seconds: int = 900,
     ) -> None:
+        """Configure digest-keyed throttling with failure, window, and lock limits."""
+
         if len(digest_key) < 32:
             raise ValueError("Throttle digest key must contain at least 32 bytes")
         if not 3 <= failure_limit <= 20:
@@ -112,6 +114,8 @@ class MFAService:
     """Manage encrypted TOTP factors and one-time recovery credentials."""
 
     def __init__(self, secrets: SecretEncryption) -> None:
+        """Use the supplied encryption provider to protect persistent MFA factors."""
+
         self._secrets = secrets
 
     @staticmethod

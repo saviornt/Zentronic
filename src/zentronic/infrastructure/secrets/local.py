@@ -29,6 +29,19 @@ class LocalEncryptedSecrets:
         decryption_keys: Mapping[str, str] | None = None,
         legacy_key_id: str | None = None,
     ) -> None:
+        """Load the active AES-GCM key and optional historical keys from encoded values.
+
+        Args:
+            encoded_key: URL-safe base64 encoding of the active 32-byte key.
+            key_id: Identifier stored in new ciphertext envelopes.
+            decryption_keys: Historical keys indexed by their envelope identifiers.
+            legacy_key_id: Configured key to use for ciphertext without a versioned envelope.
+
+        Raises:
+            ValueError: If a key identifier, encoding, length, or legacy reference is invalid.
+
+        """
+
         if not _KEY_ID_PATTERN.fullmatch(key_id):
             raise ValueError("Invalid encryption key identifier")
         encoded_keys = dict(decryption_keys or {})
