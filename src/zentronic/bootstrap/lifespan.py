@@ -104,7 +104,7 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             storage=storage,
             secrets=secrets,
             identity=identity,
-            recovery=PasswordResetService(identity),
+            recovery=PasswordResetService(identity, secrets=secrets),
             token_policy=token_policy,
             service_identity=ServiceIdentityService(authorization, audit, token_policy),
             mfa=MFAService(secrets) if secrets is not None else None,

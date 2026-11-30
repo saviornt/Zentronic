@@ -1,5 +1,6 @@
 """Authorization-aware encrypted secret persistence and key rotation."""
 
+from dataclasses import dataclass
 import re
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -12,6 +13,16 @@ from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+
+
+@dataclass(frozen=True, slots=True)
+class SecretProjection:
+    """Safe secret metadata projection; plaintext and ciphertext are never included."""
+
+    id: UUID
+    name: str
+    version: int
+
 
 _SECRET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$")
 
@@ -82,7 +93,7 @@ class SecretService:
         name: str,
         value: bytes,
         request_id: str | None = None,
-    ) -> SecretRecord:
+    ) -> SecretProjection:
         """Create a new encrypted secret after an explicit authorization decision."""
         if not _SECRET_NAME.fullmatch(name):
             raise ValueError("Secret name contains unsupported characters")
@@ -119,7 +130,7 @@ class SecretService:
             principal_id=principal.user_id,
             request_id=request_id,
         )
-        return record
+        return SecretProjection(id=record.id, name=record.name, version=record.version)
 
     async def read(
         self,
@@ -128,7 +139,7 @@ class SecretService:
         *,
         secret_id: UUID,
         request_id: str | None = None,
-    ) -> tuple[SecretRecord, bytes]:
+    ) -> tuple[SecretProjection, bytes]:
         """Authorize and decrypt one secret; plaintext is returned only to the caller."""
         record = await session.scalar(
             select(SecretRecord).where(
@@ -170,7 +181,7 @@ class SecretService:
             principal_id=principal.user_id,
             request_id=request_id,
         )
-        return record, value
+        return SecretProjection(id=record.id, name=record.name, version=record.version), value
 
     async def update(
         self,
@@ -180,7 +191,7 @@ class SecretService:
         secret_id: UUID,
         value: bytes,
         request_id: str | None = None,
-    ) -> SecretRecord:
+    ) -> SecretProjection:
         """Replace secret material and increment its metadata version."""
         if not value or len(value) > 1_048_576:
             raise ValueError("Secret value must contain between 1 byte and 1 MiB")
@@ -216,7 +227,7 @@ class SecretService:
             principal_id=principal.user_id,
             request_id=request_id,
         )
-        return record
+        return SecretProjection(id=record.id, name=record.name, version=record.version)
 
     async def delete(
         self,

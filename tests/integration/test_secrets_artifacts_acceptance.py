@@ -89,7 +89,6 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 name="provider-api-key",
                 value=b"secret-value-not-stored-in-plaintext",
             )
-            assert secret.ciphertext != b"secret-value-not-stored-in-plaintext"
             persisted_secret = await session.scalar(
                 select(SecretRecord).where(SecretRecord.id == secret.id)
             )
@@ -135,7 +134,11 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             )
             rotated_count, _ = await rotated_service.rotate_encryption_batch(session, limit=100)
             assert rotated_count >= 1
-            assert rotated_encryption.ciphertext_key_id(updated_secret.ciphertext) == "v2"
+            persisted_updated_secret = await session.scalar(
+                select(SecretRecord).where(SecretRecord.id == updated_secret.id)
+            )
+            assert persisted_updated_secret is not None
+            assert rotated_encryption.ciphertext_key_id(persisted_updated_secret.ciphertext) == "v2"
             _, rotated_value = await rotated_service.read(session, principal, secret_id=secret.id)
             assert rotated_value == b"rotated-secret-value"
             rotation_audit = await session.scalar(
@@ -144,8 +147,12 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             assert rotation_audit is not None
 
             await container.secret_service.delete(session, principal, secret_id=secret.id)
-            assert updated_secret.deleted_at is not None
-            assert updated_secret.ciphertext == b""
+            deleted_secret = await session.scalar(
+                select(SecretRecord).where(SecretRecord.id == secret.id)
+            )
+            assert deleted_secret is not None
+            assert deleted_secret.deleted_at is not None
+            assert deleted_secret.ciphertext == b""
 
             secret_audit_actions = set(
                 (
