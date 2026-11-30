@@ -83,7 +83,7 @@ async def read_secret(
     denied = False
     not_found = False
     integrity_failed = False
-    record: SecretRecord | None = None
+    record = None
     value: bytes | None = None
     async with session.begin():
         try:
@@ -132,7 +132,7 @@ async def update_secret(
     principal = Principal(context.user.id, organization_id)
     denied = False
     not_found = False
-    record: SecretRecord | None = None
+    record = None
     async with session.begin():
         try:
             record = await container.secret_service.update(
