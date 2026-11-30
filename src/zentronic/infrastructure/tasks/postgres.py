@@ -261,6 +261,10 @@ class PostgresTaskQueue:
                 available_at=now,
             )
         )
+        cancelled_ids = select(TaskRecord.id).where(
+            TaskRecord.id.in_(expired_ids),
+            TaskRecord.cancel_requested_at.is_not(None),
+        )
         await session.execute(
             update(TaskAttempt)
             .where(
@@ -268,8 +272,14 @@ class PostgresTaskQueue:
                 TaskAttempt.status == "running",
             )
             .values(
-                status="abandoned",
-                error="LEASE_EXPIRED",
+                status=case(
+                    (TaskAttempt.task_id.in_(cancelled_ids), "cancelled"),
+                    else_="abandoned",
+                ),
+                error=case(
+                    (TaskAttempt.task_id.in_(cancelled_ids), "TASK_CANCELLED"),
+                    else_="LEASE_EXPIRED",
+                ),
                 finished_at=now,
             )
         )
