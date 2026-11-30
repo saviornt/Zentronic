@@ -12,7 +12,7 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models import TaskRecord
-from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
 from zentronic.infrastructure.database.models_security import ServiceCredential, SubjectGrant
 from zentronic.infrastructure.security.tokens import verify_access_token
 
@@ -148,6 +148,15 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={"client_id": client_id, "client_secret": "x" * 48},
             )
             assert invalid.status_code == 401
+            async with container.session_factory() as session:
+                invalid_exchange_audit = await session.scalar(
+                    select(AuditEvent).where(
+                        AuditEvent.action == "identity.service.token_exchange",
+                        AuditEvent.outcome == "failure",
+                        AuditEvent.request_id == invalid.headers["X-Request-ID"],
+                    )
+                )
+                assert invalid_exchange_audit is not None
 
             token_response = await client.post(
                 "/api/v1/auth/service-token",
@@ -219,6 +228,15 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={"client_id": client_id, "client_secret": client_secret},
             )
             assert old_credential.status_code == 401
+            async with container.session_factory() as session:
+                rotated_credential_audit = await session.scalar(
+                    select(AuditEvent).where(
+                        AuditEvent.action == "identity.service.token_exchange",
+                        AuditEvent.outcome == "failure",
+                        AuditEvent.request_id == old_credential.headers["X-Request-ID"],
+                    )
+                )
+                assert rotated_credential_audit is not None
 
             new_token_response = await client.post(
                 "/api/v1/auth/service-token",
