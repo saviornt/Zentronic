@@ -48,3 +48,12 @@ class AuthorizationService:
         )
         if not allowed:
             raise AuthorizationDenied("The requested operation is not authorized")
+
+
+@dataclass(frozen=True, slots=True)
+class ServicePrincipal:
+    """Authenticated non-human service identity and its delegated scopes."""
+
+    service_identity_id: UUID
+    organization_id: UUID
+    scopes: frozenset[str]
