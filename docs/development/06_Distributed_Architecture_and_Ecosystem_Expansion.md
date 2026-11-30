@@ -218,23 +218,26 @@ Each optional integration should be an independently reviewable PR and may be om
 
 ## 10. Phase acceptance criteria
 
-- [ ] Nodes have stable, independently managed identities.
-- [ ] Node enrollment and membership require authenticated authorization.
-- [ ] Node revocation prevents new trusted operations.
-- [ ] Node health and capability state are observable.
-- [ ] Workloads can be scheduled using explicit resource/runtime/security constraints.
-- [ ] Stale leases and ownership are fenced against stale result writes.
-- [ ] Node loss and network partition have defined, tested recovery behavior.
-- [ ] Distributed messaging is implemented behind the platform event contract, if validated.
-- [ ] Transactional outbox remains the source of publish intent.
-- [ ] Duplicate delivery is tolerated and consumer idempotency is enforced.
-- [ ] Artifact cache/replication verifies integrity and preserves authorization.
-- [ ] Cache eviction cannot delete authoritative artifacts.
-- [ ] Alternative runtime adapters conform to the platform contract and pass security tests, if included.
-- [ ] OPA/OpenBao remain optional and fail safely, if included.
-- [ ] Distributed API routing preserves versioned public contracts.
-- [ ] Distributed logs, metrics, traces, backup, and recovery are validated.
-- [ ] Single-node local-first deployment remains supported without mandatory external distributed infrastructure.
+These criteria define required outcomes. Completion status and evidence are tracked only in [Milestones Task List](Milestones%20Task%20List.md); do not maintain duplicate progress checkboxes in this phase plan.
+
+
+- Nodes have stable, independently managed identities.
+- Node enrollment and membership require authenticated authorization.
+- Node revocation prevents new trusted operations.
+- Node health and capability state are observable.
+- Workloads can be scheduled using explicit resource/runtime/security constraints.
+- Stale leases and ownership are fenced against stale result writes.
+- Node loss and network partition have defined, tested recovery behavior.
+- Distributed messaging is implemented behind the platform event contract, if validated.
+- Transactional outbox remains the source of publish intent.
+- Duplicate delivery is tolerated and consumer idempotency is enforced.
+- Artifact cache/replication verifies integrity and preserves authorization.
+- Cache eviction cannot delete authoritative artifacts.
+- Alternative runtime adapters conform to the platform contract and pass security tests, if included.
+- OPA/OpenBao remain optional and fail safely, if included.
+- Distributed API routing preserves versioned public contracts.
+- Distributed logs, metrics, traces, backup, and recovery are validated.
+- Single-node local-first deployment remains supported without mandatory external distributed infrastructure.
 
 ## 11. Risks and controls
 
