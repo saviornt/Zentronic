@@ -31,9 +31,7 @@ class InMemoryArtifactStorage:
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
 
-    async def put_stream(
-        self, key: str, chunks: AsyncIterable[bytes]
-    ) -> tuple[str, int]:
+    async def put_stream(self, key: str, chunks: AsyncIterable[bytes]) -> tuple[str, int]:
         import hashlib
 
         value = b"".join([chunk async for chunk in chunks])
