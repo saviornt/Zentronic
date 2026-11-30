@@ -135,6 +135,44 @@ async def test_artifact_api_streams_versions_and_enforces_tenant_authorization(t
             assert latest.content == b"second-api-version"
             assert latest.headers["x-artifact-version"] == "2"
 
+            # Exercise the HTTP boundary with a deliberately small storage limit so
+            # the acceptance test does not need to allocate a large request body.
+            existing_files = {path for path in tmp_path.rglob("*") if path.is_file()}
+            container.storage._max_artifact_bytes = 4
+
+            oversized_create = await client.post(
+                "/api/v1/artifacts",
+                content=b"12345",
+                headers={
+                    "X-Organization-ID": str(organization_id),
+                    "X-CSRF-Token": csrf,
+                    "X-Artifact-Name": "oversized-create.bin",
+                    "Content-Type": "application/octet-stream",
+                },
+            )
+            assert oversized_create.status_code == 413
+            assert {path for path in tmp_path.rglob("*") if path.is_file()} == existing_files
+
+            oversized_version = await client.post(
+                f"/api/v1/artifacts/{artifact_id}/versions",
+                content=b"12345",
+                headers={
+                    "X-Organization-ID": str(organization_id),
+                    "X-CSRF-Token": csrf,
+                    "Content-Type": "application/octet-stream",
+                },
+            )
+            assert oversized_version.status_code == 413
+            assert {path for path in tmp_path.rglob("*") if path.is_file()} == existing_files
+
+            latest_after_rejection = await client.get(
+                f"/api/v1/artifacts/{artifact_id}",
+                headers={"X-Organization-ID": str(organization_id)},
+            )
+            assert latest_after_rejection.status_code == 200
+            assert latest_after_rejection.content == b"second-api-version"
+            assert latest_after_rejection.headers["x-artifact-version"] == "2"
+
             deleted = await client.delete(
                 f"/api/v1/artifacts/{artifact_id}",
                 headers={
