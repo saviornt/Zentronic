@@ -21,6 +21,7 @@ from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.identity.security import AuthenticationThrottleService, MFAService
 from zentronic.subsystems.identity.service import IdentityService
+from zentronic.subsystems.harnesses.service import HarnessRegistryService
 from zentronic.subsystems.identity.recovery import PasswordResetService
 from zentronic.subsystems.identity.service_identity import ServiceIdentityService
 from zentronic.subsystems.secrets.service import SecretService
@@ -118,6 +119,7 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             secret_service=SecretService(secrets, authorization, audit) if secrets else None,
             artifact_service=ArtifactService(storage, authorization, audit),
             task_submission=TaskSubmissionService(PostgresTaskQueue(), authorization, audit),
+            harness_registry=HarnessRegistryService(authorization, audit),
             registry=registry,
         )
         app.state.container = container
