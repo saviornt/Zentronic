@@ -2,6 +2,7 @@
 
 
 import jwt
+from uuid import UUID
 from fastapi import HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
