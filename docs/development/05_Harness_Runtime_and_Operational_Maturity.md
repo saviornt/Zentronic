@@ -3,7 +3,8 @@
 **Document ID:** 05_Harness_Runtime_and_Operational_Maturity  
 **Version:** 0.1.0  
 **Status:** Initial phase development plan  
-**Parent Plan:** [00 - DEVELOPMENT_PLAN.md](00%20-%20DEVELOPMENT_PLAN.md)  
+**Parent Plan:** [Development plan](00_DEVELOPMENT_PLAN.md)
+
 **Prerequisites:** [01_Platform_Foundation.md](01_Platform_Foundation.md); [02_Durable_Execution_and_Workflow.md](02_Durable_Execution_and_Workflow.md); [03_Universal_Components_and_Data_Plane.md](03_Universal_Components_and_Data_Plane.md); [04_Model_Infrastructure.md](04_Model_Infrastructure.md)  
 **Governing Specifications:** [09 - Harness Runtime Specification](../specs/09%20-%20Harness%20Runtime%20Specification.md); [05 - Security Specification](../specs/05%20-%20Security%20Specification.md); [06 - Architecture Baseline](../specs/06%20-%20Architecture%20Baseline.md); [07 - Technical Architecture Decision Register](../specs/07%20-%20Technical%20Architecture%20Decision%20Register.md); [02 - Data Plane Specification](../specs/02%20-%20Data%20Plane%20Specification.md); [03 - Model Specification](../specs/03%20-%20Model%20Specification.md); [10 - Platform Backend API Specification](../specs/10%20-%20Platform%20Backend%20API%20Specification.md)  
 **Phase Scope:** Implement controlled harness runtime execution and supervision, complete single-node operational maturity, and deliver the P1 security, observability, metering, backup, and advanced data capabilities assigned to this phase.
@@ -230,38 +231,41 @@ Apply secure defaults appropriate to the deployment profile:
 
 ## 9. Phase acceptance criteria
 
+These criteria define required outcomes. Completion status and evidence are tracked only in [Milestones Task List](Milestones%20Task%20List.md); do not maintain duplicate progress checkboxes in this phase plan.
+
+
 ### Harness Runtime
 
-- [ ] A validated installed harness component can create an independently identifiable harness instance.
-- [ ] Runtime identity, permissions, and resource constraints are assigned explicitly.
-- [ ] Docker adapter provisions, starts, inspects, supervises, and stops the runtime.
-- [ ] Runtime states distinguish desired and observed state.
-- [ ] Non-root/restricted container security defaults are enforced where supported.
-- [ ] Filesystem and network isolation are enforced and tested.
-- [ ] Secrets are delivered through controlled Security interfaces.
-- [ ] CPU/memory/storage and supported resource limits are enforced.
-- [ ] Persistent harness data survives container replacement.
-- [ ] Data Plane access is mediated and authorized.
-- [ ] Runtime health distinguishes process, container, application, dependency, readiness, and resource conditions; logs, metrics, and audit are available.
-- [ ] Bounded restart policies prevent uncontrolled restart loops.
-- [ ] Application/worker/host restart recovery and reconciliation work.
-- [ ] Unknown runtime resources are not destructively removed without verified ownership.
-- [ ] Unauthorized runtime operations are rejected.
-- [ ] Required unit, integration, security, failure, and acceptance tests pass.
+- A validated installed harness component can create an independently identifiable harness instance.
+- Runtime identity, permissions, and resource constraints are assigned explicitly.
+- Docker adapter provisions, starts, inspects, supervises, and stops the runtime.
+- Runtime states distinguish desired and observed state.
+- Non-root/restricted container security defaults are enforced where supported.
+- Filesystem and network isolation are enforced and tested.
+- Secrets are delivered through controlled Security interfaces.
+- CPU/memory/storage and supported resource limits are enforced.
+- Persistent harness data survives container replacement.
+- Data Plane access is mediated and authorized.
+- Runtime health distinguishes process, container, application, dependency, readiness, and resource conditions; logs, metrics, and audit are available.
+- Bounded restart policies prevent uncontrolled restart loops.
+- Application/worker/host restart recovery and reconciliation work.
+- Unknown runtime resources are not destructively removed without verified ownership.
+- Unauthorized runtime operations are rejected.
+- Required unit, integration, security, failure, and acceptance tests pass.
 
 ### Operational maturity
 
-- [ ] OpenTelemetry traces/metrics and structured logs are available with sensitive values redacted.
-- [ ] Usage events can be attributed to relevant organizations/resources/operations.
-- [ ] Coordinated database/artifact backup and restore is demonstrated.
-- [ ] Optional OIDC integration does not remove native local identity or local administrator recovery.
-- [ ] Security policy versioning/rollback, audit integrity/availability, and emergency recovery procedures are validated.
-- [ ] Security monitoring, incident records, and authorized containment/isolation actions are available.
-- [ ] Sensitive administrative operations and break-glass access are separately controlled and audited.
-- [ ] Development, self-hosted, and production security profiles are documented and validated.
-- [ ] P1 vector and analytical capabilities, if included, preserve Data Plane and subsystem ownership boundaries.
-- [ ] Harness autonomy is validated within explicit identity, permission, resource, and audit constraints.
-- [ ] Operational and recovery runbooks are documented.
+- OpenTelemetry traces/metrics and structured logs are available with sensitive values redacted.
+- Usage events can be attributed to relevant organizations/resources/operations.
+- Coordinated database/artifact backup and restore is demonstrated.
+- Optional OIDC integration does not remove native local identity or local administrator recovery.
+- Security policy versioning/rollback, audit integrity/availability, and emergency recovery procedures are validated.
+- Security monitoring, incident records, and authorized containment/isolation actions are available.
+- Sensitive administrative operations and break-glass access are separately controlled and audited.
+- Development, self-hosted, and production security profiles are documented and validated.
+- P1 vector and analytical capabilities, if included, preserve Data Plane and subsystem ownership boundaries.
+- Harness autonomy is validated within explicit identity, permission, resource, and audit constraints.
+- Operational and recovery runbooks are documented.
 
 ## 10. Risks and controls
 
