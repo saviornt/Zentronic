@@ -41,10 +41,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "DELETE"],
             allow_headers=[
+                "Accept",
+                "Authorization",
                 "Content-Type",
                 "X-CSRF-Token",
                 "X-Organization-ID",
                 "X-Artifact-Name",
+                "X-Request-ID",
             ],
             expose_headers=["X-Request-ID", "ETag", "X-Artifact-Version"],
         )
