@@ -32,7 +32,7 @@ def _settings(storage_root: str) -> Settings:
 
 
 @pytest.mark.asyncio
-async def test_application_startup_shutdown_and_database_persistence(tmp_path) -> None:
+async def test_application_startup_shutdown_and_database_persistence(tmp_path, monkeypatch) -> None:
     """A clean application lifecycle persists identity records across process restarts."""
     email = f"lifecycle-{uuid4()}@example.test"
     settings = _settings(str(tmp_path))
@@ -51,6 +51,23 @@ async def test_application_startup_shutdown_and_database_persistence(tmp_path) -
             assert live.json() == {"status": "alive"}
             assert ready.status_code == 200
             assert ready.json()["checks"]["database"] == "available"
+
+            async def unhealthy_subsystems():
+                return {"identity": {"state": "degraded", "healthy": False}}
+
+            monkeypatch.setattr(first_container.registry, "health", unhealthy_subsystems)
+            unhealthy = await client.get("/api/v1/health/ready")
+            assert unhealthy.status_code == 503
+            assert unhealthy.json()["status"] == "not_ready"
+            assert unhealthy.json()["checks"]["subsystems"] == "unhealthy"
+
+            async def failed_subsystem_health():
+                raise RuntimeError("sensitive internal diagnostic")
+
+            monkeypatch.setattr(first_container.registry, "health", failed_subsystem_health)
+            failed_health = await client.get("/api/v1/health/ready")
+            assert failed_health.status_code == 503
+            assert "sensitive internal diagnostic" not in failed_health.text
         async with first_container.session_factory() as session, session.begin():
             await first_container.identity.create_user(
                 session,
