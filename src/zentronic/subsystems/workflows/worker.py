@@ -60,12 +60,18 @@ class WorkflowTaskQueueHandler:
         except (TypeError, ValueError) as exc:
             raise ValueError("Workflow queue payload identifiers must be UUIDs") from exc
         attempt_number = payload["attempt_number"]
-        if isinstance(attempt_number, bool) or not isinstance(attempt_number, int) or attempt_number < 1:
+        if (
+            isinstance(attempt_number, bool)
+            or not isinstance(attempt_number, int)
+            or attempt_number < 1
+        ):
             raise ValueError("Workflow queue attempt number must be a positive integer")
         return execution_id, task_execution_id, attempt_number
 
     async def __call__(
-        self, worker_context: TaskExecutionContext, payload: dict[str, Any]
+        self,
+        worker_context: TaskExecutionContext,
+        payload: dict[str, Any],
     ) -> None:
         """Run or recover one task; queue delivery is not workflow task completion."""
         worker_context.require_scope("workflow:execute")
@@ -157,16 +163,22 @@ class WorkflowTaskQueueHandler:
                 if start.recovery_required
                 else await handler.execute(task_definition, execution_context)
             )
+            worker_context.raise_if_cancelled()
             if result is None:
-                raise RuntimeError("Workflow task recovery did not reconcile the interrupted attempt")
+                raise RuntimeError(
+                    "Workflow task recovery did not reconcile the interrupted attempt"
+                )
         except asyncio.CancelledError:
             if worker_context.cancellation_requested.is_set():
                 try:
                     async with self._session_factory() as session, session.begin():
                         await self._coordinator.fail_task_attempt(
-                            session, claim, execution_id=execution_id,
+                            session,
+                            claim,
+                            execution_id=execution_id,
                             task_execution_id=task_execution_id,
-                            error_code="TASK_CANCELLED", cancelled=True,
+                            error_code="TASK_CANCELLED",
+                            cancelled=True,
                         )
                 except PermissionError:
                     # A lost lease is not cancellation authority; its next owner recovers.
@@ -175,7 +187,9 @@ class WorkflowTaskQueueHandler:
         except Exception as exc:
             async with self._session_factory() as session, session.begin():
                 await self._coordinator.fail_task_attempt(
-                    session, claim, execution_id=execution_id,
+                    session,
+                    claim,
+                    execution_id=execution_id,
                     task_execution_id=task_execution_id,
                     error_code=type(exc).__name__[:100],
                 )
@@ -185,8 +199,11 @@ class WorkflowTaskQueueHandler:
             raise PermissionError("Workflow task has no initiating user")
         async with self._session_factory() as session, session.begin():
             completed = await self._coordinator.complete_task_attempt(
-                session, claim, execution_id=execution_id,
-                task_execution_id=task_execution_id, output_data=result.output_data,
+                session,
+                claim,
+                execution_id=execution_id,
+                task_execution_id=task_execution_id,
+                output_data=result.output_data,
             )
             if not completed:
                 await self._scheduler.schedule_ready_tasks(

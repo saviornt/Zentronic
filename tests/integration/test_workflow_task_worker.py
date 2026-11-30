@@ -51,9 +51,7 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             )
             session.add_all([organization, user])
             await session.flush()
-            session.add(
-                Membership(organization_id=organization.id, user_id=user.id, role="member")
-            )
+            session.add(Membership(organization_id=organization.id, user_id=user.id, role="member"))
             session.add(
                 SubjectGrant(
                     organization_id=organization.id,
@@ -182,7 +180,11 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 (
                     await session.scalars(
                         select(WorkflowTaskAttemptRecord)
-                        .where(WorkflowTaskAttemptRecord.task_execution_id.in_([task.id for task in tasks]))
+                        .where(
+                            WorkflowTaskAttemptRecord.task_execution_id.in_(
+                                [task.id for task in tasks]
+                            )
+                        )
                         .order_by(WorkflowTaskAttemptRecord.created_at)
                     )
                 ).all()
