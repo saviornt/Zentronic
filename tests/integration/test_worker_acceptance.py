@@ -389,3 +389,60 @@ async def test_worker_restart_recovers_orphaned_attempt_after_process_loss() -> 
             assert handled == [2]
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_workers_claim_a_task_only_once() -> None:
+    """Two independent workers cannot claim or execute the same pending task."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    task_type = f"acceptance.concurrent-claim.{uuid4().hex}"
+    worker_ids = (f"concurrent-worker-a-{uuid4()}", f"concurrent-worker-b-{uuid4()}")
+    handled: list[tuple[str, int]] = []
+
+    async def handler(context, payload: dict[str, object]) -> None:
+        handled.append((str(context.task_id), context.attempt_number))
+        await asyncio.sleep(0.05)
+
+    registration = TaskHandlerRegistration(handler=handler, required_scopes=())
+    workers = [
+        TaskWorker(factory, {task_type: registration}, worker_id=worker_id)
+        for worker_id in worker_ids
+    ]
+
+    try:
+        async with factory() as session, session.begin():
+            organization = Organization(name=f"worker-concurrent-claim-{uuid4()}")
+            session.add(organization)
+            await session.flush()
+            task = TaskRecord(
+                organization_id=organization.id,
+                task_type=task_type,
+                payload={"value": "single-claim"},
+                max_attempts=2,
+            )
+            session.add(task)
+            await session.flush()
+            task_id = task.id
+
+        results = await asyncio.gather(*(worker.run_once() for worker in workers))
+        assert sorted(results) == [False, True]
+        assert handled == [(str(task_id), 1)]
+
+        async with factory() as session:
+            persisted = await session.get(TaskRecord, task_id)
+            attempts = list(
+                (
+                    await session.scalars(
+                        select(TaskAttempt).where(TaskAttempt.task_id == task_id)
+                    )
+                ).all()
+            )
+            assert persisted is not None
+            assert persisted.status == "completed"
+            assert persisted.attempts == 1
+            assert len(attempts) == 1
+            assert attempts[0].status == "completed"
+            assert attempts[0].worker_id in worker_ids
+    finally:
+        await engine.dispose()
