@@ -55,6 +55,7 @@ async def create_secret(
                 principal,
                 name=payload.name,
                 value=payload.value.get_secret_value().encode("utf-8"),
+                request_id=getattr(request.state, "request_id", None),
             )
         except AuthorizationDenied:
             denied = True
@@ -89,7 +90,10 @@ async def read_secret(
     async with session.begin():
         try:
             record, value = await container.secret_service.read(
-                session, principal, secret_id=secret_id
+                session,
+                principal,
+                secret_id=secret_id,
+                request_id=getattr(request.state, "request_id", None),
             )
         except AuthorizationDenied:
             denied = True
@@ -138,6 +142,7 @@ async def update_secret(
                 principal,
                 secret_id=secret_id,
                 value=payload.value.get_secret_value().encode("utf-8"),
+                request_id=getattr(request.state, "request_id", None),
             )
         except AuthorizationDenied:
             denied = True
@@ -172,7 +177,12 @@ async def delete_secret(
     not_found = False
     async with session.begin():
         try:
-            await container.secret_service.delete(session, principal, secret_id=secret_id)
+            await container.secret_service.delete(
+                session,
+                principal,
+                secret_id=secret_id,
+                request_id=getattr(request.state, "request_id", None),
+            )
         except AuthorizationDenied:
             denied = True
         except KeyError:
