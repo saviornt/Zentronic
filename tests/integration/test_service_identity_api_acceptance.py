@@ -176,7 +176,10 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
 
             submitted = await client.post(
                 "/api/v1/tasks",
-                headers={"Authorization": f"Bearer {token}"},
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "X-Organization-ID": str(other_organization.id),
+                },
                 json={"task_type": "service.acceptance", "payload": {}},
             )
             assert submitted.status_code == 202
@@ -190,6 +193,7 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 assert task is not None
                 assert task.submitted_by_service_identity_id == UUID(service_identity_id)
                 assert task.submitted_by_user_id is None
+                assert task.organization_id == organization.id
 
             limited_identity = await client.post(
                 "/api/v1/service-identities",
@@ -213,6 +217,16 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
                 json={"task_type": "service.wrong-scope", "payload": {}},
             )
             assert wrong_scope.status_code == 403
+
+            foreign_rotation = await client.post(
+                f"/api/v1/service-identities/{service_identity_id}/credentials/rotate",
+                headers={
+                    "X-CSRF-Token": csrf,
+                    "X-Organization-ID": str(other_organization.id),
+                },
+                json={},
+            )
+            assert foreign_rotation.status_code == 404
 
             rotated = await client.post(
                 f"/api/v1/service-identities/{service_identity_id}/credentials/rotate",
