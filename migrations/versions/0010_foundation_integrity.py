@@ -49,7 +49,10 @@ def downgrade() -> None:
         "ALTER TABLE security_subject_grants DROP CONSTRAINT fk_security_subject_grants_subject_id"
     )
     op.execute(
-        "ALTER TABLE platform_outbox_events DROP CONSTRAINT fk_platform_outbox_events_organization_id"
+        """
+        ALTER TABLE platform_outbox_events
+        DROP CONSTRAINT fk_platform_outbox_events_organization_id
+        """
     )
     op.execute(
         "ALTER TABLE platform_tasks DROP CONSTRAINT fk_platform_tasks_organization_id"
