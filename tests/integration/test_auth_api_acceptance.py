@@ -28,7 +28,7 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
         database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
         storage_root=str(tmp_path),
         secrets_master_key=SecretStr(
-            base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!").decode("ascii")
+            base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
         ),
         auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
         metrics_enabled=False,
@@ -117,7 +117,11 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
 
             recovery_login = await client.post(
                 "/api/v1/auth/login",
-                json={"email": user.email, "password": "Correct-Horse-Battery-Staple-2026!", "recovery_code": recovery_codes[0]},
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                    "recovery_code": recovery_codes[0],
+                },
             )
             assert recovery_login.status_code == 200
 
@@ -127,6 +131,10 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
 
             reused_recovery_code = await client.post(
                 "/api/v1/auth/login",
-                json={"email": user.email, "password": "Correct-Horse-Battery-Staple-2026!", "recovery_code": recovery_codes[0]},
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                    "recovery_code": recovery_codes[0],
+                },
             )
             assert reused_recovery_code.status_code == 401
