@@ -179,6 +179,52 @@ class ArtifactService:
         )
         return artifact, version
 
+    async def purge_deleted(
+        self,
+        session: AsyncSession,
+        *,
+        deleted_before: datetime,
+        limit: int = 100,
+    ) -> int:
+        """Permanently remove expired soft-deleted artifact bytes and metadata."""
+        if deleted_before.tzinfo is None or not 1 <= limit <= 1000:
+            raise ValueError("A timezone-aware cutoff and bounded limit are required")
+        artifacts = list(
+            (
+                await session.scalars(
+                    select(ArtifactRecord)
+                    .where(ArtifactRecord.deleted_at < deleted_before)
+                    .order_by(ArtifactRecord.deleted_at)
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
+                )
+            ).all()
+        )
+        if not artifacts:
+            return 0
+        artifact_ids = [artifact.id for artifact in artifacts]
+        versions = list(
+            (
+                await session.scalars(
+                    select(ArtifactVersion).where(
+                        ArtifactVersion.artifact_id.in_(artifact_ids)
+                    )
+                )
+            ).all()
+        )
+        for version in versions:
+            await self._storage.delete(str(version.storage_key))
+        for artifact in artifacts:
+            await self._audit.record(
+                session,
+                action="artifact.purged",
+                outcome="success",
+                organization_id=artifact.organization_id,
+            )
+            await session.delete(artifact)
+        await session.flush()
+        return len(artifacts)
+
     async def delete(
         self,
         session: AsyncSession,
