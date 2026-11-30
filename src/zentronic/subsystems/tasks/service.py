@@ -104,7 +104,18 @@ class TaskSubmissionService:
         self, session: AsyncSession, principal: ServicePrincipal
     ) -> None:
         """Recheck service-principal activity at the application-service boundary."""
-        await self._require_active_service(session, principal)
+        identity = await session.scalar(
+            select(ServiceIdentity.id)
+            .where(
+                ServiceIdentity.id == principal.service_identity_id,
+                ServiceIdentity.organization_id == principal.organization_id,
+                ServiceIdentity.is_active.is_(True),
+                ServiceIdentity.revoked_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if identity is None:
+            raise AuthorizationDenied("The service identity is no longer active")
 
     async def get_for_human(
         self, session: AsyncSession, principal: Principal, *, task_id: UUID
@@ -255,18 +266,7 @@ class TaskSubmissionService:
         """Submit under service scopes without impersonating a human or harness."""
         if "task:submit" not in principal.scopes:
             raise AuthorizationDenied("The service token lacks task:submit")
-        identity = await session.scalar(
-            select(ServiceIdentity.id)
-            .where(
-                ServiceIdentity.id == principal.service_identity_id,
-                ServiceIdentity.organization_id == principal.organization_id,
-                ServiceIdentity.is_active.is_(True),
-                ServiceIdentity.revoked_at.is_(None),
-            )
-            .with_for_update()
-        )
-        if identity is None:
-            raise AuthorizationDenied("The service identity is no longer active")
+        await self._require_active_service(session, principal)
         scopes = sorted(set(delegated_scopes or []))
         if any(scope not in principal.scopes for scope in scopes):
             raise AuthorizationDenied("Task delegation exceeds the service token scopes")
