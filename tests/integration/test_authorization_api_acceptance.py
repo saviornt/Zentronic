@@ -107,6 +107,8 @@ async def test_role_assignment_revocation_takes_effect_and_is_audited(tmp_path) 
                 headers={"X-CSRF-Token": admin_csrf},
             )
             assert confirmation.status_code == 200
+            admin_csrf = admin_client.cookies.get("zentronic_csrf")
+            assert admin_csrf is not None
 
             member_login = await member_client.post(
                 "/api/v1/auth/login",
