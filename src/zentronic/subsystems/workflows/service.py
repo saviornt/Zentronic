@@ -37,6 +37,7 @@ class WorkflowProjection:
         description: Human-readable workflow description.
         created_at: Creation timestamp.
         archived_at: Archive timestamp, when the workflow is archived.
+
     """
 
     workflow_id: UUID
@@ -59,6 +60,7 @@ class WorkflowVersionProjection:
         definition_hash: SHA-256 digest of the canonical definition document.
         created_at: Draft creation timestamp.
         published_at: Publication timestamp, or None while the version is a draft.
+
     """
 
     version_id: UUID
@@ -86,6 +88,7 @@ class WorkflowRegistryService:
             audit: Audit service that writes within the caller's transaction.
             validator: Optional canonical workflow-definition validator.
             handler_registry: Optional allow-list used to validate executable task types.
+
         """
         self._authorization = authorization
         self._audit = audit
@@ -101,6 +104,7 @@ class WorkflowRegistryService:
 
         Returns:
             Safe workflow metadata without exposing the ORM entity.
+
         """
         return WorkflowProjection(
             workflow_id=workflow.id,
@@ -121,6 +125,7 @@ class WorkflowRegistryService:
 
         Returns:
             Safe version metadata without exposing the ORM entity.
+
         """
         return WorkflowVersionProjection(
             version_id=version.id,
@@ -142,6 +147,7 @@ class WorkflowRegistryService:
 
         Returns:
             A tuple containing the JSON-compatible document and its SHA-256 digest.
+
         """
         document = definition.model_dump(mode="json")
         canonical = json.dumps(
@@ -177,6 +183,7 @@ class WorkflowRegistryService:
         Raises:
             AuthorizationDenied: If the principal cannot create workflows.
             ValueError: If the name, slug, or description is invalid or the slug exists.
+
         """
         if not name or name != name.strip() or len(name) > 160:
             raise ValueError("Workflow name must be 1-160 trimmed characters")
@@ -243,6 +250,7 @@ class WorkflowRegistryService:
             AuthorizationDenied: If the principal cannot update the workflow.
             KeyError: If the workflow is unavailable in the principal's organization.
             ValueError: If the definition graph or handler contracts are invalid.
+
         """
         await self._authorization.authorize(
             session,
@@ -311,6 +319,7 @@ class WorkflowRegistryService:
             AuthorizationDenied: If the principal cannot publish the workflow.
             KeyError: If the workflow or version is unavailable in the organization.
             ValueError: If the definition, handler registration, or digest is invalid.
+
         """
         await self._authorization.authorize(
             session,
