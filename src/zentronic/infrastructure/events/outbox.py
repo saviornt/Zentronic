@@ -88,6 +88,37 @@ class Outbox:
         )
         return int(result.rowcount or 0)
 
+    async def purge_failed(
+        self,
+        session: AsyncSession,
+        *,
+        failed_before: datetime,
+        limit: int = 1000,
+    ) -> int:
+        """Purge terminal failed outbox rows only after the retention boundary."""
+        if failed_before.tzinfo is None or not 1 <= limit <= 10000:
+            raise ValueError("A timezone-aware cutoff and bounded limit are required")
+        ids = list(
+            (
+                await session.scalars(
+                    select(OutboxEvent.id)
+                    .where(
+                        OutboxEvent.status == "failed",
+                        OutboxEvent.created_at < failed_before,
+                    )
+                    .order_by(OutboxEvent.created_at)
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
+                )
+            ).all()
+        )
+        if not ids:
+            return 0
+        result = await session.execute(
+            delete(OutboxEvent).where(OutboxEvent.id.in_(ids))
+        )
+        return int(result.rowcount or 0)
+
     async def rotate_encrypted_payloads(
         self,
         session: AsyncSession,
