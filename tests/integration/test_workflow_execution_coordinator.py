@@ -10,7 +10,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
-from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization, User
+from zentronic.infrastructure.database.models_identity import (
+    AuditEvent,
+    Membership,
+    Organization,
+    User,
+)
 from zentronic.infrastructure.database.models_security import SubjectGrant
 from zentronic.infrastructure.database.models_workflows import (
     WorkflowExecutionEventRecord,
@@ -158,7 +163,10 @@ async def test_coordinator_creates_idempotent_execution_and_serializes_transitio
             assert queued.status == WorkflowExecutionStatus.QUEUED
             assert running.started_at is not None
 
-            with pytest.raises(WorkflowExecutionTransitionError, match="task executions remain unfinished"):
+            with pytest.raises(
+                WorkflowExecutionTransitionError,
+                match="task executions remain unfinished",
+            ):
                 await coordinator.transition_execution(
                     session,
                     principal,
