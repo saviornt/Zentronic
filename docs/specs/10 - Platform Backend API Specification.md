@@ -749,8 +749,12 @@ Proposed endpoints:
 - `/api/v1/roles/...`
 - `/api/v1/policies/...`
 - `/api/v1/api-credentials/...`
+- `/api/v1/service-identities/...`
+- `POST /api/v1/auth/service-token`
 
-Exact authentication, credential, role, and policy endpoints must be reconciled with the Security Specification.
+Service identity administration MUST require an authenticated human principal, organization authorization, and CSRF protection for browser-session mutations. The service-token exchange endpoint authenticates client credentials without a browser session, applies shared throttling, and returns a short-lived scoped access token with `Cache-Control: no-store`.
+
+Exact authentication, credential, role, and policy semantics must remain consistent with the Security Specification.
 
 The Platform Backend API Specification does not redefine security policy semantics.
 
@@ -1159,13 +1163,19 @@ Authentication implementation details and secret-management requirements remain 
 Credentials MUST NOT:
 
 - Be embedded in frontend source code.
-- Be returned in API responses.
+- Be returned by ordinary resource, list, or read responses.
 - Be included in ordinary logs.
 - Be placed in component manifests as plaintext secrets.
 - Be exposed through unrestricted environment inspection.
 - Be copied into workflow execution records.
 
-Secrets must be resolved through the Security and Secrets interfaces.
+Credential issuance has narrowly scoped exceptions:
+
+- Service identity creation and credential rotation MAY return the newly generated long-lived client secret exactly once to the authorized caller. The secret MUST NOT be retrievable again; only a one-way digest is persisted.
+- `POST /api/v1/auth/service-token` MAY return a short-lived scoped access token after successful client-credential authentication. The response MUST use `Cache-Control: no-store` and `Pragma: no-cache`; the token MUST NOT be written to ordinary logs or browser persistent storage.
+- Invalid service credentials MUST produce a generic authentication failure. Token issuance MUST be throttled and service identities MUST be checked for revocation when the token is used.
+
+Secrets must otherwise be resolved through the Security and Secrets interfaces.
 
 ## 12. Standard Request and Response Contracts
 
