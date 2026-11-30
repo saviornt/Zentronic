@@ -83,8 +83,10 @@ class Outbox:
         )
         if not ids:
             return 0
-        result = await session.execute(delete(OutboxEvent).where(OutboxEvent.id.in_(ids)))
-        return int(result.rowcount or 0)
+        result = await session.execute(
+            delete(OutboxEvent).where(OutboxEvent.id.in_(ids)).returning(OutboxEvent.id)
+        )
+        return len(result.scalars().all())
 
     async def purge_failed(
         self,
@@ -183,8 +185,10 @@ class Outbox:
         )
         if not ids:
             return 0
-        result = await session.execute(delete(ProcessedEvent).where(ProcessedEvent.id.in_(ids)))
-        return int(result.rowcount or 0)
+        result = await session.execute(
+            delete(ProcessedEvent).where(ProcessedEvent.id.in_(ids)).returning(ProcessedEvent.id)
+        )
+        return len(result.scalars().all())
 
 
 class EventInbox:
@@ -284,7 +288,7 @@ class OutboxDispatcher:
             except Exception as exc:
                 error_code = type(exc).__name__
             async with self._factory() as session, session.begin():
-                event = await session.scalar(
+                leased_event = await session.scalar(
                     select(OutboxEvent)
                     .where(
                         OutboxEvent.id == event_id,
@@ -294,25 +298,25 @@ class OutboxDispatcher:
                     )
                     .with_for_update()
                 )
-                if event is None:
+                if leased_event is None:
                     OUTBOX_DELIVERIES.labels("lease_lost").inc()
                     continue
-                event.lease_token = None
-                event.lease_expires_at = None
+                leased_event.lease_token = None
+                leased_event.lease_expires_at = None
                 if error_code is None:
-                    event.status = "delivered"
-                    event.delivered_at = datetime.now(UTC)
+                    leased_event.status = "delivered"
+                    leased_event.delivered_at = datetime.now(UTC)
                     delivered += 1
                     OUTBOX_DELIVERIES.labels("success").inc()
                 else:
-                    event.last_error = error_code
+                    leased_event.last_error = error_code
                     OUTBOX_DELIVERIES.labels("failure").inc()
-                    if event.attempts >= self._max_attempts:
-                        event.status = "failed"
+                    if leased_event.attempts >= self._max_attempts:
+                        leased_event.status = "failed"
                     else:
-                        event.status = "pending"
-                        event.available_at = datetime.now(UTC) + timedelta(
-                            seconds=min(3600, 2 ** min(event.attempts, 10))
+                        leased_event.status = "pending"
+                        leased_event.available_at = datetime.now(UTC) + timedelta(
+                            seconds=min(3600, 2 ** min(leased_event.attempts, 10))
                         )
         return delivered
 
