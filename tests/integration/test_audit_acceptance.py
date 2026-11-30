@@ -145,7 +145,6 @@ async def test_audit_events_persist_and_follow_the_protected_transaction(tmp_pat
                     outcome="success",
                     organization_id=organization_id,
                     principal_id=principal_id,
-                    detail="must roll back with operation",
                 )
                 rolled_back_id = event.id
                 raise RuntimeError("abort protected operation")
