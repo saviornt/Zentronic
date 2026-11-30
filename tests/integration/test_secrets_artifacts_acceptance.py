@@ -12,7 +12,7 @@ from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models_identity import Membership, Organization
 from zentronic.infrastructure.database.models_security import SecretRecord, SubjectGrant
-from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
+from zentronic.subsystems.authorization.policy import Principal
 
 
 pytestmark = pytest.mark.skipif(
