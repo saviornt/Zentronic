@@ -112,9 +112,7 @@ async def test_worker_shutdown_is_bounded_and_expired_lease_is_recovered() -> No
     organization_id: UUID | None = None
     task_id: UUID | None = None
 
-    async def blocked_handler(
-        context: TaskExecutionContext, payload: dict[str, object]
-    ) -> None:
+    async def blocked_handler(context: TaskExecutionContext, payload: dict[str, object]) -> None:
         started.set()
         await never_finish.wait()
 
