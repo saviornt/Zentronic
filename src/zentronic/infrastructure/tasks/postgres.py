@@ -257,11 +257,20 @@ class PostgresTaskQueue:
         worker_id: str,
         lease_seconds: int = 60,
         organization_id: UUID | None = None,
+        task_types: tuple[str, ...] | None = None,
     ) -> TaskRecord | None:
-        """Atomically claim one due task using SKIP LOCKED semantics."""
+        """Atomically claim one due task using SKIP LOCKED semantics.
+
+        When supplied, task_types limits a worker to handlers it has registered.
+        None preserves the generic platform-queue behavior; an empty tuple claims nothing.
+        """
 
         if not worker_id or len(worker_id) > 128 or not 5 <= lease_seconds <= 3600:
             raise ValueError("Invalid worker or lease configuration")
+        if task_types is not None and any(not value or len(value) > 160 for value in task_types):
+            raise ValueError("Task type filters must contain valid task type names")
+        if task_types == ():
+            return None
         now = datetime.now(UTC)
         statement = select(TaskRecord).where(
             TaskRecord.status == "pending",
@@ -271,6 +280,8 @@ class PostgresTaskQueue:
         )
         if organization_id is not None:
             statement = statement.where(TaskRecord.organization_id == organization_id)
+        if task_types is not None:
+            statement = statement.where(TaskRecord.task_type.in_(task_types))
         task = await session.scalar(
             statement.order_by(TaskRecord.available_at, TaskRecord.created_at)
             .with_for_update(skip_locked=True)
