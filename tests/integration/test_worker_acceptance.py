@@ -233,3 +233,77 @@ async def test_worker_shutdown_is_bounded_and_expired_lease_is_recoverable() -> 
             assert attempt.error == "LEASE_EXPIRED"
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_worker_cancels_handler_and_fences_lost_lease() -> None:
+    """A worker stops after lease ownership changes and cannot overwrite the new owner."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    task_type = f"acceptance.lease-loss.{uuid4().hex}"
+    worker_id = f"acceptance-worker-{uuid4()}"
+    handler_started = asyncio.Event()
+    handler_cancelled = asyncio.Event()
+
+    async def handler(context, payload: dict[str, object]) -> None:
+        handler_started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            handler_cancelled.set()
+
+    try:
+        async with factory() as session, session.begin():
+            organization = Organization(name=f"worker-lease-loss-{uuid4()}")
+            session.add(organization)
+            await session.flush()
+            task = TaskRecord(
+                organization_id=organization.id,
+                task_type=task_type,
+                payload={},
+                max_attempts=2,
+            )
+            session.add(task)
+            await session.flush()
+            task_id = task.id
+
+        worker = TaskWorker(
+            factory,
+            {task_type: TaskHandlerRegistration(handler=handler, required_scopes=())},
+            worker_id=worker_id,
+            lease_seconds=15,
+            cancellation_grace_seconds=1,
+        )
+        running = asyncio.create_task(worker.run_once())
+        await asyncio.wait_for(handler_started.wait(), timeout=5)
+
+        async with factory() as session, session.begin():
+            persisted = await session.get(TaskRecord, task_id)
+            assert persisted is not None
+            assert persisted.worker_id == worker_id
+            persisted.worker_id = "replacement-worker"
+
+        await asyncio.wait_for(handler_cancelled.wait(), timeout=8)
+        assert await asyncio.wait_for(running, timeout=3) is True
+
+        async with factory() as session, session.begin():
+            persisted = await session.get(TaskRecord, task_id)
+            attempt = await session.scalar(
+                select(TaskAttempt).where(TaskAttempt.task_id == task_id)
+            )
+            assert persisted is not None
+            assert persisted.status == "leased"
+            assert persisted.worker_id == "replacement-worker"
+            assert attempt is not None
+            assert attempt.status == "abandoned"
+            assert attempt.error == "LEASE_LOST"
+            persisted.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+            recovered = await PostgresTaskQueue().recover_expired(session)
+            assert recovered >= 1
+
+        async with factory() as session:
+            persisted = await session.get(TaskRecord, task_id)
+            assert persisted is not None
+            assert persisted.status == "pending"
+    finally:
+        await engine.dispose()
