@@ -152,10 +152,10 @@ async def cancel_task(
     container = get_container(request)
     if request.headers.get("authorization"):
         async with session.begin():
-            principal = await resolve_service_principal(
+            service_principal = await resolve_service_principal(
                 request, session, required_scope="task:cancel"
             )
-            task_org_id = principal.organization_id
+            task_org_id = service_principal.organization_id
             result = await PostgresTaskQueue().request_cancel(
                 session, task_id=task_id, organization_id=task_org_id
             )
@@ -165,7 +165,7 @@ async def cancel_task(
                     action="task.cancel_requested",
                     outcome="success",
                     organization_id=task_org_id,
-                    principal_id=principal.service_identity_id,
+                    principal_id=service_principal.service_identity_id,
                 )
     else:
         if organization_id is None:
@@ -173,11 +173,11 @@ async def cancel_task(
         context = await resolve_session(request, session)
         require_csrf(request, context)
         async with session.begin():
-            principal = Principal(context.user.id, organization_id)
+            human_principal = Principal(context.user.id, organization_id)
             try:
                 await container.authorization.authorize(
                     session,
-                    principal,
+                    human_principal,
                     action="cancel",
                     resource_type="task",
                     resource_id=str(task_id),
