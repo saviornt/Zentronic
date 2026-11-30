@@ -151,6 +151,7 @@ async def test_worker_shutdown_is_bounded_and_expired_lease_is_recovered() -> No
             assert task is not None
             assert task.status == "leased"
             task.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+            await session.flush()
             assert (
                 await PostgresTaskQueue().recover_expired(session, organization_id=organization_id)
                 == 1
