@@ -266,6 +266,7 @@ class PostgresTaskQueue:
             select(TaskRecord)
             .where(
                 TaskRecord.status == "pending",
+                TaskRecord.execution_target == "platform",
                 TaskRecord.available_at <= now,
                 TaskRecord.attempts < TaskRecord.max_attempts,
             )
