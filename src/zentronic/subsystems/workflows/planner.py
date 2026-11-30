@@ -66,9 +66,7 @@ class WorkflowExecutionPlanner:
             raise ValueError(f"Unknown workflow task states: {invalid_states}")
 
         task_by_id = {task.id: task for task in definition.tasks}
-        active_count = sum(
-            state in _ACTIVE_TASK_STATES for state in task_states.values()
-        )
+        active_count = sum(state in _ACTIVE_TASK_STATES for state in task_states.values())
         available_slots = max(0, definition.max_concurrency - active_count)
         eligible: list[str] = []
         newly_ready: list[str] = []
