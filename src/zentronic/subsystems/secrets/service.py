@@ -15,7 +15,6 @@ from zentronic.subsystems.authorization.policy import AuthorizationDenied, Princ
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 
 
-
 @dataclass(frozen=True, slots=True)
 class SecretProjection:
     """Safe secret metadata projection; plaintext and ciphertext are never included."""
@@ -23,6 +22,7 @@ class SecretProjection:
     id: UUID
     name: str
     version: int
+
 
 _SECRET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$")
 
