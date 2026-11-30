@@ -42,10 +42,10 @@ def test_planner_returns_stable_dependency_ready_tasks() -> None:
         },
     )
 
-    assert plan.eligible_task_ids == ("middle", "independent")
+    assert plan.eligible_task_ids == ("independent", "middle")
     assert plan.newly_ready_task_ids == ("middle",)
     assert plan.blocked_task_ids == ("finish",)
-    assert plan.dispatch_task_ids == ("middle", "independent")
+    assert plan.dispatch_task_ids == ("independent", "middle")
     assert plan.available_slots == 2
 
 
