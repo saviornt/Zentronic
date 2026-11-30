@@ -380,3 +380,128 @@ async def test_cross_tenant_secret_api_denial_is_audited_after_http_response(tmp
                 )
             )
             assert event is not None
+
+
+@pytest.mark.asyncio
+async def test_historical_secret_key_restore_and_database_rotation(tmp_path) -> None:
+    """A restored historical key recovers persisted data before safe v2 re-encryption."""
+    database_url = SecretStr(os.environ["ZENTRONIC_DATABASE_URL"])
+    old_key = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
+    new_key = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
+    throttle_key = SecretStr("test-throttle-key-with-more-than-32-bytes")
+
+    def settings(
+        master_key: str,
+        key_id: str,
+        decryption_keys: dict[str, SecretStr] | None = None,
+    ) -> Settings:
+        return Settings(
+            environment="test",
+            database_url=database_url,
+            storage_root=str(tmp_path),
+            secrets_master_key=SecretStr(master_key),
+            secrets_master_key_id=key_id,
+            secrets_decryption_keys=decryption_keys or {},
+            auth_throttle_key=throttle_key,
+            metrics_enabled=False,
+        )
+
+    original_value = b"recoverable-secret-value"
+    secret_id = None
+    principal = None
+    original_ciphertext = None
+
+    original_app = create_app(settings(old_key, "v1"))
+    async with original_app.router.lifespan_context(original_app):
+        container = original_app.state.container
+        assert container.secret_service is not None
+        async with container.session_factory() as session, session.begin():
+            organization = Organization(name=f"key-recovery-{uuid4()}")
+            user = await container.identity.create_user(
+                session,
+                email=f"key-recovery-{uuid4()}@example.test",
+                password="Correct-Horse-Battery-Staple-2026!",
+            )
+            session.add(organization)
+            await session.flush()
+            session.add(
+                Membership(
+                    organization_id=organization.id,
+                    user_id=user.id,
+                    role="member",
+                )
+            )
+            session.add_all(
+                SubjectGrant(
+                    organization_id=organization.id,
+                    subject_id=user.id,
+                    action=action,
+                    resource_type="secret",
+                )
+                for action in ("create", "read")
+            )
+            await session.flush()
+            principal = Principal(user.id, organization.id)
+            secret = await container.secret_service.create(
+                session,
+                principal,
+                name="recovery-test-secret",
+                value=original_value,
+            )
+            secret_id = secret.id
+            persisted = await session.scalar(
+                select(SecretRecord).where(SecretRecord.id == secret_id)
+            )
+            assert persisted is not None
+            original_ciphertext = persisted.ciphertext
+            assert original_value not in original_ciphertext
+
+    assert secret_id is not None
+    assert principal is not None
+    assert original_ciphertext is not None
+
+    missing_key_app = create_app(settings(new_key, "v2"))
+    async with missing_key_app.router.lifespan_context(missing_key_app):
+        container = missing_key_app.state.container
+        assert container.secret_service is not None
+        async with container.session_factory() as session, session.begin():
+            with pytest.raises(ValueError, match="restore the required key"):
+                await container.secret_service.read(
+                    session, principal, secret_id=secret_id
+                )
+            unchanged_ciphertext = await session.scalar(
+                select(SecretRecord.ciphertext).where(SecretRecord.id == secret_id)
+            )
+            assert unchanged_ciphertext == original_ciphertext
+
+    restored_key_app = create_app(
+        settings(new_key, "v2", {"v1": SecretStr(old_key)})
+    )
+    async with restored_key_app.router.lifespan_context(restored_key_app):
+        container = restored_key_app.state.container
+        assert container.secret_service is not None
+        assert container.secrets is not None
+        async with container.session_factory() as session, session.begin():
+            _, recovered_value = await container.secret_service.read(
+                session, principal, secret_id=secret_id
+            )
+            assert recovered_value == original_value
+            rotated_count, _ = await container.secret_service.rotate_encryption_batch(
+                session, limit=100
+            )
+            assert rotated_count == 1
+            rotated_ciphertext = await session.scalar(
+                select(SecretRecord.ciphertext).where(SecretRecord.id == secret_id)
+            )
+            assert rotated_ciphertext is not None
+            assert container.secrets.ciphertext_key_id(rotated_ciphertext) == "v2"
+
+    new_key_only_app = create_app(settings(new_key, "v2"))
+    async with new_key_only_app.router.lifespan_context(new_key_only_app):
+        container = new_key_only_app.state.container
+        assert container.secret_service is not None
+        async with container.session_factory() as session, session.begin():
+            _, recovered_value = await container.secret_service.read(
+                session, principal, secret_id=secret_id
+            )
+            assert recovered_value == original_value
