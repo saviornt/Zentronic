@@ -40,3 +40,20 @@ async def test_filesystem_storage_round_trip_and_rejects_traversal(tmp_path) -> 
     assert await storage.get(key) == b"payload"
     with pytest.raises(ValueError):
         await storage.get("../etc/passwd")
+
+
+def test_encryption_key_rotation_preserves_old_ciphertext_access() -> None:
+    """The old key decrypts legacy data while new ciphertext uses the active key."""
+    old_key = base64.urlsafe_b64encode(b"o" * 32).decode("ascii")
+    new_key = base64.urlsafe_b64encode(b"n" * 32).decode("ascii")
+    old_encryption = LocalEncryptedSecrets(old_key, key_id="v1")
+    ciphertext = old_encryption.encrypt(b"rotatable", context=b"rotation:test")
+    rotated_encryption = LocalEncryptedSecrets(
+        new_key,
+        key_id="v2",
+        decryption_keys={"v1": old_key},
+        legacy_key_id="v1",
+    )
+    rotated = rotated_encryption.reencrypt(ciphertext, context=b"rotation:test")
+    assert rotated_encryption.ciphertext_key_id(rotated) == "v2"
+    assert rotated_encryption.decrypt(rotated, context=b"rotation:test") == b"rotatable"
