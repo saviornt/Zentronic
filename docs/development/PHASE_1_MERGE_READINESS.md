@@ -1,7 +1,15 @@
-# Phase 1 Merge Readiness
+# Phase 1 Merge and Acceptance Record
 
-**Status:** Phase 1 PR stack merged into `main`. Final CI on the current `main` commit and the post-merge acceptance audit remain outstanding.  
-**Scope:** Phase 1 only. This is not authorization to merge any pull request.
+**Status:** The historical Phase 1 PR stack is merged into `main`. Final acceptance remediation PRs #34 and #35 have passing push and PR-event CI but remain open; the consolidated audit documentation is also pending merge.  
+**Current baseline:** `main` commit `613ba34a0a0c0ea04abe89db9be872fda0be18b6`; CI [#1261](https://github.com/saviornt/Zentronic/actions/runs/46464092123) passed.  
+**Scope:** Phase 1 only. This document records evidence and does not authorize merging any pull request.
+
+## Current acceptance state
+
+- PR #34 adds the missing JWT negative-validation and key-rotation acceptance tests; push CI #1276 and PR-event CI #1277 passed.
+- PR #35 fixes rollback of partially initialized subsystems; push CI #1280 and PR-event CI #1281 passed.
+- Neither remediation is in `main` until merged. A fresh full CI run on the resulting main commit remains mandatory.
+- Production-specific checks remain in `docs/operations/PHASE_1_DEPLOYMENT_ACCEPTANCE.md` and are not inferred from CI.
 
 ## Acceptance reconciliation
 
@@ -29,20 +37,13 @@ The current PR stack implements and validates those requirements. PR #29 supplie
 
 Historical validation: the code PR heads #9–#27 and #29–#30 and final reconciliation PR #28 each recorded successful CI runs in their PR history. Those results establish the recorded PR-head validation at the time; they do not replace a fresh run against the current merged `main` commit. The configured workflow includes Python 3.14, PostgreSQL integration, Ruff formatting and lint, strict typing, migration upgrade and rollback/retry, PostgreSQL backup/restore, tests, Bandit, dependency audit, secret detection, dependency review, and Trivy repository security analysis.
 
-## Merge sequence
+## Historical merge sequence (completed)
 
-The stack is intentionally layered. Merge in ascending PR order:
+The stack was intentionally layered and has now been merged. The historical order was:
 
 #9 → #10 → #11 → #12 → #13 → #14 → #15 → #16 → #17 → #18 → #19 → #20 → #21 → #22 → #23 → #24 → #25 → #26 → #27 → #29 → #30 → #28
 
-For each PR:
-1. Confirm its parent PR has merged into main.
-2. Retarget the next PR's base branch to main.
-3. Re-run the complete required CI workflow on the retargeted head.
-4. Inspect the updated diff against main for duplicate, missing, or unrelated changes.
-5. Merge only after checks pass and review is complete.
-
-Historical stack merge order: PRs #9–#27, followed by #29, #30, and finally #28, after each child was retargeted/revalidated against its merged prerequisites. The stack has since been merged into `main`. Do not bypass branch protection or required checks; the remaining gate is fresh current-main CI and a clean post-merge audit. This document records readiness evidence and does not authorize any additional merge.
+Historical stack merge order: PRs #9–#27, followed by #29, #30, and finally #28. That sequence is complete. The remaining gates are the open remediation PRs #34/#35, the consolidated documentation PR, and fresh current-main CI. Do not bypass required checks. This document records the historical sequence and current acceptance state; it does not authorize any additional merge.
 
 ## Remaining deployment acceptance
 
@@ -61,6 +62,4 @@ These are deployment-owned activities; CI does not prove an external provider, p
 
 ## Completion decision
 
-**The Phase 1 implementation stack and final reconciliation are merged into `main`.** Phase 1 is not declared fully complete until CI passes on the current `main` commit and the post-merge acceptance audit confirms that the merged repository still satisfies the original criteria.
-
-No Phase 2 work is authorized by this document.
+The historical Phase 1 implementation stack and PR #33 reconciliation are merged into `main`. Phase 1 is not complete until PRs #34 and #35 plus the consolidated audit documentation are merged, full CI passes on the resulting main commit, and the final audit confirms the original criteria. The Phase 2 planning documents are present, but Phase 2 implementation must not begin until this acceptance gate is satisfied.
