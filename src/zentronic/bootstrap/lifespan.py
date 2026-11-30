@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.bootstrap.container import ApplicationContainer
 from zentronic.bootstrap.registry import SubsystemRegistry
+from zentronic.bootstrap.modules import ArtifactStorageSubsystem
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
@@ -36,7 +37,7 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
     """Initialize mandatory services and release acquired resources on failure."""
 
     engine = create_database_engine(settings)
-    registry = SubsystemRegistry()
+    registry = SubsystemRegistry([ArtifactStorageSubsystem()])
     container: ApplicationContainer | None = None
     telemetry_shutdown = None
     try:
