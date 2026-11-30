@@ -1,6 +1,5 @@
 """PostgreSQL failure-injection acceptance tests for the transactional outbox."""
 
-import asyncio
 import os
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
