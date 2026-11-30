@@ -101,7 +101,6 @@ async def test_platform_worker_executes_records_attempts_and_retries() -> None:
         await engine.dispose()
 
 
-
 @pytest.mark.asyncio
 async def test_worker_shutdown_is_bounded_and_expired_lease_is_recovered() -> None:
     """A stuck handler is cancelled at shutdown and its durable attempt is abandoned."""
