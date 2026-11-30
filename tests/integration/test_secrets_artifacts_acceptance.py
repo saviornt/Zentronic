@@ -231,6 +231,39 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                     session, principal, artifact_id=artifact.id
                 )
 
+            artifact_audit_actions = set(
+                (
+                    await session.scalars(
+                        select(AuditEvent.action).where(
+                            AuditEvent.organization_id == organization.id,
+                            AuditEvent.principal_id == user.id,
+                            AuditEvent.action.in_(
+                                (
+                                    "artifact.created",
+                                    "artifact.version_created",
+                                    "artifact.read",
+                                    "artifact.deleted",
+                                )
+                            ),
+                        )
+                    )
+                ).all()
+            )
+            assert artifact_audit_actions == {
+                "artifact.created",
+                "artifact.version_created",
+                "artifact.read",
+                "artifact.deleted",
+            }
+            purge_audit = await session.scalar(
+                select(AuditEvent.id).where(
+                    AuditEvent.action == "artifact.purged",
+                    AuditEvent.organization_id == organization.id,
+                    AuditEvent.principal_id.is_(None),
+                )
+            )
+            assert purge_audit is not None
+
 
 @pytest.mark.asyncio
 async def test_cross_tenant_secret_api_denial_is_audited_after_http_response(tmp_path) -> None:
