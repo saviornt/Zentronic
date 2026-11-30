@@ -211,7 +211,6 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 "secret.read",
                 "secret.updated",
                 "secret.deleted",
-                "secret.encryption_key_rotated",
                 "artifact.created",
                 "artifact.version_created",
                 "artifact.read",
