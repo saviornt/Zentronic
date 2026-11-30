@@ -121,15 +121,17 @@ async def test_inbox_deduplicates_event_per_consumer() -> None:
 class BlockingTransport:
     """Hold the first publisher open to exercise concurrent dispatcher leases."""
 
-    def __init__(self) -> None:
+    def __init__(self, blocked_event_id: UUID) -> None:
+        self.blocked_event_id = blocked_event_id
         self.started = asyncio.Event()
         self.release = asyncio.Event()
-        self.calls = 0
+        self.published_event_ids: list[UUID] = []
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
-        self.calls += 1
-        self.started.set()
-        await self.release.wait()
+        self.published_event_ids.append(event_id)
+        if event_id == self.blocked_event_id:
+            self.started.set()
+            await self.release.wait()
 
 
 @pytest.mark.asyncio
@@ -138,19 +140,20 @@ async def test_concurrent_dispatchers_do_not_publish_the_same_lease() -> None:
     engine = create_database_engine(get_settings())
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     event_id = uuid4()
-    transport = BlockingTransport()
+    transport = BlockingTransport(event_id)
     first_dispatcher = OutboxDispatcher(factory, transport, lease_seconds=30)
     second_dispatcher = OutboxDispatcher(factory, transport, lease_seconds=30)
     first_attempt: asyncio.Task[int] | None = None
     try:
         async with factory() as session, session.begin():
-            await Outbox().append(
+            event = await Outbox().append(
                 session,
                 organization_id=None,
                 event_type="test.concurrent",
                 payload={"value": "single-delivery"},
                 event_id=event_id,
             )
+            event.created_at = datetime(2000, 1, 1, tzinfo=UTC)
 
         first_attempt = asyncio.create_task(first_dispatcher.dispatch_once())
         await asyncio.wait_for(transport.started.wait(), timeout=5)
@@ -158,8 +161,8 @@ async def test_concurrent_dispatchers_do_not_publish_the_same_lease() -> None:
         transport.release.set()
         first_result = await first_attempt
         assert second_attempt == 0
-        assert first_result == 1
-        assert transport.calls == 1
+        assert first_result >= 1
+        assert transport.published_event_ids.count(event_id) == 1
 
         async with factory() as session:
             event = await session.get(OutboxEvent, event_id)
