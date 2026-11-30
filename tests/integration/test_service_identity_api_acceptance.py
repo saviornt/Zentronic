@@ -224,7 +224,6 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
             )
             assert rejected_after_revocation.status_code == 401
 
-
         async with container.session_factory() as session:
             audit_events = list(
                 (
