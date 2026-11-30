@@ -86,7 +86,11 @@ class TaskAttempt(Base):
     """Immutable per-attempt execution history."""
 
     __tablename__ = "platform_task_attempts"
-    __table_args__ = (UniqueConstraint("task_id", "attempt_number", name="uq_platform_task_attempts_task_attempt"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "task_id", "attempt_number", name="uq_platform_task_attempts_task_attempt"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     task_id: Mapped[UUID] = mapped_column(
@@ -133,7 +137,11 @@ class ProcessedEvent(Base):
     """Durable inbox deduplication record scoped to one logical consumer."""
 
     __tablename__ = "platform_processed_events"
-    __table_args__ = (UniqueConstraint("consumer_name", "event_id", name="uq_platform_processed_consumer_event"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "consumer_name", "event_id", name="uq_platform_processed_consumer_event"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     consumer_name: Mapped[str] = mapped_column(String(160), nullable=False)
