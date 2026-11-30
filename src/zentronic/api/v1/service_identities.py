@@ -63,7 +63,7 @@ async def create_service_identity(
                 status_code=503, detail="Service token issuance is unavailable"
             ) from exc
     return {
-        "service_identity_id": str(identity.service_identity_id),
+        "service_identity_id": str(identity.id),
         "client_id": client_id,
         "client_secret": client_secret,
         "scopes": sorted(set(payload.scopes)),
@@ -87,7 +87,7 @@ async def list_service_identities(
             raise HTTPException(status_code=403, detail="Operation not authorized") from exc
     return [
         {
-            "service_identity_id": str(identity.id),
+            "service_identity_id": str(identity.service_identity_id),
             "name": identity.name,
             "is_active": identity.is_active,
             "created_at": identity.created_at.isoformat(),
