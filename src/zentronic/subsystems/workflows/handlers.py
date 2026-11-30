@@ -111,8 +111,7 @@ class WorkflowTaskHandlerRegistry:
         )
         if unavailable:
             raise WorkflowTaskHandlerUnavailable(
-                "Workflow definition requires unavailable task handlers: "
-                + ", ".join(unavailable)
+                "Workflow definition requires unavailable task handlers: " + ", ".join(unavailable)
             )
 
     @property
