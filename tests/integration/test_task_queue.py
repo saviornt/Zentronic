@@ -1,6 +1,7 @@
 """PostgreSQL integration coverage for idempotent task submission and cancellation."""
 
 import os
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -8,7 +9,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
-from zentronic.infrastructure.database.models_identity import Organization
+from zentronic.infrastructure.database.models_identity import Organization, User
+from zentronic.infrastructure.database.models_security import HarnessIdentity
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 
 
@@ -107,5 +109,61 @@ async def test_pending_and_leased_tasks_support_cooperative_cancellation() -> No
             )
             assert claimed.status == "cancelled"
             await transaction.rollback()
+    finally:
+        await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_platform_worker_never_claims_or_recovers_harness_tasks() -> None:
+    """Harness work remains owned by its isolated runtime, not the platform worker."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        async with factory() as session, session.begin():
+            organization = Organization(name=f"task-boundary-{uuid4()}")
+            user = User(
+                email=f"task-boundary-{uuid4()}@example.test",
+                password_hash="test-only-not-used",
+            )
+            session.add_all([organization, user])
+            await session.flush()
+            harness = HarnessIdentity(
+                organization_id=organization.id,
+                name=f"harness-{uuid4()}",
+                adapter_type="external",
+                created_by=user.id,
+            )
+            session.add(harness)
+            await session.flush()
+
+            queue = PostgresTaskQueue()
+            harness_task = await queue.submit(
+                session,
+                organization_id=organization.id,
+                task_type="test.harness",
+                payload={},
+                execution_target=f"harness:{harness.id}",
+                delegated_scopes=["harness:execute"],
+            )
+            platform_task = await queue.submit(
+                session,
+                organization_id=organization.id,
+                task_type="test.platform",
+                payload={},
+            )
+
+            claimed = await queue.claim(session, worker_id="platform-worker")
+            assert claimed is not None
+            assert claimed.id == platform_task.id
+            assert harness_task.status == "pending"
+
+            harness_task.status = "leased"
+            harness_task.worker_id = "isolated-harness-worker"
+            harness_task.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+            await session.flush()
+
+            assert await queue.recover_expired(session) == 0
+            assert harness_task.status == "leased"
     finally:
         await engine.dispose()
