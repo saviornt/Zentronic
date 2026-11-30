@@ -5,7 +5,10 @@ from uuid import uuid4
 
 import pytest
 
-from zentronic.infrastructure.tasks.worker import TaskExecutionContext
+from zentronic.infrastructure.tasks.worker import (
+    TaskExecutionContext,
+    TaskHandlerRegistration,
+)
 
 
 def _context() -> TaskExecutionContext:
@@ -38,3 +41,23 @@ def test_task_context_exposes_cooperative_cancellation() -> None:
     context.cancellation_requested.set()
     with pytest.raises(asyncio.CancelledError):
         context.raise_if_cancelled()
+
+
+@pytest.mark.asyncio
+async def test_handler_registration_declares_required_scopes_and_targets() -> None:
+    """The worker contract requires each handler to declare its execution authority."""
+    async def handler(context: TaskExecutionContext, payload: dict[str, object]) -> None:
+        context.require_scope("artifact:read")
+
+    registration = TaskHandlerRegistration(
+        handler=handler,
+        required_scopes=("artifact:read",),
+        allowed_execution_targets=("platform", "harness"),
+    )
+    assert registration.required_scopes == ("artifact:read",)
+    assert "harness" in registration.allowed_execution_targets
+    with pytest.raises(ValueError):
+        TaskHandlerRegistration(
+            handler=handler,
+            required_scopes=("not-a-scope",),
+        )
