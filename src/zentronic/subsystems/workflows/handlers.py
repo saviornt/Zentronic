@@ -60,6 +60,7 @@ class WorkflowTaskHandlerRegistration:
     required_scopes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        """Validate the handler entrypoint and delegated-scope declarations."""
         if not callable(self.handler.execute):
             raise ValueError("Workflow task handler must expose an async execute method")
         if len(set(self.required_scopes)) != len(self.required_scopes):
