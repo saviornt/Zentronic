@@ -230,6 +230,7 @@ class ServiceIdentity(Base):
     """Organization-owned non-human principal with an independent lifecycle."""
 
     __tablename__ = "platform_service_identities"
+    __table_args__ = (UniqueConstraint("organization_id", "name"),)
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     organization_id: Mapped[UUID] = mapped_column(
