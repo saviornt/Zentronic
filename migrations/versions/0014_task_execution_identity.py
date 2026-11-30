@@ -3,7 +3,7 @@
 from alembic import op
 
 revision = "0014_task_execution_identity"
-down_revision = "0013_service_identity_permissions"
+down_revision = "0013_service_identity_perms"
 branch_labels = None
 depends_on = None
 
