@@ -42,6 +42,8 @@ async def create_service_identity(
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
+    if container.token_policy is None:
+        raise HTTPException(status_code=503, detail="Service token issuance is unavailable")
     principal = Principal(context.user.id, organization_id)
     async with session.begin():
         try:
@@ -56,6 +58,8 @@ async def create_service_identity(
             raise HTTPException(status_code=403, detail="Operation not authorized") from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Invalid service identity request") from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail="Service token issuance is unavailable") from exc
     return {
         "service_identity_id": str(identity.id),
         "client_id": client_id,
@@ -76,6 +80,8 @@ async def rotate_service_credential(
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
+    if container.token_policy is None:
+        raise HTTPException(status_code=503, detail="Service token issuance is unavailable")
     principal = Principal(context.user.id, organization_id)
     async with session.begin():
         try:
@@ -91,6 +97,8 @@ async def rotate_service_credential(
             raise HTTPException(status_code=404, detail="Service identity not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail="Credential could not be rotated") from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail="Service token issuance is unavailable") from exc
     return {"client_id": client_id, "client_secret": client_secret}
 
 
