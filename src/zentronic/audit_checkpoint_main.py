@@ -39,7 +39,9 @@ async def _export(args: argparse.Namespace) -> None:
     """Export the complete verified audit chain to operator-controlled external storage."""
     key_path = Path(args.private_key)
     if key_path.is_symlink() or stat.S_IMODE(key_path.stat().st_mode) & 0o077:
-        raise ValueError("Audit signing key must be a regular file with permissions 0600 or stricter")
+        raise ValueError(
+            "Audit signing key must be a regular file with permissions 0600 or stricter"
+        )
     settings = get_settings()
     engine = create_database_engine(settings)
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
