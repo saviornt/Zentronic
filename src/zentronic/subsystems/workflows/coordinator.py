@@ -616,11 +616,9 @@ class WorkflowExecutionCoordinator:
         }
         if queue_task.payload != expected_payload:
             raise ValueError("Workflow queue payload does not match the claimed task attempt")
-        if (
-            queue_task.submitted_by_user_id != claim.submitted_by_user_id
-            or tuple(queue_task.delegated_scopes)
-            != tuple(sorted(set(claim.delegated_scopes)))
-        ):
+        if queue_task.submitted_by_user_id != claim.submitted_by_user_id or tuple(
+            queue_task.delegated_scopes
+        ) != tuple(sorted(set(claim.delegated_scopes))):
             raise AuthorizationDenied(
                 "Workflow worker identity differs from the persisted delegation"
             )
@@ -804,6 +802,11 @@ class WorkflowExecutionCoordinator:
             return
         if task.status != "running" or attempt.status != "running":
             raise WorkflowExecutionTransitionError("Only a running task attempt can fail")
+        # The platform worker also cancels handlers when a lease is lost or the
+        # process shuts down. Only a persisted queue cancellation request authorizes
+        # a logical Workflow cancellation; otherwise leave the attempt recoverable.
+        if cancelled and queue_task.cancel_requested_at is None:
+            return
         effective_cancelled = cancelled and queue_task.cancel_requested_at is not None
         now = datetime.now(UTC)
         task_status = "cancelled" if effective_cancelled else "failed"
@@ -827,9 +830,7 @@ class WorkflowExecutionCoordinator:
             },
         )
         if effective_cancelled:
-            await self.cancel_execution_from_worker(
-                session, principal, execution_id=execution.id
-            )
+            await self.cancel_execution_from_worker(session, principal, execution_id=execution.id)
         else:
             await self.fail_execution_from_worker(
                 session,
