@@ -2,6 +2,7 @@
 
 import base64
 import os
+import time
 from uuid import uuid4
 
 import httpx
@@ -109,6 +110,44 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
             identity = await client.get("/api/v1/auth/me")
             assert identity.status_code == 200
             assert identity.json()["email"] == user.email
+
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
+
+            missing_factor = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                },
+            )
+            assert missing_factor.status_code == 401
+
+            next_step_timestamp = ((int(time.time()) // 30) + 1) * 30
+            challenge_code = totp_code(secret, timestamp=next_step_timestamp)
+            challenged_login = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                    "totp_code": challenge_code,
+                },
+            )
+            assert challenged_login.status_code == 200
+            csrf = client.cookies.get("zentronic_csrf")
+            assert csrf is not None
+            await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
+
+            replayed_factor = await client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": user.email,
+                    "password": "Correct-Horse-Battery-Staple-2026!",
+                    "totp_code": challenge_code,
+                },
+            )
+            assert replayed_factor.status_code == 401
 
             csrf = client.cookies.get("zentronic_csrf")
             assert csrf is not None
