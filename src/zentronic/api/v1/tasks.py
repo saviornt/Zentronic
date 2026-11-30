@@ -53,6 +53,7 @@ async def submit_task(
                     execution_target=payload.execution_target,
                     delegated_scopes=payload.delegated_scopes,
                     idempotency_key=payload.idempotency_key,
+                    max_attempts=payload.max_attempts,
                 )
             else:
                 if organization_id is None:
