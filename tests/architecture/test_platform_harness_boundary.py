@@ -33,9 +33,7 @@ def test_platform_worker_does_not_import_harness_execution_runtime() -> None:
         for alias in node.names
     }
     imported.update(
-        node.module or ""
-        for node in ast.walk(module)
-        if isinstance(node, ast.ImportFrom)
+        node.module or "" for node in ast.walk(module) if isinstance(node, ast.ImportFrom)
     )
     assert not any(
         name.startswith("zentronic.subsystems.harnesses")
@@ -57,7 +55,10 @@ def test_platform_queue_claim_and_recovery_are_target_restricted() -> None:
             and node.left.attr == "execution_target"
         ]
         assert any(
-            any(isinstance(value, ast.Constant) and value.value == "platform" for value in node.comparators)
+            any(
+                isinstance(value, ast.Constant) and value.value == "platform"
+                for value in node.comparators
+            )
             for node in comparisons
         ), f"{method_name} must explicitly filter execution_target == 'platform'"
 
@@ -88,7 +89,10 @@ def test_worker_handler_registration_is_platform_only() -> None:
     )
     assert any(
         isinstance(node, ast.Compare)
-        and any(isinstance(value, ast.Constant) and value.value == "platform" for value in node.comparators)
+        and any(
+            isinstance(value, ast.Constant) and value.value == "platform"
+            for value in node.comparators
+        )
         for node in ast.walk(post_init)
     )
 
