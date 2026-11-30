@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import OutboxEvent, ProcessedEvent
-from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.observability.metrics import OUTBOX_DELIVERIES
 
 
@@ -122,7 +122,7 @@ class Outbox:
     async def rotate_encrypted_payloads(
         self,
         session: AsyncSession,
-        encryption: LocalEncryptedSecrets,
+        encryption: SecretEncryption,
         *,
         after_id: UUID | None = None,
         limit: int = 100,
