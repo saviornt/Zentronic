@@ -52,7 +52,6 @@ async def test_audit_events_commit_and_rollback_with_the_protected_transaction()
                     session,
                     action=rolled_back_action,
                     outcome="failure",
-                    detail="this event must not commit",
                 )
                 raise RuntimeError("rollback")
 
