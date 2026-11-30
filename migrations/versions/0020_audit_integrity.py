@@ -3,6 +3,8 @@
 import hashlib
 import json
 from collections.abc import Mapping
+from datetime import datetime
+from typing import cast
 
 import sqlalchemy as sa
 from alembic import op
@@ -25,7 +27,7 @@ def _event_hash(row: Mapping[str, object], previous_hash: str) -> str:
         "outcome": row["outcome"],
         "request_id": row["request_id"],
         "detail": row["detail"],
-        "created_at": row["created_at"].isoformat(),
+        "created_at": cast(datetime, row["created_at"]).isoformat(),
         "previous_hash": previous_hash,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
