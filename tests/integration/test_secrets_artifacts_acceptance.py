@@ -8,10 +8,11 @@ from uuid import uuid4
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import select
+from sqlalchemy import select
 
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
-from zentronic.infrastructure.database.models_identity import Membership, Organization
+from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
 from zentronic.infrastructure.database.models_security import (
     ArtifactRecord,
     SecretRecord,
@@ -195,3 +196,32 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
             )
             assert purged >= 1
             assert await session.get(ArtifactRecord, artifact.id) is None
+            audit_events = list(
+                (
+                    await session.scalars(
+                        select(AuditEvent).where(
+                            AuditEvent.organization_id == organization.id,
+                            AuditEvent.principal_id == user.id,
+                        )
+                    )
+                ).all()
+            )
+            actions = {event.action for event in audit_events}
+            assert {
+                "secret.created",
+                "secret.decrypt",
+                "secret.read",
+                "secret.updated",
+                "secret.deleted",
+                "artifact.created",
+                "artifact.version_created",
+                "artifact.read",
+                "artifact.deleted",
+                "artifact.purged",
+            }.issubset(actions)
+            for event in audit_events:
+                detail = event.detail or ""
+                assert "secret-value" not in detail
+                assert "rotated-secret-value" not in detail
+                assert "first-content" not in detail
+                assert "second-content" not in detail
