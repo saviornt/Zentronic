@@ -167,6 +167,10 @@ async def test_registry_logs_shutdown_failure_without_exception_message(caplog) 
     with pytest.raises(ExceptionGroup):
         await registry.stop()
 
-    assert "storage" in caplog.text
-    assert "RuntimeError" in caplog.text
+    shutdown_records = [
+        record for record in caplog.records if record.message == "Subsystem shutdown failed"
+    ]
+    assert len(shutdown_records) == 1
+    assert shutdown_records[0].subsystem == "storage"
+    assert shutdown_records[0].error_type == "RuntimeError"
     assert "sensitive shutdown diagnostic" not in caplog.text
