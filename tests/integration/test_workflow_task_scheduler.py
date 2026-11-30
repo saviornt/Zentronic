@@ -98,7 +98,9 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
             audit = AuditService()
             queue = PostgresTaskQueue()
             registry = WorkflowTaskHandlerRegistry()
-            coordinator = WorkflowExecutionCoordinator(authorization, audit, handler_registry=registry)
+            coordinator = WorkflowExecutionCoordinator(
+                authorization, audit, handler_registry=registry
+            )
             execution = await coordinator.create_execution(
                 session,
                 Principal(user.id, organization.id),
@@ -167,7 +169,9 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
             )
             assert replay.queued_task_execution_ids == ()
             count = await session.scalar(
-                select(func.count()).select_from(TaskRecord).where(
+                select(func.count())
+                .select_from(TaskRecord)
+                .where(
                     TaskRecord.organization_id == organization.id,
                     TaskRecord.task_type == "workflow.task.execute",
                 )
