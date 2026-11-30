@@ -81,8 +81,14 @@ class SubsystemRegistry:
             for name in order:
                 await self._modules[name].start()
                 self._states[name] = SubsystemState.STARTED
-        except BaseException:
-            await self.stop()
+        except BaseException as startup_error:
+            try:
+                await self.stop()
+            except BaseException as shutdown_error:
+                raise BaseExceptionGroup(
+                    "Subsystem startup failed and rollback encountered errors",
+                    [startup_error, shutdown_error],
+                ) from None
             raise
 
     async def stop(self) -> None:
