@@ -83,9 +83,7 @@ class Outbox:
         )
         if not ids:
             return 0
-        result = await session.execute(
-            delete(OutboxEvent).where(OutboxEvent.id.in_(ids))
-        )
+        result = await session.execute(delete(OutboxEvent).where(OutboxEvent.id.in_(ids)))
         return int(result.rowcount or 0)
 
     async def purge_failed(
@@ -114,9 +112,7 @@ class Outbox:
         )
         if not ids:
             return 0
-        result = await session.execute(
-            delete(OutboxEvent).where(OutboxEvent.id.in_(ids))
-        )
+        result = await session.execute(delete(OutboxEvent).where(OutboxEvent.id.in_(ids)))
         return int(result.rowcount or 0)
 
     async def rotate_encrypted_payloads(
@@ -130,17 +126,13 @@ class Outbox:
         """Re-encrypt queued password-reset tokens while preserving event identity."""
         if not 1 <= limit <= 1000:
             raise ValueError("Rotation batch size must be between 1 and 1000")
-        query = select(OutboxEvent).where(
-            OutboxEvent.event_type == "identity.password_reset.email"
-        )
+        query = select(OutboxEvent).where(OutboxEvent.event_type == "identity.password_reset.email")
         if after_id is not None:
             query = query.where(OutboxEvent.id > after_id)
         events = list(
             (
                 await session.scalars(
-                    query.order_by(OutboxEvent.id)
-                    .with_for_update(skip_locked=True)
-                    .limit(limit)
+                    query.order_by(OutboxEvent.id).with_for_update(skip_locked=True).limit(limit)
                 )
             ).all()
         )
@@ -191,9 +183,7 @@ class Outbox:
         )
         if not ids:
             return 0
-        result = await session.execute(
-            delete(ProcessedEvent).where(ProcessedEvent.id.in_(ids))
-        )
+        result = await session.execute(delete(ProcessedEvent).where(ProcessedEvent.id.in_(ids)))
         return int(result.rowcount or 0)
 
 
@@ -282,9 +272,7 @@ class OutboxDispatcher:
                 event.attempts += 1
                 event.lease_expires_at = now + timedelta(seconds=self._lease_seconds)
                 event.lease_token = lease_token
-                claimed.append(
-                    (event.id, event.event_type, dict(event.payload), lease_token)
-                )
+                claimed.append((event.id, event.event_type, dict(event.payload), lease_token))
 
         delivered = 0
         for event_id, event_type, payload, lease_token in claimed:
@@ -342,8 +330,6 @@ class OutboxDispatcher:
             delivered = await self.dispatch_once(limit=batch_size)
             if delivered == 0:
                 try:
-                    await asyncio.wait_for(
-                        stop_event.wait(), timeout=poll_interval_seconds
-                    )
+                    await asyncio.wait_for(stop_event.wait(), timeout=poll_interval_seconds)
                 except TimeoutError:
                     continue

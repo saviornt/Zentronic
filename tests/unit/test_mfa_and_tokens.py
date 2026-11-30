@@ -1,4 +1,5 @@
 """Tests for standards-based MFA and strict JWT primitives."""
+
 from datetime import UTC, datetime
 from uuid import uuid4
 

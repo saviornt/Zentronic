@@ -116,9 +116,7 @@ class MFAService:
 
     async def begin_totp_enrollment(self, session: AsyncSession, *, user_id: UUID) -> str:
         """Create a pending encrypted factor and return its secret once to the caller."""
-        user = await session.scalar(
-            select(User.id).where(User.id == user_id).with_for_update()
-        )
+        user = await session.scalar(select(User.id).where(User.id == user_id).with_for_update())
         if user is None:
             raise ValueError("User not found")
         existing = await session.scalar(
@@ -167,9 +165,7 @@ class MFAService:
             raise ValueError("Invalid authentication code")
         factor.confirmed_at = datetime.now(UTC)
         factor.last_accepted_step = accepted_step
-        await session.execute(
-            delete(MFARecoveryCode).where(MFARecoveryCode.user_id == user_id)
-        )
+        await session.execute(delete(MFARecoveryCode).where(MFARecoveryCode.user_id == user_id))
         codes = generate_recovery_codes()
         session.add_all(
             MFARecoveryCode(user_id=user_id, code_digest=recovery_code_digest(code))
@@ -222,9 +218,7 @@ class MFAService:
         )
         return result.scalar_one_or_none() is not None
 
-    async def disable_totp(
-        self, session: AsyncSession, *, user_id: UUID, code: str
-    ) -> bool:
+    async def disable_totp(self, session: AsyncSession, *, user_id: UUID, code: str) -> bool:
         """Disable TOTP only after a fresh, non-replayed code is verified."""
         if not await self.verify_totp_challenge(session, user_id=user_id, code=code):
             return False
@@ -254,9 +248,7 @@ class MFAService:
         factors = list(
             (
                 await session.scalars(
-                    query.order_by(MFAFactor.id)
-                    .with_for_update(skip_locked=True)
-                    .limit(limit)
+                    query.order_by(MFAFactor.id).with_for_update(skip_locked=True).limit(limit)
                 )
             ).all()
         )

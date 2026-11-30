@@ -1,4 +1,5 @@
 """Persisted authorization, MFA, and shared authentication-abuse state."""
+
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -23,9 +24,7 @@ class SecurityRole(Base):
 
     __tablename__ = "security_roles"
     __table_args__ = (
-        UniqueConstraint(
-            "organization_id", "name", name="uq_security_roles_organization_id_name"
-        ),
+        UniqueConstraint("organization_id", "name", name="uq_security_roles_organization_id_name"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -190,9 +189,7 @@ class SecretRecord(Base):
 
     __tablename__ = "platform_secrets"
     __table_args__ = (
-        UniqueConstraint(
-            "organization_id", "name", name="uq_platform_secrets_organization_name"
-        ),
+        UniqueConstraint("organization_id", "name", name="uq_platform_secrets_organization_name"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -249,7 +246,7 @@ class ArtifactVersion(Base):
     artifact_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("platform_artifacts.id", ondelete="CASCADE"),
-        nullable=False
+        nullable=False,
     )
     version_number: Mapped[int] = mapped_column(Integer, nullable=False)
     storage_key: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), unique=True, nullable=False)
@@ -266,9 +263,7 @@ class ServiceIdentity(Base):
 
     __tablename__ = "platform_service_identities"
     __table_args__ = (
-        UniqueConstraint(
-            "organization_id", "name", name="uq_platform_service_org_name"
-        ),
+        UniqueConstraint("organization_id", "name", name="uq_platform_service_org_name"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -313,9 +308,7 @@ class HarnessIdentity(Base):
 
     __tablename__ = "platform_harness_identities"
     __table_args__ = (
-        UniqueConstraint(
-            "organization_id", "name", name="uq_platform_harness_organization_name"
-        ),
+        UniqueConstraint("organization_id", "name", name="uq_platform_harness_organization_name"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)

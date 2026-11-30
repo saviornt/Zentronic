@@ -224,9 +224,7 @@ class SecretService:
         records = list(
             (
                 await session.scalars(
-                    query.order_by(SecretRecord.id)
-                    .with_for_update(skip_locked=True)
-                    .limit(limit)
+                    query.order_by(SecretRecord.id).with_for_update(skip_locked=True).limit(limit)
                 )
             ).all()
         )

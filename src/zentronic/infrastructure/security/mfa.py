@@ -1,4 +1,5 @@
 """TOTP and recovery-code primitives; persistence and encryption belong to Identity."""
+
 import base64
 import hashlib
 import hmac

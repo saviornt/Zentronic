@@ -39,9 +39,7 @@ class FilesystemStorage:
 
         def write() -> None:
             temporary = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
-            descriptor = os.open(
-                temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
-            )
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             linked = False
             try:
                 with os.fdopen(descriptor, "wb") as stream:
@@ -51,9 +49,7 @@ class FilesystemStorage:
                 os.link(temporary, path)
                 linked = True
                 temporary.unlink()
-                directory_fd = os.open(
-                    self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-                )
+                directory_fd = os.open(self._root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
                 try:
                     os.fsync(directory_fd)
                 finally:
@@ -114,9 +110,7 @@ class FilesystemStorage:
         finally:
             await asyncio.to_thread(temporary.unlink, missing_ok=True)
 
-    async def get_stream(
-        self, key: str, *, chunk_size: int = 1024 * 1024
-    ) -> AsyncIterator[bytes]:
+    async def get_stream(self, key: str, *, chunk_size: int = 1024 * 1024) -> AsyncIterator[bytes]:
         """Yield bounded chunks without following a final-component symlink."""
         if not 4096 <= chunk_size <= 8 * 1024 * 1024:
             raise ValueError("Chunk size must be between 4 KiB and 8 MiB")

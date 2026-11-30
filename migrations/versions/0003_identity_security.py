@@ -1,4 +1,5 @@
 """Add persisted authorization, MFA, and shared login throttling state."""
+
 from alembic import op
 
 revision = "0003_identity_security"

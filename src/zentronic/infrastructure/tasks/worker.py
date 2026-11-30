@@ -16,6 +16,7 @@ from zentronic.infrastructure.database.models_security import HarnessIdentity
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.observability.metrics import TASK_EXECUTIONS
 
+
 @dataclass(frozen=True, slots=True)
 class TaskExecutionContext:
     """Platform worker identity and explicit, non-inherited task delegation."""
@@ -54,16 +55,13 @@ class TaskHandlerRegistration:
 
     def __post_init__(self) -> None:
         """Reject empty handlers, malformed scopes, and unknown target types."""
-        scope_pattern = re.compile(
-            r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$"
-        )
+        scope_pattern = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
         if not callable(self.handler):
             raise ValueError("Task handler must be callable")
         if any(not scope_pattern.fullmatch(scope) for scope in self.required_scopes):
             raise ValueError("Task handler required scopes are invalid")
         if not self.allowed_execution_targets or any(
-            target not in {"platform", "harness"}
-            for target in self.allowed_execution_targets
+            target not in {"platform", "harness"} for target in self.allowed_execution_targets
         ):
             raise ValueError("Task handler execution targets are invalid")
 
@@ -139,8 +137,7 @@ class TaskWorker:
             if task is None:
                 return False
             target_available = (
-                task.execution_target == "platform"
-                or "harness:execute" in task.delegated_scopes
+                task.execution_target == "platform" or "harness:execute" in task.delegated_scopes
             )
             if target_available and task.execution_target != "platform":
                 prefix, separator, raw_id = task.execution_target.partition(":")
@@ -148,14 +145,18 @@ class TaskWorker:
                     harness_id = UUID(raw_id) if prefix == "harness" and separator else None
                 except ValueError:
                     harness_id = None
-                target_available = harness_id is not None and await session.scalar(
-                    select(HarnessIdentity.id).where(
-                        HarnessIdentity.id == harness_id,
-                        HarnessIdentity.organization_id == task.organization_id,
-                        HarnessIdentity.is_active.is_(True),
-                        HarnessIdentity.revoked_at.is_(None),
+                target_available = (
+                    harness_id is not None
+                    and await session.scalar(
+                        select(HarnessIdentity.id).where(
+                            HarnessIdentity.id == harness_id,
+                            HarnessIdentity.organization_id == task.organization_id,
+                            HarnessIdentity.is_active.is_(True),
+                            HarnessIdentity.revoked_at.is_(None),
+                        )
                     )
-                ) is not None
+                    is not None
+                )
             task_id = task.id
             task_type = task.task_type
             payload = dict(task.payload)
@@ -181,9 +182,7 @@ class TaskWorker:
             attempt_id = attempt.id
 
         stopped = asyncio.Event()
-        heartbeat = asyncio.create_task(
-            self._heartbeat(task_id, stopped, cancellation_requested)
-        )
+        heartbeat = asyncio.create_task(self._heartbeat(task_id, stopped, cancellation_requested))
         error_code = ""
         handler_task: asyncio.Future[None] | None = None
         try:
@@ -222,9 +221,7 @@ class TaskWorker:
                         except Exception:
                             if not handler_task.done():
                                 handler_task.cancel()
-                                await asyncio.gather(
-                                    handler_task, return_exceptions=True
-                                )
+                                await asyncio.gather(handler_task, return_exceptions=True)
                         except asyncio.CancelledError:
                             pass
                         error_code = "TASK_CANCELLED"
@@ -315,9 +312,7 @@ class TaskWorker:
             )
             if stop_task in done and not run_task.done():
                 try:
-                    await asyncio.wait_for(
-                        run_task, timeout=self._shutdown_grace_seconds
-                    )
+                    await asyncio.wait_for(run_task, timeout=self._shutdown_grace_seconds)
                 except TimeoutError:
                     run_task.cancel()
                     await asyncio.gather(run_task, return_exceptions=True)
@@ -331,8 +326,6 @@ class TaskWorker:
             processed = run_task.result()
             if not processed:
                 try:
-                    await asyncio.wait_for(
-                        stop_event.wait(), timeout=poll_interval_seconds
-                    )
+                    await asyncio.wait_for(stop_event.wait(), timeout=poll_interval_seconds)
                 except TimeoutError:
                     continue

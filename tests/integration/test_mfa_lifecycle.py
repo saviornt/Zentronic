@@ -44,21 +44,13 @@ async def test_totp_replay_recovery_and_encrypted_persistence() -> None:
             await session.flush()
             secret = await mfa.begin_totp_enrollment(session, user_id=user.id)
             code = totp_code(secret)
-            recovery_codes = await mfa.confirm_totp_enrollment(
-                session, user_id=user.id, code=code
-            )
-            factor = await session.scalar(
-                select(MFAFactor).where(MFAFactor.user_id == user.id)
-            )
+            recovery_codes = await mfa.confirm_totp_enrollment(session, user_id=user.id, code=code)
+            factor = await session.scalar(select(MFAFactor).where(MFAFactor.user_id == user.id))
             assert factor is not None
             assert factor.secret_ciphertext != secret.encode("ascii")
             assert await mfa.has_confirmed_totp(session, user_id=user.id)
-            assert not await mfa.verify_totp_challenge(
-                session, user_id=user.id, code=code
-            )
-            assert await mfa.consume_recovery_code(
-                session, user_id=user.id, code=recovery_codes[0]
-            )
+            assert not await mfa.verify_totp_challenge(session, user_id=user.id, code=code)
+            assert await mfa.consume_recovery_code(session, user_id=user.id, code=recovery_codes[0])
             assert not await mfa.consume_recovery_code(
                 session, user_id=user.id, code=recovery_codes[0]
             )

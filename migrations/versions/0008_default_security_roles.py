@@ -9,9 +9,18 @@ branch_labels = None
 depends_on = None
 
 _PERMISSION_KEYS = [
-    "secret:create", "secret:read", "secret:update", "secret:delete",
-    "artifact:create", "artifact:read", "artifact:update", "artifact:delete",
-    "task:submit", "task:read", "task:cancel", "outbox:read",
+    "secret:create",
+    "secret:read",
+    "secret:update",
+    "secret:delete",
+    "artifact:create",
+    "artifact:read",
+    "artifact:update",
+    "artifact:delete",
+    "task:submit",
+    "task:read",
+    "task:cancel",
+    "outbox:read",
 ]
 
 

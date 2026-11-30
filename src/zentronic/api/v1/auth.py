@@ -106,19 +106,29 @@ async def resolve_session(
         resolved = await container.identity.resolve_session_record(session, token=token)
         if resolved is not None:
             record, user = resolved
-            is_admin = await session.scalar(
-                select(Membership.id).where(
-                    Membership.user_id == user.id,
-                    Membership.role.in_(("admin", "security_admin")),
-                ).limit(1)
-            ) is not None
-            has_mfa = await session.scalar(
-                select(MFAFactor.id).where(
-                    MFAFactor.user_id == user.id,
-                    MFAFactor.factor_type == "totp",
-                    MFAFactor.confirmed_at.is_not(None),
-                ).limit(1)
-            ) is not None
+            is_admin = (
+                await session.scalar(
+                    select(Membership.id)
+                    .where(
+                        Membership.user_id == user.id,
+                        Membership.role.in_(("admin", "security_admin")),
+                    )
+                    .limit(1)
+                )
+                is not None
+            )
+            has_mfa = (
+                await session.scalar(
+                    select(MFAFactor.id)
+                    .where(
+                        MFAFactor.user_id == user.id,
+                        MFAFactor.factor_type == "totp",
+                        MFAFactor.confirmed_at.is_not(None),
+                    )
+                    .limit(1)
+                )
+                is not None
+            )
             if has_mfa and not record.mfa_verified:
                 raise HTTPException(status_code=403, detail="Additional authentication required")
             if is_admin and not has_mfa and not allow_mfa_setup:
@@ -213,10 +223,9 @@ async def login(
     mfa_setup_required = False
 
     async with session.begin():
-        if (
-            await container.throttle.is_locked(session, identifier=f"email:{identifier}")
-            or await container.throttle.is_locked(session, identifier=ip_identifier)
-        ):
+        if await container.throttle.is_locked(
+            session, identifier=f"email:{identifier}"
+        ) or await container.throttle.is_locked(session, identifier=ip_identifier):
             failure_status = status.HTTP_429_TOO_MANY_REQUESTS
         else:
             user = await container.identity.verify_credentials(
@@ -237,18 +246,21 @@ async def login(
                     request_id=getattr(request.state, "request_id", None),
                 )
                 failure_status = (
-                    status.HTTP_429_TOO_MANY_REQUESTS
-                    if locked
-                    else status.HTTP_401_UNAUTHORIZED
+                    status.HTTP_429_TOO_MANY_REQUESTS if locked else status.HTTP_401_UNAUTHORIZED
                 )
             else:
-                has_mfa = await session.scalar(
-                    select(MFAFactor.id).where(
-                        MFAFactor.user_id == user.id,
-                        MFAFactor.factor_type == "totp",
-                        MFAFactor.confirmed_at.is_not(None),
-                    ).limit(1)
-                ) is not None
+                has_mfa = (
+                    await session.scalar(
+                        select(MFAFactor.id)
+                        .where(
+                            MFAFactor.user_id == user.id,
+                            MFAFactor.factor_type == "totp",
+                            MFAFactor.confirmed_at.is_not(None),
+                        )
+                        .limit(1)
+                    )
+                    is not None
+                )
                 mfa_valid = not has_mfa
                 if has_mfa and container.mfa is not None:
                     if payload.totp_code:
@@ -280,12 +292,17 @@ async def login(
                         else status.HTTP_401_UNAUTHORIZED
                     )
                 else:
-                    is_admin = await session.scalar(
-                        select(Membership.id).where(
-                            Membership.user_id == user.id,
-                            Membership.role.in_(("admin", "security_admin")),
-                        ).limit(1)
-                    ) is not None
+                    is_admin = (
+                        await session.scalar(
+                            select(Membership.id)
+                            .where(
+                                Membership.user_id == user.id,
+                                Membership.role.in_(("admin", "security_admin")),
+                            )
+                            .limit(1)
+                        )
+                        is not None
+                    )
                     mfa_setup_required = is_admin and not has_mfa
                     if mfa_setup_required and container.mfa is None:
                         failure_status = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -320,9 +337,7 @@ async def login(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     if session_token is None or csrf_token is None:
         raise HTTPException(status_code=500, detail="Session creation failed")
-    set_session_cookies(
-        response, container, session_token=session_token, csrf_token=csrf_token
-    )
+    set_session_cookies(response, container, session_token=session_token, csrf_token=csrf_token)
     return {"authenticated": True, "mfa_setup_required": mfa_setup_required}
 
 
@@ -376,9 +391,7 @@ async def begin_totp_enrollment(
     secret = ""
     async with session.begin():
         try:
-            secret = await container.mfa.begin_totp_enrollment(
-                session, user_id=context.user.id
-            )
+            secret = await container.mfa.begin_totp_enrollment(session, user_id=context.user.id)
         except ValueError:
             enrollment_conflict = True
         if not enrollment_conflict:
@@ -425,10 +438,9 @@ async def confirm_totp_enrollment(
     replacement: str | None = None
     recovery_codes: tuple[str, ...] = ()
     async with session.begin():
-        if (
-            await container.throttle.is_locked(session, identifier=user_identifier)
-            or await container.throttle.is_locked(session, identifier=ip_identifier)
-        ):
+        if await container.throttle.is_locked(
+            session, identifier=user_identifier
+        ) or await container.throttle.is_locked(session, identifier=ip_identifier):
             raise HTTPException(status_code=429, detail="MFA enrollment is temporarily unavailable")
         try:
             recovery_codes = await container.mfa.confirm_totp_enrollment(
@@ -471,9 +483,7 @@ async def confirm_totp_enrollment(
         raise HTTPException(status_code=400, detail="Invalid enrollment code")
     if replacement is None:
         raise HTTPException(status_code=401, detail="Authentication required")
-    set_session_cookies(
-        response, container, session_token=replacement, csrf_token=new_csrf
-    )
+    set_session_cookies(response, container, session_token=replacement, csrf_token=new_csrf)
     return {"enabled": True, "recovery_codes": list(recovery_codes)}
 
 
@@ -489,12 +499,17 @@ async def disable_totp(
     context = await resolve_session(request, session)
     require_csrf(request, context)
     async with session.begin():
-        is_admin = await session.scalar(
-            select(Membership.id).where(
-                Membership.user_id == context.user.id,
-                Membership.role.in_(("admin", "security_admin")),
-            ).limit(1)
-        ) is not None
+        is_admin = (
+            await session.scalar(
+                select(Membership.id)
+                .where(
+                    Membership.user_id == context.user.id,
+                    Membership.role.in_(("admin", "security_admin")),
+                )
+                .limit(1)
+            )
+            is not None
+        )
     if is_admin:
         raise HTTPException(
             status_code=403,
@@ -504,24 +519,19 @@ async def disable_totp(
         raise HTTPException(status_code=503, detail="MFA encryption is not configured")
     throttle_identifier = f"mfa-disable:{context.user.id}"
     ip_identifier = (
-        f"mfa-disable-ip:{request.client.host}"
-        if request.client
-        else "mfa-disable-ip:unknown"
+        f"mfa-disable-ip:{request.client.host}" if request.client else "mfa-disable-ip:unknown"
     )
     async with session.begin():
-        if (
-            await container.throttle.is_locked(session, identifier=throttle_identifier)
-            or await container.throttle.is_locked(session, identifier=ip_identifier)
-        ):
+        if await container.throttle.is_locked(
+            session, identifier=throttle_identifier
+        ) or await container.throttle.is_locked(session, identifier=ip_identifier):
             raise HTTPException(status_code=429, detail="MFA management is temporarily unavailable")
     password_valid = await asyncio.to_thread(
         verify_password, payload.password, context.user.password_hash
     )
     if not password_valid:
         async with session.begin():
-            await container.throttle.record_failure(
-                session, identifier=throttle_identifier
-            )
+            await container.throttle.record_failure(session, identifier=throttle_identifier)
             await container.throttle.record_failure(session, identifier=ip_identifier)
             await container.audit.record(
                 session,
@@ -538,9 +548,7 @@ async def disable_totp(
         )
         if not disabled:
             disable_failed = True
-            await container.throttle.record_failure(
-                session, identifier=throttle_identifier
-            )
+            await container.throttle.record_failure(session, identifier=throttle_identifier)
             await container.throttle.record_failure(session, identifier=ip_identifier)
             await container.audit.record(
                 session,
@@ -552,9 +560,7 @@ async def disable_totp(
         else:
             await container.throttle.clear(session, identifier=throttle_identifier)
             await container.throttle.clear(session, identifier=ip_identifier)
-            await container.identity.revoke_all_sessions(
-                session, user_id=context.user.id
-            )
+            await container.identity.revoke_all_sessions(session, user_id=context.user.id)
             await container.audit.record(
                 session,
                 action="identity.mfa.disabled",
@@ -595,9 +601,7 @@ async def list_sessions(
         {
             "session_id": str(record.id),
             "created_at": record.created_at.isoformat(),
-            "last_seen_at": (
-                record.last_seen_at.isoformat() if record.last_seen_at else None
-            ),
+            "last_seen_at": (record.last_seen_at.isoformat() if record.last_seen_at else None),
             "expires_at": record.expires_at.isoformat(),
             "current": record.id == context.record.id,
         }
@@ -695,9 +699,7 @@ async def rotate_current_session(
             principal_id=context.user.id,
             request_id=getattr(request.state, "request_id", None),
         )
-    set_session_cookies(
-        response, container, session_token=replacement, csrf_token=csrf_token
-    )
+    set_session_cookies(response, container, session_token=replacement, csrf_token=csrf_token)
     return {"rotated": True}
 
 
@@ -716,16 +718,11 @@ async def request_password_reset(
         else "password-reset-ip:unknown"
     )
     async with session.begin():
-        locked = (
-            await container.throttle.is_locked(
-                session, identifier=f"password-reset:{email}"
-            )
-            or await container.throttle.is_locked(session, identifier=ip)
-        )
+        locked = await container.throttle.is_locked(
+            session, identifier=f"password-reset:{email}"
+        ) or await container.throttle.is_locked(session, identifier=ip)
         if not locked and container.secrets is not None:
-            await container.throttle.record_failure(
-                session, identifier=f"password-reset:{email}"
-            )
+            await container.throttle.record_failure(session, identifier=f"password-reset:{email}")
             await container.throttle.record_failure(session, identifier=ip)
             delivery = await container.recovery.issue(session, email=email)
             if delivery is not None:
@@ -742,9 +739,9 @@ async def request_password_reset(
                     event_id=event_id,
                     payload={
                         "recipient": recipient,
-                        "encrypted_token": base64.urlsafe_b64encode(
-                            encrypted_token
-                        ).decode("ascii"),
+                        "encrypted_token": base64.urlsafe_b64encode(encrypted_token).decode(
+                            "ascii"
+                        ),
                         "endpoint": (
                             f"{container.settings.public_base_url.rstrip('/')}"
                             "/api/v1/auth/password-reset/complete"
@@ -770,8 +767,7 @@ async def complete_password_reset(
     container = get_container(request)
     user_id = None
     token_identifier = (
-        "password-reset-token:"
-        + hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+        "password-reset-token:" + hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
     )
     ip_identifier = (
         f"password-reset-complete-ip:{request.client.host}"
@@ -779,10 +775,9 @@ async def complete_password_reset(
         else "password-reset-complete-ip:unknown"
     )
     async with session.begin():
-        if (
-            await container.throttle.is_locked(session, identifier=token_identifier)
-            or await container.throttle.is_locked(session, identifier=ip_identifier)
-        ):
+        if await container.throttle.is_locked(
+            session, identifier=token_identifier
+        ) or await container.throttle.is_locked(session, identifier=ip_identifier):
             raise HTTPException(
                 status_code=429,
                 detail="Password recovery is temporarily unavailable",
@@ -795,9 +790,7 @@ async def complete_password_reset(
             await container.throttle.clear(session, identifier=token_identifier)
             await container.throttle.clear(session, identifier=ip_identifier)
         else:
-            await container.throttle.record_failure(
-                session, identifier=token_identifier
-            )
+            await container.throttle.record_failure(session, identifier=token_identifier)
             await container.throttle.record_failure(session, identifier=ip_identifier)
         await container.audit.record(
             session,
@@ -822,19 +815,14 @@ async def issue_service_token(
     if container.token_policy is None:
         raise HTTPException(status_code=503, detail="Service token issuance is unavailable")
     ip_identifier = (
-        f"service-token-ip:{request.client.host}"
-        if request.client
-        else "service-token-ip:unknown"
+        f"service-token-ip:{request.client.host}" if request.client else "service-token-ip:unknown"
     )
     failure = False
     issued: tuple[str, int] | None = None
     async with session.begin():
-        if (
-            await container.throttle.is_locked(
-                session, identifier=f"service-client:{payload.client_id}"
-            )
-            or await container.throttle.is_locked(session, identifier=ip_identifier)
-        ):
+        if await container.throttle.is_locked(
+            session, identifier=f"service-client:{payload.client_id}"
+        ) or await container.throttle.is_locked(session, identifier=ip_identifier):
             failure = True
         else:
             issued = await container.service_identity.issue_token(
@@ -846,9 +834,7 @@ async def issue_service_token(
                 await container.throttle.record_failure(
                     session, identifier=f"service-client:{payload.client_id}"
                 )
-                await container.throttle.record_failure(
-                    session, identifier=ip_identifier
-                )
+                await container.throttle.record_failure(session, identifier=ip_identifier)
                 await container.audit.record(
                     session,
                     action="identity.service.token_exchange",

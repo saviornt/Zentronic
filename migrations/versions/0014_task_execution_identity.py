@@ -68,12 +68,8 @@ def downgrade() -> None:
     op.execute(
         "ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_delegated_scopes_array"
     )
-    op.execute(
-        "ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_execution_target"
-    )
-    op.execute(
-        "ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_single_initiator"
-    )
+    op.execute("ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_execution_target")
+    op.execute("ALTER TABLE platform_tasks DROP CONSTRAINT ck_platform_tasks_single_initiator")
     op.execute("ALTER TABLE platform_tasks DROP COLUMN delegated_scopes")
     op.execute("ALTER TABLE platform_tasks DROP COLUMN execution_target")
     op.execute("ALTER TABLE platform_tasks DROP COLUMN submitted_by_service_identity_id")

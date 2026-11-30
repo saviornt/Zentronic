@@ -88,38 +88,54 @@ async def _run() -> None:
                     )
                     await session.delete(secret)
                 await session.flush()
-                throttle_ids = select(AuthenticationThrottle.identifier_digest).where(
-                    AuthenticationThrottle.updated_at < retention_cutoff
-                ).limit(1000)
+                throttle_ids = (
+                    select(AuthenticationThrottle.identifier_digest)
+                    .where(AuthenticationThrottle.updated_at < retention_cutoff)
+                    .limit(1000)
+                )
                 throttles = await session.execute(
                     delete(AuthenticationThrottle).where(
                         AuthenticationThrottle.identifier_digest.in_(throttle_ids)
                     )
                 )
-                session_ids = select(AuthSession.id).where(
-                    (AuthSession.revoked_at < retention_cutoff)
-                    | (AuthSession.expires_at < retention_cutoff)
-                ).limit(1000)
+                session_ids = (
+                    select(AuthSession.id)
+                    .where(
+                        (AuthSession.revoked_at < retention_cutoff)
+                        | (AuthSession.expires_at < retention_cutoff)
+                    )
+                    .limit(1000)
+                )
                 sessions = await session.execute(
                     delete(AuthSession).where(AuthSession.id.in_(session_ids))
                 )
-                reset_ids = select(PasswordResetToken.id).where(
-                    (PasswordResetToken.used_at < retention_cutoff)
-                    | (PasswordResetToken.expires_at < retention_cutoff)
-                ).limit(1000)
+                reset_ids = (
+                    select(PasswordResetToken.id)
+                    .where(
+                        (PasswordResetToken.used_at < retention_cutoff)
+                        | (PasswordResetToken.expires_at < retention_cutoff)
+                    )
+                    .limit(1000)
+                )
                 reset_tokens = await session.execute(
                     delete(PasswordResetToken).where(PasswordResetToken.id.in_(reset_ids))
                 )
-                credential_ids = select(ServiceCredential.id).where(
-                    (ServiceCredential.revoked_at < retention_cutoff)
-                    | (ServiceCredential.expires_at < retention_cutoff)
-                ).limit(1000)
+                credential_ids = (
+                    select(ServiceCredential.id)
+                    .where(
+                        (ServiceCredential.revoked_at < retention_cutoff)
+                        | (ServiceCredential.expires_at < retention_cutoff)
+                    )
+                    .limit(1000)
+                )
                 credentials = await session.execute(
                     delete(ServiceCredential).where(ServiceCredential.id.in_(credential_ids))
                 )
-                recovery_ids = select(MFARecoveryCode.id).where(
-                    MFARecoveryCode.used_at < retention_cutoff
-                ).limit(1000)
+                recovery_ids = (
+                    select(MFARecoveryCode.id)
+                    .where(MFARecoveryCode.used_at < retention_cutoff)
+                    .limit(1000)
+                )
                 recovery_codes = await session.execute(
                     delete(MFARecoveryCode).where(MFARecoveryCode.id.in_(recovery_ids))
                 )

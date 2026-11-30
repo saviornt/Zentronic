@@ -46,6 +46,7 @@ def test_task_context_exposes_cooperative_cancellation() -> None:
 @pytest.mark.asyncio
 async def test_handler_registration_declares_required_scopes_and_targets() -> None:
     """The worker contract requires each handler to declare its execution authority."""
+
     async def handler(context: TaskExecutionContext, payload: dict[str, object]) -> None:
         context.require_scope("artifact:read")
 

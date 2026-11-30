@@ -40,10 +40,7 @@ class TokenPolicy:
             raise ValueError("JWT signing algorithm is not permitted")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", self.key_id):
             raise ValueError("A bounded signing key identifier is required")
-        if (
-            self.max_access_ttl <= timedelta(0)
-            or self.max_access_ttl > timedelta(minutes=15)
-        ):
+        if self.max_access_ttl <= timedelta(0) or self.max_access_ttl > timedelta(minutes=15):
             raise ValueError("Maximum access-token lifetime cannot exceed 15 minutes")
         if self.access_ttl <= timedelta(0) or self.access_ttl > self.max_access_ttl:
             raise ValueError("Access token lifetime is outside the configured maximum")
@@ -51,14 +48,11 @@ class TokenPolicy:
         if self.key_id not in keys:
             raise ValueError("The active signing key must exist in the verification key ring")
         if any(
-            not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", kid) or not key
-            for kid, key in keys.items()
+            not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", kid) or not key for kid, key in keys.items()
         ):
             raise ValueError("Verification key ring contains an invalid entry")
         if self.algorithm.startswith("HS"):
-            minimum_key_length = {"HS256": 32, "HS384": 48, "HS512": 64}[
-                self.algorithm
-            ]
+            minimum_key_length = {"HS256": 32, "HS384": 48, "HS512": 64}[self.algorithm]
             if len(self.signing_key.encode("utf-8")) < minimum_key_length:
                 raise ValueError("JWT HMAC signing key is too short")
             if keys[self.key_id] != self.signing_key:
@@ -69,9 +63,7 @@ class TokenPolicy:
             from cryptography.hazmat.primitives import serialization
 
             try:
-                serialization.load_pem_private_key(
-                    self.signing_key.encode("utf-8"), password=None
-                )
+                serialization.load_pem_private_key(self.signing_key.encode("utf-8"), password=None)
                 for public_key_pem in keys.values():
                     serialization.load_pem_public_key(public_key_pem.encode("utf-8"))
             except (TypeError, ValueError) as exc:

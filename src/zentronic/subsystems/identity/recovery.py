@@ -57,9 +57,7 @@ class PasswordResetService:
         await session.flush()
         return user.email, token
 
-    async def consume(
-        self, session: AsyncSession, *, token: str, new_password: str
-    ) -> User | None:
+    async def consume(self, session: AsyncSession, *, token: str, new_password: str) -> User | None:
         """Atomically consume a valid token, replace the hash, and revoke all sessions."""
         if not 32 <= len(token) <= 128:
             return None

@@ -63,14 +63,10 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
         )
         if settings.environment == "production" and secrets is None:
             raise ValueError("ZENTRONIC_SECRETS_MASTER_KEY is required in production")
-        session_factory = async_sessionmaker(
-            engine, expire_on_commit=False, autoflush=False
-        )
+        session_factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         identity = IdentityService(
             idle_timeout=timedelta(seconds=settings.session_idle_timeout_seconds),
-            absolute_timeout=timedelta(
-                seconds=settings.session_absolute_timeout_seconds
-            ),
+            absolute_timeout=timedelta(seconds=settings.session_absolute_timeout_seconds),
         )
         authorization = PersistentAuthorizationService()
         audit = AuditService()
@@ -81,8 +77,7 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             else None
         )
         verification_keys = {
-            key_id: key.get_secret_value()
-            for key_id, key in settings.jwt_verification_keys.items()
+            key_id: key.get_secret_value() for key_id, key in settings.jwt_verification_keys.items()
         }
         if signing_key is not None and settings.jwt_algorithm.startswith("HS"):
             verification_keys.setdefault(settings.jwt_active_key_id, signing_key)

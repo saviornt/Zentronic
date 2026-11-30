@@ -10,9 +10,7 @@ depends_on = None
 
 def upgrade() -> None:
     """Allow null organization ownership for platform-level events only."""
-    op.execute(
-        "ALTER TABLE platform_outbox_events ALTER COLUMN organization_id DROP NOT NULL"
-    )
+    op.execute("ALTER TABLE platform_outbox_events ALTER COLUMN organization_id DROP NOT NULL")
 
 
 def downgrade() -> None:
@@ -31,6 +29,4 @@ def downgrade() -> None:
         $$
         """
     )
-    op.execute(
-        "ALTER TABLE platform_outbox_events ALTER COLUMN organization_id SET NOT NULL"
-    )
+    op.execute("ALTER TABLE platform_outbox_events ALTER COLUMN organization_id SET NOT NULL")

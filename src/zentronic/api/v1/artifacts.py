@@ -37,8 +37,9 @@ async def create_artifact(
                 principal,
                 name=artifact_name,
                 chunks=request.stream(),
-                media_type=request.headers.get("content-type", "application/octet-stream")
-                .split(";")[0],
+                media_type=request.headers.get("content-type", "application/octet-stream").split(
+                    ";"
+                )[0],
             )
             storage_key = version.storage_key
     except AuthorizationDenied as exc:
@@ -79,8 +80,9 @@ async def add_artifact_version(
                 principal,
                 artifact_id=artifact_id,
                 chunks=request.stream(),
-                media_type=request.headers.get("content-type", "application/octet-stream")
-                .split(";")[0],
+                media_type=request.headers.get("content-type", "application/octet-stream").split(
+                    ";"
+                )[0],
             )
             storage_key = version.storage_key
     except AuthorizationDenied as exc:
@@ -151,9 +153,7 @@ async def delete_artifact(
     principal = Principal(context.user.id, organization_id)
     async with session.begin():
         try:
-            await container.artifact_service.delete(
-                session, principal, artifact_id=artifact_id
-            )
+            await container.artifact_service.delete(session, principal, artifact_id=artifact_id)
         except AuthorizationDenied as exc:
             raise HTTPException(status_code=403, detail="Operation not authorized") from exc
         except KeyError as exc:

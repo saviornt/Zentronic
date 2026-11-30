@@ -206,9 +206,7 @@ class ArtifactService:
         versions = list(
             (
                 await session.scalars(
-                    select(ArtifactVersion).where(
-                        ArtifactVersion.artifact_id.in_(artifact_ids)
-                    )
+                    select(ArtifactVersion).where(ArtifactVersion.artifact_id.in_(artifact_ids))
                 )
             ).all()
         )

@@ -30,9 +30,7 @@ def _load_handlers() -> dict[str, TaskHandlerRegistration]:
         and isinstance(registration, TaskHandlerRegistration)
         for name, registration in handlers.items()
     ):
-        raise TypeError(
-            "Task handler factory must return named TaskHandlerRegistration values"
-        )
+        raise TypeError("Task handler factory must return named TaskHandlerRegistration values")
     return handlers
 
 
@@ -45,9 +43,7 @@ async def _run() -> None:
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stop_event.set)
-    worker_id = os.environ.get(
-        "ZENTRONIC_WORKER_ID", f"{socket.gethostname()}-{uuid4().hex[:16]}"
-    )
+    worker_id = os.environ.get("ZENTRONIC_WORKER_ID", f"{socket.gethostname()}-{uuid4().hex[:16]}")
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     worker = TaskWorker(factory, _load_handlers(), worker_id=worker_id)
     try:

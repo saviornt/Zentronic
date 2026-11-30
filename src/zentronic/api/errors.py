@@ -51,9 +51,7 @@ def _error(
     )
 
 
-async def http_exception_handler(
-    request: Request, exc: StarletteHTTPException
-) -> JSONResponse:
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     """Translate expected HTTP failures into the platform error contract."""
     detail = exc.detail if isinstance(exc.detail, str) else "The request could not be completed."
     return _error(

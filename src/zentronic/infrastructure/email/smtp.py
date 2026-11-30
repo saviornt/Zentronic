@@ -40,9 +40,7 @@ class SMTPEmailSender:
 
     async def send(self, *, recipient: str, subject: str, body: str) -> None:
         """Deliver a text-only message without blocking the API event loop."""
-        await asyncio.to_thread(
-            self._send_sync, recipient=recipient, subject=subject, body=body
-        )
+        await asyncio.to_thread(self._send_sync, recipient=recipient, subject=subject, body=body)
 
     def _send_sync(self, *, recipient: str, subject: str, body: str) -> None:
         message = EmailMessage()

@@ -45,7 +45,8 @@ class PersistentAuthorizationService:
 
         now = datetime.now(UTC)
         direct_grant = await session.scalar(
-            select(SubjectGrant.id).where(
+            select(SubjectGrant.id)
+            .where(
                 SubjectGrant.organization_id == principal.organization_id,
                 SubjectGrant.subject_id == principal.user_id,
                 SubjectGrant.action == action,
@@ -56,7 +57,8 @@ class PersistentAuthorizationService:
                 ),
                 SubjectGrant.revoked_at.is_(None),
                 or_(SubjectGrant.expires_at.is_(None), SubjectGrant.expires_at > now),
-            ).limit(1)
+            )
+            .limit(1)
         )
         if direct_grant is not None:
             return

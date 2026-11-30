@@ -16,9 +16,7 @@ def configure_tracing(settings: Settings) -> Callable[[], None] | None:
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
     except ImportError as exc:
-        raise RuntimeError(
-            "Install the 'observability' extra to enable OTLP trace export"
-        ) from exc
+        raise RuntimeError("Install the 'observability' extra to enable OTLP trace export") from exc
 
     headers: dict[str, str] = {}
     if settings.otlp_headers is not None:
@@ -28,9 +26,7 @@ def configure_tracing(settings: Settings) -> Callable[[], None] | None:
                 raise ValueError("OTLP headers must use comma-separated key=value pairs")
             headers[key.strip()] = value.strip()
 
-    provider = TracerProvider(
-        resource=Resource.create({"service.name": "zentronic-platform"})
-    )
+    provider = TracerProvider(resource=Resource.create({"service.name": "zentronic-platform"}))
     exporter = OTLPSpanExporter(endpoint=settings.otlp_endpoint, headers=headers or None)
     provider.add_span_processor(BatchSpanProcessor(exporter))
     trace.set_tracer_provider(provider)

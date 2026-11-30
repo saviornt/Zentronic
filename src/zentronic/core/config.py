@@ -89,7 +89,7 @@ class Settings(BaseSettings):
         "smtp_username",
         "otlp_endpoint",
         "secrets_legacy_key_id",
-        mode="before"
+        mode="before",
     )
     @classmethod
     def empty_optional_strings_are_unset(cls, value: object) -> object:
@@ -124,19 +124,12 @@ class Settings(BaseSettings):
         if (
             not self.secrets_master_key_id
             or len(self.secrets_master_key_id) > 32
-            or any(
-                not (char.isalnum() or char in "_-")
-                for char in self.secrets_master_key_id
-            )
+            or any(not (char.isalnum() or char in "_-") for char in self.secrets_master_key_id)
         ):
             raise ValueError("Secrets master key ID must be a bounded identifier")
         if self.secrets_legacy_key_id is not None:
-            if (
-                len(self.secrets_legacy_key_id) > 32
-                or any(
-                    not (char.isalnum() or char in "_-")
-                    for char in self.secrets_legacy_key_id
-                )
+            if len(self.secrets_legacy_key_id) > 32 or any(
+                not (char.isalnum() or char in "_-") for char in self.secrets_legacy_key_id
             ):
                 raise ValueError("Legacy secrets key ID is invalid")
             if (
@@ -172,15 +165,12 @@ class Settings(BaseSettings):
             raise ValueError("Session cookie name must be a valid cookie token")
         if not self.jwt_issuer or not self.jwt_audience or not self.jwt_active_key_id:
             raise ValueError("JWT issuer, audience, and active key ID are required")
-        if (
-            len(self.jwt_active_key_id) > 64
-            or any(not (char.isalnum() or char in "_-") for char in self.jwt_active_key_id)
+        if len(self.jwt_active_key_id) > 64 or any(
+            not (char.isalnum() or char in "_-") for char in self.jwt_active_key_id
         ):
             raise ValueError("JWT active key ID is invalid")
         if self.jwt_signing_key is not None and self.jwt_algorithm.startswith("HS"):
-            minimum_key_length = {"HS256": 32, "HS384": 48, "HS512": 64}[
-                self.jwt_algorithm
-            ]
+            minimum_key_length = {"HS256": 32, "HS384": 48, "HS512": 64}[self.jwt_algorithm]
             if len(self.jwt_signing_key.get_secret_value().encode("utf-8")) < minimum_key_length:
                 raise ValueError(
                     f"{self.jwt_algorithm} signing keys must contain at least "

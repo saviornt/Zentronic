@@ -73,8 +73,7 @@ class PostgresTaskQueue:
         def contains_sensitive_key(value: object) -> bool:
             if isinstance(value, dict):
                 return any(
-                    str(key).casefold() in _SENSITIVE_KEYS
-                    or contains_sensitive_key(child)
+                    str(key).casefold() in _SENSITIVE_KEYS or contains_sensitive_key(child)
                     for key, child in value.items()
                 )
             if isinstance(value, list):
@@ -115,11 +114,7 @@ class PostgresTaskQueue:
             "max_attempts": max_attempts,
         }
         if idempotency_key is None:
-            task_values = {
-                key: value
-                for key, value in values.items()
-                if key != "idempotency_key"
-            }
+            task_values = {key: value for key, value in values.items() if key != "idempotency_key"}
             task = TaskRecord(**task_values)
             session.add(task)
             await session.flush()
@@ -226,14 +221,17 @@ class PostgresTaskQueue:
             harness_id = UUID(raw_id)
         except ValueError:
             return False
-        return await session.scalar(
-            select(HarnessIdentity.id).where(
-                HarnessIdentity.id == harness_id,
-                HarnessIdentity.organization_id == organization_id,
-                HarnessIdentity.is_active.is_(True),
-                HarnessIdentity.revoked_at.is_(None),
+        return (
+            await session.scalar(
+                select(HarnessIdentity.id).where(
+                    HarnessIdentity.id == harness_id,
+                    HarnessIdentity.organization_id == organization_id,
+                    HarnessIdentity.is_active.is_(True),
+                    HarnessIdentity.revoked_at.is_(None),
+                )
             )
-        ) is not None
+            is not None
+        )
 
     async def cancellation_requested(
         self,

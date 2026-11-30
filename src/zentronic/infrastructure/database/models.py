@@ -57,9 +57,7 @@ class TaskRecord(Base):
     submitted_by_service_identity_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("platform_service_identities.id")
     )
-    execution_target: Mapped[str] = mapped_column(
-        String(200), nullable=False, default="platform"
-    )
+    execution_target: Mapped[str] = mapped_column(String(200), nullable=False, default="platform")
     delegated_scopes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     task_type: Mapped[str] = mapped_column(String(160), nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
@@ -138,9 +136,7 @@ class ProcessedEvent(Base):
 
     __tablename__ = "platform_processed_events"
     __table_args__ = (
-        UniqueConstraint(
-            "consumer_name", "event_id", name="uq_platform_processed_consumer_event"
-        ),
+        UniqueConstraint("consumer_name", "event_id", name="uq_platform_processed_consumer_event"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)

@@ -10,9 +10,7 @@ depends_on = None
 
 def upgrade() -> None:
     """Persist cancellation intent separately from terminal task state."""
-    op.execute(
-        "ALTER TABLE platform_tasks ADD COLUMN cancel_requested_at TIMESTAMPTZ"
-    )
+    op.execute("ALTER TABLE platform_tasks ADD COLUMN cancel_requested_at TIMESTAMPTZ")
 
 
 def downgrade() -> None:

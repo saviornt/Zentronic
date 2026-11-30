@@ -14,15 +14,11 @@ PASSWORD_RESET_EVENT = "identity.password_reset.email"  # noqa: S105 - event dis
 class SMTPOutboxTransport:
     """Decrypt one-time tokens only in the delivery process, never in the outbox row."""
 
-    def __init__(
-        self, sender: SMTPEmailSender, encryption: LocalEncryptedSecrets
-    ) -> None:
+    def __init__(self, sender: SMTPEmailSender, encryption: LocalEncryptedSecrets) -> None:
         self._sender = sender
         self._encryption = encryption
 
-    async def publish(
-        self, *, event_id: UUID, event_type: str, payload: dict[str, object]
-    ) -> None:
+    async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
         """Deliver supported event types; unsupported types fail closed."""
         if event_type != PASSWORD_RESET_EVENT:
             raise ValueError("No SMTP handler is registered for this event type")

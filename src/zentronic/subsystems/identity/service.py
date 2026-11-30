@@ -120,9 +120,7 @@ class IdentityService:
         )
         return result.rowcount == 1
 
-    async def revoke_all_sessions(
-        self, session: AsyncSession, *, user_id: UUID
-    ) -> int:
+    async def revoke_all_sessions(self, session: AsyncSession, *, user_id: UUID) -> int:
         """Revoke every active session for a user, including sessions on other devices."""
         result = await session.execute(
             update(AuthSession)

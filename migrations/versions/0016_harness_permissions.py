@@ -8,7 +8,7 @@ down_revision = "0015_harness_identity"
 branch_labels = None
 depends_on = None
 
-_PERMISSION_KEYS = ["harness:create","harness:read","harness:revoke"]
+_PERMISSION_KEYS = ["harness:create", "harness:read", "harness:revoke"]
 
 
 def upgrade() -> None:

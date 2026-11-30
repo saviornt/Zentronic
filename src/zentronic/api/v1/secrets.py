@@ -140,9 +140,7 @@ async def delete_secret(
     principal = Principal(context.user.id, organization_id)
     async with session.begin():
         try:
-            await container.secret_service.delete(
-                session, principal, secret_id=secret_id
-            )
+            await container.secret_service.delete(session, principal, secret_id=secret_id)
         except AuthorizationDenied as exc:
             raise HTTPException(status_code=403, detail="Operation not authorized") from exc
         except KeyError as exc:

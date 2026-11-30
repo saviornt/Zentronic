@@ -130,7 +130,8 @@ class TaskSubmissionService:
         if "task:submit" not in principal.scopes:
             raise AuthorizationDenied("The service token lacks task:submit")
         identity = await session.scalar(
-            select(ServiceIdentity.id).where(
+            select(ServiceIdentity.id)
+            .where(
                 ServiceIdentity.id == principal.service_identity_id,
                 ServiceIdentity.organization_id == principal.organization_id,
                 ServiceIdentity.is_active.is_(True),

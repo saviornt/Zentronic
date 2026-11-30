@@ -59,13 +59,9 @@ async def test_session_rotation_preserves_absolute_expiry() -> None:
                 mfa_verified=True,
             )
             assert replacement is not None
-            replacement_digest = hashlib.sha256(
-                replacement.encode("utf-8")
-            ).hexdigest()
+            replacement_digest = hashlib.sha256(replacement.encode("utf-8")).hexdigest()
             rotated = await session.scalar(
-                select(AuthSession).where(
-                    AuthSession.token_digest == replacement_digest
-                )
+                select(AuthSession).where(AuthSession.token_digest == replacement_digest)
             )
             assert rotated is not None
             assert rotated.expires_at == original_expiry

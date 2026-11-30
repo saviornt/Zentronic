@@ -1,6 +1,5 @@
 """Bearer-token authentication for non-human service principals."""
 
-
 import jwt
 from uuid import UUID
 from fastapi import HTTPException, Request

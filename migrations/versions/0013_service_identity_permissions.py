@@ -9,8 +9,10 @@ branch_labels = None
 depends_on = None
 
 _PERMISSION_KEYS = [
-    "service_identity:create", "service_identity:read",
-    "service_identity:rotate", "service_identity:revoke",
+    "service_identity:create",
+    "service_identity:read",
+    "service_identity:rotate",
+    "service_identity:revoke",
 ]
 
 

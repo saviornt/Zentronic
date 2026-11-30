@@ -57,8 +57,10 @@ class ServiceIdentityService:
         if not 1 <= credential_lifetime_days <= 365:
             raise ValueError("Credential lifetime must be between 1 and 365 days")
         normalized_scopes = sorted(set(scopes))
-        if not normalized_scopes or len(normalized_scopes) > 100 or any(
-            not _SCOPE.fullmatch(scope) for scope in normalized_scopes
+        if (
+            not normalized_scopes
+            or len(normalized_scopes) > 100
+            or any(not _SCOPE.fullmatch(scope) for scope in normalized_scopes)
         ):
             raise ValueError("Service scopes must be bounded resource:action keys")
         duplicate = await session.scalar(
@@ -258,9 +260,7 @@ class ServiceIdentityService:
         )
         credential, identity = result.one_or_none() or (None, None)
         candidate_digest = self._digest(client_secret)
-        expected_digest = (
-            credential.secret_digest if credential is not None else self._dummy_digest
-        )
+        expected_digest = credential.secret_digest if credential is not None else self._dummy_digest
         valid = hmac.compare_digest(candidate_digest, expected_digest)
         if not valid or credential is None or identity is None:
             return None

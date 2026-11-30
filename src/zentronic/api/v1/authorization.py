@@ -91,9 +91,7 @@ async def list_roles(
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> list[dict[str, object]]:
     """List organization roles and their registered permissions."""
-    context = await require_organization_admin(
-        request, session, organization_id=organization_id
-    )
+    context = await require_organization_admin(request, session, organization_id=organization_id)
     del context
     async with session.begin():
         roles = list(
@@ -141,9 +139,7 @@ async def create_role(
 ) -> dict[str, str]:
     """Create an organization-scoped role and its canonical permission links."""
     container = get_container(request)
-    context = await require_organization_admin(
-        request, session, organization_id=organization_id
-    )
+    context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     if any(not _PERMISSION_KEY.fullmatch(key) for key in payload.permissions):
         raise HTTPException(status_code=422, detail="Invalid permission key")
@@ -175,9 +171,7 @@ async def create_role(
                     status_code=422,
                     detail=f"Permission is not registered: {permission_key}",
                 )
-            session.add(
-                SecurityRolePermission(role_id=role.id, permission_id=permission.id)
-            )
+            session.add(SecurityRolePermission(role_id=role.id, permission_id=permission.id))
         await container.audit.record(
             session,
             action="authorization.role.created",
@@ -198,9 +192,7 @@ async def assign_role(
 ) -> dict[str, bool]:
     """Assign a role only when both membership and role belong to the same organization."""
     container = get_container(request)
-    context = await require_organization_admin(
-        request, session, organization_id=organization_id
-    )
+    context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     async with session.begin():
         membership = await session.scalar(
@@ -250,9 +242,7 @@ async def revoke_role_assignment(
 ) -> None:
     """Revoke an organization role assignment without affecting other tenants."""
     container = get_container(request)
-    context = await require_organization_admin(
-        request, session, organization_id=organization_id
-    )
+    context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     async with session.begin():
         assignment = await session.scalar(
@@ -288,9 +278,7 @@ async def list_grants(
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> list[dict[str, object]]:
     """List active and revoked direct grants for the selected organization."""
-    context = await require_organization_admin(
-        request, session, organization_id=organization_id
-    )
+    context = await require_organization_admin(request, session, organization_id=organization_id)
     del context
     async with session.begin():
         grants = list(
@@ -326,9 +314,7 @@ async def create_grant(
 ) -> dict[str, str]:
     """Create a bounded direct grant for a subject in the current organization."""
     container = get_container(request)
-    context = await require_organization_admin(
-        request, session, organization_id=organization_id
-    )
+    context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     if payload.expires_at is not None and payload.expires_at.tzinfo is None:
         raise HTTPException(status_code=422, detail="Grant expiry must include a timezone")
@@ -343,8 +329,7 @@ async def create_grant(
             raise HTTPException(status_code=404, detail="Organization member not found")
         permission = await session.scalar(
             select(SecurityPermission.id).where(
-                SecurityPermission.permission_key
-                == f"{payload.resource_type}:{payload.action}"
+                SecurityPermission.permission_key == f"{payload.resource_type}:{payload.action}"
             )
         )
         if permission is None:
@@ -379,9 +364,7 @@ async def revoke_grant(
 ) -> None:
     """Revoke a direct grant without deleting its audit history."""
     container = get_container(request)
-    context = await require_organization_admin(
-        request, session, organization_id=organization_id
-    )
+    context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     async with session.begin():
         grant = await session.scalar(
