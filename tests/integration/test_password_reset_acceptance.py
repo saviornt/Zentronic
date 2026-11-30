@@ -86,14 +86,13 @@ async def test_password_reset_delivery_is_encrypted_one_time_and_revokes_session
                     context=f"zentronic:outbox:{event.id}".encode("ascii"),
                 ).decode("ascii")
                 reset_record = await session.scalar(
-                    select(PasswordResetToken).where(
-                        PasswordResetToken.user_id == user.id
-                    )
+                    select(PasswordResetToken).where(PasswordResetToken.user_id == user.id)
                 )
                 assert reset_record is not None
-                assert reset_record.token_digest == hashlib.sha256(
-                    raw_token.encode("utf-8")
-                ).hexdigest()
+                assert (
+                    reset_record.token_digest
+                    == hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+                )
                 assert raw_token not in str(event.payload)
                 assert raw_token not in reset_record.token_digest
 
