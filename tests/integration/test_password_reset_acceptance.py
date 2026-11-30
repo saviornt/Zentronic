@@ -80,7 +80,7 @@ async def test_password_reset_delivery_is_encrypted_one_time_and_revokes_session
                 ciphertext = base64.b64decode(
                     encrypted_token.encode("ascii"), altchars=b"-_", validate=True
                 )
-                raw_token = container.secrets.decrypt(
+                assert container.secrets is not None\n                raw_token = container.secrets.decrypt(
                     ciphertext,
                     context=f"zentronic:outbox:{event.id}".encode("ascii"),
                 ).decode("ascii")
