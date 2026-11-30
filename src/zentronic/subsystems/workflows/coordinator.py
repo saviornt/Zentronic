@@ -8,7 +8,6 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.database.models_identity import Organization
 from zentronic.infrastructure.database.models_workflows import (
     WorkflowExecutionEventRecord,
     WorkflowExecutionRecord,
@@ -153,10 +152,13 @@ class WorkflowExecutionCoordinator:
         if idempotency_key is not None:
             if not idempotency_key or len(idempotency_key) > 255:
                 raise ValueError("Idempotency key must contain 1-255 characters")
-            await session.scalar(
-                select(Organization.id)
-                .where(Organization.id == principal.organization_id)
-                .with_for_update()
+            lock_key = (
+                f"workflow-execution:{principal.organization_id}:{idempotency_key}"
+            )
+            await session.execute(
+                select(
+                    func.pg_advisory_xact_lock(func.hashtextextended(lock_key, 0))
+                )
             )
             existing = await session.scalar(
                 select(WorkflowExecutionRecord).where(
