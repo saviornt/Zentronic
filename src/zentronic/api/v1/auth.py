@@ -8,6 +8,7 @@ import secrets
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from urllib.parse import quote
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
@@ -17,6 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from zentronic.bootstrap.container import ApplicationContainer
 from zentronic.infrastructure.database.models_identity import AuthSession, Membership, User
 from zentronic.infrastructure.database.models_security import MFAFactor
+from zentronic.infrastructure.email.outbox import PASSWORD_RESET_EVENT
+from zentronic.infrastructure.events.outbox import Outbox
 from zentronic.infrastructure.security.passwords import verify_password
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
