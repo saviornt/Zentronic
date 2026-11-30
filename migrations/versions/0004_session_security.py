@@ -17,7 +17,11 @@ def upgrade() -> None:
         "ALTER TABLE authentication_sessions ADD COLUMN mfa_verified BOOLEAN NOT NULL DEFAULT FALSE"
     )
     op.execute(
-        "UPDATE authentication_sessions SET idle_expires_at = expires_at WHERE idle_expires_at IS NULL"
+        """
+        UPDATE authentication_sessions
+        SET idle_expires_at = expires_at
+        WHERE idle_expires_at IS NULL
+        """
     )
 
 
