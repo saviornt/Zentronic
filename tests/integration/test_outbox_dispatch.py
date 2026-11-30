@@ -27,9 +27,7 @@ class FailOnceTransport:
     def __init__(self) -> None:
         self.calls = 0
 
-    async def publish(
-        self, *, event_id: UUID, event_type: str, payload: dict[str, object]
-    ) -> None:
+    async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
         self.calls += 1
         if self.calls == 1:
             raise RuntimeError("temporary transport failure")
@@ -127,9 +125,7 @@ class BlockingTransport:
         self.release = asyncio.Event()
         self.calls = 0
 
-    async def publish(
-        self, *, event_id: UUID, event_type: str, payload: dict[str, object]
-    ) -> None:
+    async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
         self.calls += 1
         self.started.set()
         await self.release.wait()
