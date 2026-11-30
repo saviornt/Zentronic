@@ -62,8 +62,9 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(t
                 password=old_password,
             )
 
+        client_ip = f"198.51.100.{(uuid4().int % 254) + 1}"
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app),
+            transport=httpx.ASGITransport(app=app, client=(client_ip, 12345)),
             base_url="http://zentronic.test",
         ) as client:
             login = await client.post(
