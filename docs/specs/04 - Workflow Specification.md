@@ -1513,7 +1513,7 @@ The initial Workflow subsystem will be considered functionally acceptable when:
 |---|---|
 | Platform Architecture Specification | Defines overall platform architecture and subsystem boundaries |
 | Universal Component Specification | Defines component identity, installation, and invocation contracts |
-| Data Plane Specification | Stores workflow definitions, execution artifacts, and persistent data |
+| Data Plane Specification | Stores artifact contents and governed data resources referenced by workflows |
 | Model Specification | Defines model invocation and model profile contracts |
 | Security Specification | Defines identity, authorization, secret handling, and audit requirements |
 
