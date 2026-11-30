@@ -13,7 +13,11 @@ from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 from zentronic.infrastructure.database.models_identity import Organization
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
-from zentronic.infrastructure.tasks.worker import (\n    TaskExecutionContext,\n    TaskHandlerRegistration,\n    TaskWorker,\n)
+from zentronic.infrastructure.tasks.worker import (
+    TaskExecutionContext,
+    TaskHandlerRegistration,
+    TaskWorker,
+)
 
 
 pytestmark = pytest.mark.skipif(
@@ -31,7 +35,9 @@ async def test_platform_worker_executes_records_attempts_and_retries() -> None:
     calls = 0
     observed: list[tuple[int, dict[str, object]]] = []
 
-    async def handler(\n        context: TaskExecutionContext, payload: dict[str, object]\n    ) -> None:
+    async def handler(
+        context: TaskExecutionContext, payload: dict[str, object]
+    ) -> None:
         nonlocal calls
         calls += 1
         observed.append((context.attempt_number, payload))
@@ -59,7 +65,8 @@ async def test_platform_worker_executes_records_attempts_and_retries() -> None:
             )
             task_id = task.id
 
-        assert task_id is not None\n        assert await worker.run_once() is True
+        assert task_id is not None
+        assert await worker.run_once() is True
         async with factory() as session, session.begin():
             task = await session.get(TaskRecord, task_id)
             assert task is not None
