@@ -62,7 +62,8 @@ async def create_secret(
             raise HTTPException(status_code=409, detail="Secret could not be created") from exc
     if denied:
         raise HTTPException(status_code=403, detail="Operation not authorized")
-    assert record is not None
+    if record is None:
+        raise HTTPException(status_code=500, detail="Secret creation did not complete")
     return {"secret_id": str(record.id), "name": record.name, "version": record.version}
 
 
@@ -102,7 +103,8 @@ async def read_secret(
         raise HTTPException(status_code=404, detail="Secret not found")
     if integrity_failed:
         raise HTTPException(status_code=500, detail="Secret integrity check failed")
-    assert record is not None and value is not None
+    if record is None or value is None:
+        raise HTTPException(status_code=500, detail="Secret read did not complete")
     return {
         "secret_id": str(record.id),
         "name": record.name,
@@ -147,7 +149,8 @@ async def update_secret(
         raise HTTPException(status_code=403, detail="Operation not authorized")
     if not_found:
         raise HTTPException(status_code=404, detail="Secret not found")
-    assert record is not None
+    if record is None:
+        raise HTTPException(status_code=500, detail="Secret update did not complete")
     return {"secret_id": str(record.id), "name": record.name, "version": record.version}
 
 
