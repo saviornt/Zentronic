@@ -47,6 +47,7 @@ async def test_platform_worker_executes_records_attempts_and_retries() -> None:
         {"acceptance.retry": TaskHandlerRegistration(handler, required_scopes=())},
         worker_id=f"acceptance-{uuid4()}",
         lease_seconds=15,
+        organization_id=organization.id,
     )
     task_id: UUID | None = None
     try:
