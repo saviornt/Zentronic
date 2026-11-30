@@ -55,7 +55,7 @@ These responsibilities apply continuously and must be completed for each affecte
 
 ## 3. Phase 1 — Platform Foundation
 
-<badge color="success">Repository implementation accepted</badge>
+**Status: Repository implementation accepted.**
 
 **Objective:** Establish the runnable, secure, modular platform foundation, including identity, persistence, shared infrastructure contracts, durable task delivery, and event/outbox primitives.
 
