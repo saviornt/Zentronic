@@ -51,6 +51,8 @@ async def test_application_startup_shutdown_and_database_persistence(tmp_path, m
             assert live.json() == {"status": "alive"}
             assert ready.status_code == 200
             assert ready.json()["checks"]["database"] == "available"
+            assert ready.json()["checks"]["subsystems"] == "healthy"
+            assert ready.json()["subsystems"]["artifact_storage"]["healthy"] is True
 
             async def unhealthy_subsystems():
                 return {"identity": {"state": "degraded", "healthy": False}}
