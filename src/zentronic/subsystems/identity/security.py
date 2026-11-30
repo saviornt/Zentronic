@@ -70,13 +70,16 @@ class AuthenticationThrottleService:
             (reset, 1),
             else_=AuthenticationThrottle.failures + 1,
         )
-        statement = pg_insert(AuthenticationThrottle).values(
-            identifier_digest=digest,
-            failures=1,
-            window_started_at=now,
-            locked_until=None,
-            updated_at=now,
-        ).on_conflict_do_update(
+        statement = (
+            pg_insert(AuthenticationThrottle)
+            .values(
+                identifier_digest=digest,
+                failures=1,
+                window_started_at=now,
+                locked_until=None,
+                updated_at=now,
+            )
+            .on_conflict_do_update(
             index_elements=[AuthenticationThrottle.identifier_digest],
             set_={
                 "failures": next_failures,
@@ -90,7 +93,9 @@ class AuthenticationThrottleService:
                 ),
                 "updated_at": now,
             },
-        ).returning(AuthenticationThrottle.locked_until)
+            )
+            .returning(AuthenticationThrottle.locked_until)
+        )
         locked_until = await session.scalar(statement)
         return locked_until is not None and locked_until > now
 
