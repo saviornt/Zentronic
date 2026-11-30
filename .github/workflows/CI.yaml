@@ -77,7 +77,7 @@ jobs:
       - name: Compile Python
         run: uv run --locked python -m compileall -q src migrations tests
       - name: Verify Ruff formatting
-        run: uv run --locked ruff format --check src migrations tests
+        run: uv run --locked ruff format --check --diff src migrations tests
       - name: Ruff lint
         run: uv run --locked ruff check src migrations tests
       - name: Strict type checking
@@ -396,6 +396,9 @@ jobs:
       - name: Verify combined reference deployment recovery
         run: bash scripts/reference_postgres_recovery.sh
       - name: Run tests
+        env:
+          ZENTRONIC_REFERENCE_INGRESS: "1"
+          ZENTRONIC_REFERENCE_METRICS: "1"
         run: uv run --locked pytest -q
       - name: Bandit
         run: uv run --locked bandit -r src migrations -ll

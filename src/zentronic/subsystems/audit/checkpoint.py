@@ -36,7 +36,20 @@ def _public_key_fingerprint(key: Ed25519PublicKey) -> str:
 
 
 def create_signed_export(events: list[Any], private_key_pem: bytes) -> dict[str, Any]:
-    """Build a complete event export anchored by an Ed25519-signed chain checkpoint."""
+    """Build a complete event export anchored by an Ed25519-signed chain checkpoint.
+
+    Args:
+        events: Complete persisted audit history, sorted by this function.
+        private_key_pem: Operator-controlled unencrypted Ed25519 PEM signing key.
+
+    Returns:
+        JSON-compatible export containing the events, checkpoint and signature.
+
+    Raises:
+        ValueError: If the key is invalid or chain integrity verification fails.
+        TypeError: If an encrypted key requires an unsupported password.
+
+    """
     private_key = serialization.load_pem_private_key(private_key_pem, password=None)
     if not isinstance(private_key, Ed25519PrivateKey):
         raise ValueError("Audit checkpoint signing key must be Ed25519")
@@ -94,7 +107,19 @@ def create_signed_export(events: list[Any], private_key_pem: bytes) -> dict[str,
 
 
 def verify_signed_export(document: dict[str, Any], public_key_pem: bytes) -> tuple[bool, str]:
-    """Verify the checkpoint signature, exported event chain, and signed head metadata."""
+    """Verify the checkpoint signature, exported event chain, and signed head metadata.
+
+    Args:
+        document: Exported JSON object; its contents are untrusted.
+        public_key_pem: Independently trusted Ed25519 public key in PEM form.
+
+    Returns:
+        Verification outcome and diagnostic message; no database access is needed.
+
+    Raises:
+        ValueError: If the configured public key is invalid or not Ed25519.
+
+    """
     if not isinstance(document, dict):
         return False, "Audit export must be a JSON object"
     public_key = serialization.load_pem_public_key(public_key_pem)
