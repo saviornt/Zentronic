@@ -10,7 +10,7 @@ class ArtifactStorage(Protocol):
 
     async def put_stream(self, key: str, chunks: AsyncIterable[bytes]) -> tuple[str, int]: ...
 
-    async def get_stream(
+    def get_stream(
         self, key: str, *, chunk_size: int = 1024 * 1024
     ) -> AsyncIterator[bytes]: ...
 
