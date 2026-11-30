@@ -11,6 +11,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.events.outbox import Outbox
+from zentronic.infrastructure.storage.filesystem import FilesystemStorage
+from zentronic.subsystems.audit.service import AuditService
+from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.storage.service import ArtifactService
 from zentronic.infrastructure.database.models_identity import AuthSession
 from zentronic.infrastructure.database.models_security import (
     AuthenticationThrottle,
@@ -33,6 +37,12 @@ async def _run() -> None:
         loop.add_signal_handler(signum, stop_event.set)
     queue = PostgresTaskQueue()
     outbox = Outbox()
+    audit = AuditService()
+    artifact_service = ArtifactService(
+        FilesystemStorage(settings.storage_root),
+        PersistentAuthorizationService(),
+        audit,
+    )
     try:
         while not stop_event.is_set():
             now = datetime.now(UTC)
@@ -54,6 +64,9 @@ async def _run() -> None:
                     limit=1000,
                 )
                 retention_cutoff = now - timedelta(days=30)
+                purged_artifacts = await artifact_service.purge_deleted(
+                    session, deleted_before=retention_cutoff, limit=100
+                )
                 throttle_ids = select(AuthenticationThrottle.identifier_digest).where(
                     AuthenticationThrottle.updated_at < retention_cutoff
                 ).limit(1000)
@@ -93,7 +106,8 @@ async def _run() -> None:
                 "maintenance_batch recovered_tasks=%d purged_outbox=%d "
                 "purged_failed_outbox=%d purged_inbox=%d purged_throttles=%d "
                 "purged_sessions=%d purged_reset_tokens=%d "
-                "purged_service_credentials=%d purged_recovery_codes=%d",
+                "purged_service_credentials=%d purged_recovery_codes=%d "
+                "purged_artifacts=%d",
                 recovered,
                 delivered,
                 failed_outbox,
@@ -103,6 +117,7 @@ async def _run() -> None:
                 reset_tokens.rowcount or 0,
                 credentials.rowcount or 0,
                 recovery_codes.rowcount or 0,
+                purged_artifacts,
             )
             try:
                 await asyncio.wait_for(stop_event.wait(), timeout=3600)
