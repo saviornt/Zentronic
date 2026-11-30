@@ -21,7 +21,10 @@ def upgrade() -> None:
         """
     )
     op.execute(
-        "ALTER TABLE platform_tasks ADD COLUMN execution_target VARCHAR(200) NOT NULL DEFAULT 'platform'"
+        """
+        ALTER TABLE platform_tasks
+        ADD COLUMN execution_target VARCHAR(200) NOT NULL DEFAULT 'platform'
+        """
     )
     op.execute(
         "ALTER TABLE platform_tasks ADD COLUMN delegated_scopes JSONB NOT NULL DEFAULT '[]'::jsonb"
