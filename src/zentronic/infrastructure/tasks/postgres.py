@@ -194,6 +194,46 @@ class PostgresTaskQueue:
             return "requested"
         return task.status
 
+    async def execution_target_active(
+        self,
+        session: AsyncSession,
+        *,
+        task_id: UUID,
+        worker_id: str,
+    ) -> bool:
+        """Confirm the leased task's external harness registration remains active."""
+        row = await session.execute(
+            select(
+                TaskRecord.organization_id,
+                TaskRecord.execution_target,
+            ).where(
+                TaskRecord.id == task_id,
+                TaskRecord.status == "leased",
+                TaskRecord.worker_id == worker_id,
+            )
+        )
+        task_scope = row.one_or_none()
+        if task_scope is None:
+            return False
+        organization_id, execution_target = task_scope
+        if execution_target == "platform":
+            return True
+        prefix, separator, raw_id = execution_target.partition(":")
+        if prefix != "harness" or not separator:
+            return False
+        try:
+            harness_id = UUID(raw_id)
+        except ValueError:
+            return False
+        return await session.scalar(
+            select(HarnessIdentity.id).where(
+                HarnessIdentity.id == harness_id,
+                HarnessIdentity.organization_id == organization_id,
+                HarnessIdentity.is_active.is_(True),
+                HarnessIdentity.revoked_at.is_(None),
+            )
+        ) is not None
+
     async def cancellation_requested(
         self,
         session: AsyncSession,
@@ -382,6 +422,13 @@ class PostgresTaskQueue:
         task.lease_expires_at = None
         if task.cancel_requested_at is not None:
             task.status = "cancelled"
+        elif error_code in {
+            "HARNESS_UNAVAILABLE",
+            "HARNESS_REVOKED",
+            "TASK_TARGET_NOT_ALLOWED",
+            "TASK_DELEGATION_INSUFFICIENT",
+        }:
+            task.status = "failed"
         elif task.attempts >= task.max_attempts:
             task.status = "failed"
         else:
