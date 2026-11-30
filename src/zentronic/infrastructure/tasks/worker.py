@@ -12,7 +12,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
-from zentronic.infrastructure.database.models_security import HarnessIdentity
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.observability.metrics import TASK_EXECUTIONS
 
@@ -61,9 +60,9 @@ class TaskHandlerRegistration:
         if any(not scope_pattern.fullmatch(scope) for scope in self.required_scopes):
             raise ValueError("Task handler required scopes are invalid")
         if not self.allowed_execution_targets or any(
-            target not in {"platform", "harness"} for target in self.allowed_execution_targets
+            target != "platform" for target in self.allowed_execution_targets
         ):
-            raise ValueError("Task handler execution targets are invalid")
+            raise ValueError("Phase 1 platform workers may execute platform-targeted handlers only")
 
 
 class TaskWorker:
@@ -136,27 +135,8 @@ class TaskWorker:
             )
             if task is None:
                 return False
-            target_available = (
-                task.execution_target == "platform" or "harness:execute" in task.delegated_scopes
-            )
-            if target_available and task.execution_target != "platform":
-                prefix, separator, raw_id = task.execution_target.partition(":")
-                try:
-                    harness_id = UUID(raw_id) if prefix == "harness" and separator else None
-                except ValueError:
-                    harness_id = None
-                target_available = (
-                    harness_id is not None
-                    and await session.scalar(
-                        select(HarnessIdentity.id).where(
-                            HarnessIdentity.id == harness_id,
-                            HarnessIdentity.organization_id == task.organization_id,
-                            HarnessIdentity.is_active.is_(True),
-                            HarnessIdentity.revoked_at.is_(None),
-                        )
-                    )
-                    is not None
-                )
+            if task.execution_target != "platform":
+                raise RuntimeError("Platform task queue returned a non-platform execution target")
             task_id = task.id
             task_type = task.task_type
             payload = dict(task.payload)
@@ -188,9 +168,7 @@ class TaskWorker:
         try:
             registration = self._handlers.get(task_type)
             target_type = task.execution_target.partition(":")[0]
-            if not target_available:
-                error_code = "HARNESS_UNAVAILABLE"
-            elif registration is None:
+            if registration is None:
                 error_code = "HANDLER_NOT_REGISTERED"
             elif target_type not in registration.allowed_execution_targets:
                 error_code = "TASK_TARGET_NOT_ALLOWED"
