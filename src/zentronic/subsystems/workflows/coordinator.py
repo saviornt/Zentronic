@@ -92,6 +92,7 @@ class WorkflowExecutionCoordinator:
             validator: Optional canonical definition validator.
             handler_registry: Optional allow-list of installed task handlers.
             task_submission_service: Tasks-owned queue contract used to verify worker claims.
+
         """
         self._authorization = authorization
         self._audit = audit
@@ -109,6 +110,7 @@ class WorkflowExecutionCoordinator:
 
         Raises:
             ValueError: If the value is not an object or contains non-finite/non-JSON data.
+
         """
         if not isinstance(value, dict):
             raise ValueError(f"{name} must be a JSON object")
@@ -126,6 +128,7 @@ class WorkflowExecutionCoordinator:
 
         Returns:
             Safe execution identity and lifecycle metadata.
+
         """
         return WorkflowExecutionProjection(
             execution_id=execution.id,
@@ -156,6 +159,7 @@ class WorkflowExecutionCoordinator:
             event_type: Canonical lifecycle event identifier.
             actor_user_id: Initiating user responsible for the transition, if present.
             metadata: Non-secret JSON-compatible event metadata.
+
         """
         latest_sequence = await session.scalar(
             select(func.max(WorkflowExecutionEventRecord.sequence_number)).where(
@@ -214,6 +218,7 @@ class WorkflowExecutionCoordinator:
             KeyError: If the workflow or published version is unavailable.
             ValueError: If input, context, metadata, or deadline values are invalid.
             WorkflowExecutionIdempotencyConflict: If the key is reused for a different request.
+
         """
         trigger_type = WorkflowTriggerType(trigger_type)
         self._validate_json_object("input_data", input_data)
@@ -356,6 +361,7 @@ class WorkflowExecutionCoordinator:
             AuthorizationDenied: If the execution does not belong to the initiating user.
             KeyError: If the execution is unavailable in the principal's organization.
             WorkflowExecutionTransitionError: If its current state cannot be queued.
+
         """
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
@@ -430,6 +436,7 @@ class WorkflowExecutionCoordinator:
             AuthorizationDenied: If the worker claim lacks valid delegated identity.
             RuntimeError: If the Tasks service integration is unavailable.
             ValueError: If queue payload, task linkage, or attempt identity is inconsistent.
+
         """
         if (
             not claim.worker_id
@@ -522,6 +529,7 @@ class WorkflowExecutionCoordinator:
             AuthorizationDenied: If the queue claim or initiating principal is invalid.
             WorkflowExecutionTransitionError: If execution, task, or attempt state is illegal.
             ValueError: If the persisted task and immutable workflow definition disagree.
+
         """
         _, execution, task, attempt, principal = await self._load_worker_task_claim(
             session,
@@ -617,6 +625,7 @@ class WorkflowExecutionCoordinator:
             AuthorizationDenied: If the queue claim or initiating principal is invalid.
             ValueError: If output data is not a finite JSON object.
             WorkflowExecutionTransitionError: If the task attempt is not running.
+
         """
         self._validate_json_object("workflow task output", output_data)
         _, execution, task, attempt, principal = await self._load_worker_task_claim(
@@ -724,6 +733,7 @@ class WorkflowExecutionCoordinator:
             AuthorizationDenied: If the queue claim or initiating principal is invalid.
             ValueError: If the error code is empty or exceeds the supported length.
             WorkflowExecutionTransitionError: If the task attempt cannot fail from its state.
+
         """
         if not error_code or len(error_code) > 100:
             raise ValueError("Workflow task error code must contain 1-100 characters")
@@ -834,6 +844,7 @@ class WorkflowExecutionCoordinator:
             ValueError: If transition metadata is not a finite JSON object.
             WorkflowExecutionTransitionError: If the transition violates the lifecycle graph
                 or unfinished task executions prevent completion.
+
         """
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
