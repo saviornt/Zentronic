@@ -1,10 +1,14 @@
 """Acceptance tests for optional OTLP tracing configuration and shutdown flush."""
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from secrets import token_urlsafe
+from threading import Thread
 from typing import cast
 
 import pytest
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http import trace_exporter
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import SecretStr
@@ -72,3 +76,73 @@ def test_otlp_headers_reject_malformed_entries() -> None:
     )
     with pytest.raises(ValueError, match="comma-separated key=value"):
         configure_tracing(settings)
+
+
+def test_reference_otlp_receiver_authenticates_and_receives_shutdown_flush(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Send actual OTLP protobuf over loopback and flush queued traces on shutdown."""
+    credential = token_urlsafe()
+    captured: list[bytes] = []
+
+    class Receiver(BaseHTTPRequestHandler):
+        """Accept only authenticated OTLP trace export requests."""
+
+        def do_POST(self) -> None:
+            """Capture authenticated OTLP trace bytes without logging the request."""
+            if self.path != "/v1/traces":
+                self.send_error(404)
+                return
+            if self.headers.get("Authorization") != f"Bearer {credential}":
+                self.send_error(401)
+                return
+            if self.headers.get("Content-Type") != "application/x-protobuf":
+                self.send_error(415)
+                return
+
+            captured.append(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-protobuf")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            """Keep test receiver diagnostics out of the test output."""
+
+    providers: list[TracerProvider] = []
+    monkeypatch.setattr(trace, "set_tracer_provider", providers.append)
+    caplog.set_level("INFO")
+    with ThreadingHTTPServer(("127.0.0.1", 0), Receiver) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            settings = Settings(
+                environment="test",
+                otlp_endpoint=f"http://127.0.0.1:{server.server_port}/v1/traces",
+                otlp_headers=SecretStr(f"Authorization=Bearer {credential}"),
+            )
+            shutdown = configure_tracing(settings)
+            assert shutdown is not None
+            try:
+                with (
+                    providers[0]
+                    .get_tracer("zentronic.reference")
+                    .start_as_current_span("reference-shutdown-flush")
+                ):
+                    pass
+            finally:
+                shutdown()
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+
+    assert len(captured) == 1
+    request = ExportTraceServiceRequest.FromString(captured[0])
+    assert [
+        span.name
+        for resource in request.resource_spans
+        for scope in resource.scope_spans
+        for span in scope.spans
+    ] == ["reference-shutdown-flush"]
+    assert credential.encode() not in captured[0]
+    assert credential not in caplog.text
