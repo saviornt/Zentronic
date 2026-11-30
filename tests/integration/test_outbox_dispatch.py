@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
-from zentronic.infrastructure.database.models import Organization, OutboxEvent, ProcessedEvent
+from zentronic.infrastructure.database.models import OutboxEvent, ProcessedEvent
+from zentronic.infrastructure.database.models_identity import Organization
 from zentronic.infrastructure.events.outbox import EventInbox, Outbox, OutboxDispatcher
 
 
