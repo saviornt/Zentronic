@@ -59,6 +59,7 @@ class TaskWorker:
         """Execute one available task; return False when the queue is empty."""
 
         async with self._factory() as session, session.begin():
+            await self._queue.recover_expired(session)
             task = await self._queue.claim(
                 session, worker_id=self._worker_id, lease_seconds=self._lease_seconds
             )
