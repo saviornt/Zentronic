@@ -175,7 +175,6 @@ async def test_worker_shutdown_is_bounded_and_expired_lease_is_recovered() -> No
         await engine.dispose()
 
 
-
 @pytest.mark.asyncio
 async def test_hard_killed_worker_is_recovered_by_replacement_process(tmp_path) -> None:
     """A SIGKILL leaves a durable lease that a new worker can recover and complete."""
