@@ -67,3 +67,15 @@ def test_jwt_policy_validates_issuer_audience_and_type() -> None:
     )
     with pytest.raises(jwt.InvalidAudienceError):
         verify_access_token(wrong_audience, token)
+
+
+def test_jwt_policy_rejects_unapproved_algorithms() -> None:
+    """JWT policy cannot be configured to use unsigned or unreviewed algorithms."""
+    with pytest.raises(ValueError):
+        TokenPolicy(
+            issuer="zentronic-test",
+            audience="zentronic-api",
+            algorithm="none",
+            signing_key="x" * 64,
+            verification_key="x" * 64,
+        )
