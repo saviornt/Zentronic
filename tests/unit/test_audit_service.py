@@ -57,6 +57,7 @@ async def test_audit_rejects_invalid_action_or_outcome(action: str, outcome: str
 async def test_audit_accepts_allowlisted_aggregate_metadata() -> None:
     """Approved numeric lifecycle counts can be recorded without raw identifiers."""
     mock_session = AsyncMock(spec=AsyncSession)
+    mock_session.scalar.return_value = None
     session = cast(AsyncSession, mock_session)
     event = await AuditService().record(
         session,
