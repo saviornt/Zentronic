@@ -73,6 +73,8 @@ class WorkflowTaskQueueHandler:
     ) -> None:
         """Run or recover one logical task; queue delivery is not task completion."""
         worker_context.require_scope("workflow:execute")
+        if worker_context.submitted_by_user_id is None:
+            raise PermissionError("Workflow task has no initiating user")
         execution_id, task_execution_id, attempt_number = self._parse_payload(payload)
         claim = WorkflowTaskWorkerClaim(
             queue_task_id=worker_context.task_id,
