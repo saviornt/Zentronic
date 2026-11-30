@@ -31,3 +31,18 @@ async def test_audit_rejects_unapproved_or_sensitive_detail(detail: str) -> None
             detail=detail,
         )
     mock_session.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_audit_accepts_allowlisted_aggregate_metadata() -> None:
+    """Approved numeric lifecycle counts can be recorded without raw identifiers."""
+    mock_session = AsyncMock(spec=AsyncSession)
+    session = cast(AsyncSession, mock_session)
+    event = await AuditService().record(
+        session,
+        action="identity.sessions.revoked_others",
+        outcome="success",
+        detail="revoked_sessions=2",
+    )
+    assert event.detail == "revoked_sessions=2"
+    mock_session.add.assert_called_once_with(event)
