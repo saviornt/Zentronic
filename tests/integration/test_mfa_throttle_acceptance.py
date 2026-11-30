@@ -146,9 +146,7 @@ async def test_mfa_throttle_locks_and_resets_after_window_expiry(tmp_path) -> No
             async with container.session_factory() as session:
                 remaining = await session.scalar(
                     select(AuthenticationThrottle.identifier_digest).where(
-                        AuthenticationThrottle.identifier_digest.in_(
-                            (email_digest, ip_digest)
-                        )
+                        AuthenticationThrottle.identifier_digest.in_((email_digest, ip_digest))
                     )
                 )
                 assert remaining is None
