@@ -192,7 +192,7 @@ async def test_password_reset_completion_throttle_and_window_expiry(tmp_path) ->
         secrets_master_key=SecretStr(
             base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
         ),
-        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        auth_throttle_key=SecretStr(f"test-throttle-{uuid4().hex}"),
         auth_failure_limit=3,
         metrics_enabled=False,
     )
