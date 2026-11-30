@@ -264,11 +264,11 @@ class PostgresTaskQueue:
             raise ValueError("Invalid worker or lease configuration")
         now = datetime.now(UTC)
         statement = select(TaskRecord).where(
-                TaskRecord.status == "pending",
-                TaskRecord.execution_target == "platform",
-                TaskRecord.available_at <= now,
-                TaskRecord.attempts < TaskRecord.max_attempts,
-            )
+            TaskRecord.status == "pending",
+            TaskRecord.execution_target == "platform",
+            TaskRecord.available_at <= now,
+            TaskRecord.attempts < TaskRecord.max_attempts,
+        )
         if organization_id is not None:
             statement = statement.where(TaskRecord.organization_id == organization_id)
         task = await session.scalar(
