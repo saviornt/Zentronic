@@ -47,8 +47,8 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(t
     )
     app = create_app(settings)
     email = f"password-reset-{uuid4()}@example.test"
-    old_password = "Old-Correct-Horse-Battery-2026!"
-    new_password = "New-Correct-Horse-Battery-2026!"
+    old_password = "Old-Correct-Horse-Battery-2026!"  # noqa: S105 - deterministic test credential
+    new_password = "New-Correct-Horse-Battery-2026!"  # noqa: S105 - deterministic test credential
 
     async with app.router.lifespan_context(app):
         container = app.state.container
