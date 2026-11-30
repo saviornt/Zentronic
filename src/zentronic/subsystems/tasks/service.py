@@ -68,6 +68,7 @@ class TaskSubmissionService:
         execution_target: str = "platform",
         delegated_scopes: list[str] | None = None,
         idempotency_key: str | None = None,
+        max_attempts: int = 5,
     ) -> TaskRecord:
         """Submit under human authority and persist only explicitly delegated scopes."""
         await self._authorization.authorize(
@@ -93,6 +94,7 @@ class TaskSubmissionService:
             task_type=task_type,
             payload=payload,
             idempotency_key=idempotency_key,
+            max_attempts=max_attempts,
             submitted_by_user_id=principal.user_id,
             execution_target=execution_target,
             delegated_scopes=scopes,
@@ -116,6 +118,7 @@ class TaskSubmissionService:
         execution_target: str = "platform",
         delegated_scopes: list[str] | None = None,
         idempotency_key: str | None = None,
+        max_attempts: int = 5,
     ) -> TaskRecord:
         """Submit under service scopes without impersonating a human or harness."""
         if "task:submit" not in principal.scopes:
@@ -144,6 +147,7 @@ class TaskSubmissionService:
             task_type=task_type,
             payload=payload,
             idempotency_key=idempotency_key,
+            max_attempts=max_attempts,
             submitted_by_service_identity_id=principal.service_identity_id,
             execution_target=execution_target,
             delegated_scopes=scopes,
