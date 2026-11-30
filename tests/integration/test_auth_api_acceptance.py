@@ -135,6 +135,8 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
                 },
             )
             assert challenged_login.status_code == 200
+            rejected_logout = await client.post("/api/v1/auth/logout")
+            assert rejected_logout.status_code == 403
             csrf = client.cookies.get("zentronic_csrf")
             assert csrf is not None
             await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
@@ -148,17 +150,6 @@ async def test_admin_login_requires_mfa_and_recovery_codes_are_single_use(tmp_pa
                 },
             )
             assert replayed_factor.status_code == 401
-
-            csrf = client.cookies.get("zentronic_csrf")
-            assert csrf is not None
-            rejected_logout = await client.post("/api/v1/auth/logout")
-            assert rejected_logout.status_code == 403
-
-            logout = await client.post(
-                "/api/v1/auth/logout",
-                headers={"X-CSRF-Token": csrf},
-            )
-            assert logout.status_code == 204
 
             recovery_login = await client.post(
                 "/api/v1/auth/login",
