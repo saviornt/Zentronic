@@ -1,6 +1,7 @@
 """Optional OpenTelemetry OTLP tracing provider configuration."""
 
 from collections.abc import Callable
+from typing import cast
 
 from zentronic.core.config import Settings
 
@@ -30,4 +31,4 @@ def configure_tracing(settings: Settings) -> Callable[[], None] | None:
     exporter = OTLPSpanExporter(endpoint=settings.otlp_endpoint, headers=headers or None)
     provider.add_span_processor(BatchSpanProcessor(exporter))
     trace.set_tracer_provider(provider)
-    return provider.shutdown
+    return cast(Callable[[], None], provider.shutdown)
