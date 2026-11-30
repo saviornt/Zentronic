@@ -112,6 +112,7 @@ async def test_pending_and_leased_tasks_support_cooperative_cancellation() -> No
     finally:
         await engine.dispose()
 
+
 @pytest.mark.asyncio
 async def test_platform_worker_never_claims_or_recovers_harness_tasks() -> None:
     """Harness work remains owned by its isolated runtime, not the platform worker."""
