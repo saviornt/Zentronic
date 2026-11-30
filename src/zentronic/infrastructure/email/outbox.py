@@ -8,7 +8,7 @@ from zentronic.core.config import get_settings
 from zentronic.infrastructure.email.smtp import SMTPEmailSender
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 
-PASSWORD_RESET_EVENT = "identity.password_reset.email"
+PASSWORD_RESET_EVENT = "identity.password_reset.email"  # noqa: S105 - event discriminator, not a credential
 
 
 class SMTPOutboxTransport:
