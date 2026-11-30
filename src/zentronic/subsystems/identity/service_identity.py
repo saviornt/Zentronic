@@ -52,7 +52,7 @@ class ServiceIdentityService:
         """Create a service identity and return one-time client credentials."""
         if self._token_policy is None:
             raise RuntimeError("Service JWT signing is not configured")
-        if not name or len(name.strip()) > 160 or name != name.strip():
+        if not name or not 2 <= len(name.strip()) <= 160 or name != name.strip():
             raise ValueError("Service identity name is invalid")
         if not 1 <= credential_lifetime_days <= 365:
             raise ValueError("Credential lifetime must be between 1 and 365 days")
@@ -254,6 +254,7 @@ class ServiceIdentityService:
                 ServiceIdentity.is_active.is_(True),
                 ServiceIdentity.revoked_at.is_(None),
             )
+            .with_for_update()
         )
         credential, identity = result.one_or_none() or (None, None)
         candidate_digest = self._digest(client_secret)
