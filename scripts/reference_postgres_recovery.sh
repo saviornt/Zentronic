@@ -2,12 +2,15 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+umask 077
 export POSTGRES_PASSWORD
 POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 container=$(docker run -d --rm \
   --env POSTGRES_PASSWORD --env POSTGRES_USER=zentronic --env POSTGRES_DB=zentronic \
   --publish 127.0.0.1::5432 postgres:18)
 trap 'docker stop "$container" >/dev/null' EXIT
+drill_dir=$(mktemp -d)
+trap 'docker stop "$container" >/dev/null; rm -rf -- "$drill_dir"' EXIT
 
 port=$(docker port "$container" 5432/tcp)
 port=${port##*:}
@@ -21,6 +24,11 @@ for ((attempt = 0; attempt < 30; attempt++)); do
 done
 docker exec "$container" pg_isready -h 127.0.0.1 -U zentronic -d zentronic
 uv run --locked alembic upgrade head
+openssl rand -base64 32 | tr '+/' '-_' > "$drill_dir/source.key"
+uv run --locked python scripts/reference_recovery_fixture.py \
+  seed "$drill_dir/source-artifacts" "$drill_dir/source.key"
+tar -C "$drill_dir/source-artifacts" -cf "$drill_dir/artifacts.tar" .
+cp -- "$drill_dir/source.key" "$drill_dir/key.backup"
 
 for script in backup_postgres.sh verify_postgres_backup.sh restore_postgres.sh; do
   docker cp "scripts/$script" "$container:/tmp/$script"
@@ -58,3 +66,14 @@ test "$restored_marker" = 'reference recovery marker'
 printf 'Reference PostgreSQL recovery passed. Revision %s. Restore and verification: %s seconds.\n' \
   "$restored_revision" "$SECONDS"
 DRILL
+
+
+SECONDS=0
+mkdir "$drill_dir/restored-artifacts"
+tar -C "$drill_dir/restored-artifacts" -xf "$drill_dir/artifacts.tar"
+cp -- "$drill_dir/key.backup" "$drill_dir/restored.key"
+export ZENTRONIC_DATABASE_URL="${ZENTRONIC_DATABASE_URL%/*}/zentronic_restore"
+uv run --locked python scripts/reference_recovery_fixture.py \
+  verify "$drill_dir/restored-artifacts" "$drill_dir/restored.key"
+printf 'Combined recovery verification passed. Artifact and key restore plus verification: %s seconds.\n' \
+  "$SECONDS"
