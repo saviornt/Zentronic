@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from collections.abc import Mapping
+from typing import Any
 from datetime import datetime
 from typing import cast
 
@@ -17,7 +17,7 @@ depends_on = None
 _GENESIS_HASH = "0" * 64
 
 
-def _event_hash(row: Mapping[str, object], previous_hash: str) -> str:
+def _event_hash(row: Any, previous_hash: str) -> str:
     """Calculate the canonical digest used by the runtime audit writer."""
     payload = {
         "id": str(row["id"]),
