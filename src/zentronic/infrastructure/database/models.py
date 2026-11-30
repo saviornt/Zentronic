@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -28,6 +29,10 @@ class TaskRecord(Base):
         Index("ix_platform_tasks_claim", "status", "available_at"),
         Index("ix_platform_tasks_lease", "status", "lease_expires_at"),
         UniqueConstraint("organization_id", "idempotency_key"),
+        CheckConstraint(
+            "submitted_by_user_id IS NULL OR submitted_by_service_identity_id IS NULL",
+            name="ck_platform_tasks_single_initiator",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
