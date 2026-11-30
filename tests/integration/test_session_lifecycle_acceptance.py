@@ -50,7 +50,6 @@ async def test_session_rotation_preserves_absolute_expiry_and_revokes_other_sess
                 email=email,
                 password=password,
             )
-            user_id = user.id
 
         transport_a = httpx.ASGITransport(app=app, client=(client_ip, 12345))
         transport_b = httpx.ASGITransport(app=app, client=(client_ip, 12346))
