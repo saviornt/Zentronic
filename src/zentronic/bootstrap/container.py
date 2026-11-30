@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from zentronic.bootstrap.registry import SubsystemRegistry
 from zentronic.core.config import Settings
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
+from zentronic.infrastructure.security.tokens import TokenPolicy
 from zentronic.infrastructure.storage.filesystem import FilesystemStorage
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
@@ -16,6 +17,7 @@ from zentronic.subsystems.identity.security import (
 )
 from zentronic.subsystems.identity.service import IdentityService
 from zentronic.subsystems.identity.recovery import PasswordResetService
+from zentronic.subsystems.identity.service_identity import ServiceIdentityService
 from zentronic.subsystems.secrets.service import SecretService
 from zentronic.subsystems.storage.service import ArtifactService
 
@@ -31,6 +33,8 @@ class ApplicationContainer:
     secrets: LocalEncryptedSecrets | None
     identity: IdentityService
     recovery: PasswordResetService
+    token_policy: TokenPolicy | None
+    service_identity: ServiceIdentityService
     secret_service: SecretService | None
     artifact_service: ArtifactService
     mfa: MFAService | None
