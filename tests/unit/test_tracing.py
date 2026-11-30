@@ -18,6 +18,7 @@ def test_otlp_batch_processor_flushes_spans_on_shutdown(
 ) -> None:
     """The configured provider exports queued spans when application shutdown runs."""
     captured: dict[str, object] = {}
+
     class RecordingExporter(InMemorySpanExporter):
         def __init__(self, *, endpoint: str, headers: dict[str, str] | None) -> None:
             super().__init__()
