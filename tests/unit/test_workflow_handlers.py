@@ -5,11 +5,16 @@ import pytest
 from zentronic.subsystems.workflows.definitions import (
     WorkflowDefinitionDocument,
     WorkflowTaskDefinition,
+    WorkflowTaskDefinition,
     WorkflowTaskType,
 )
+from uuid import UUID
+
 from zentronic.subsystems.workflows.handlers import (
     WorkflowTaskHandlerRegistry,
+    WorkflowTaskExecutionContext,
     WorkflowTaskHandlerUnavailable,
+    WorkflowTaskValidationContext,
     WorkflowTaskResult,
 )
 
@@ -20,16 +25,24 @@ class _Handler:
     def __init__(self) -> None:
         self.validated: list[str] = []
 
-    async def validate(self, task_definition, context) -> None:
+    async def validate(
+        self, task_definition: WorkflowTaskDefinition, context: WorkflowTaskValidationContext
+    ) -> None:
         self.validated.append(task_definition.id)
 
-    async def execute(self, task_definition, context) -> WorkflowTaskResult:
+    async def execute(
+        self,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskExecutionContext,
+    ) -> WorkflowTaskResult:
         return WorkflowTaskResult(output_data={"ok": True})
 
-    async def cancel(self, task_execution_id) -> None:
+    async def cancel(self, task_execution_id: UUID) -> None:
         return None
 
-    async def recover(self, task_execution_id, context):
+    async def recover(
+        self, task_execution_id: UUID, context: WorkflowTaskExecutionContext
+    ) -> WorkflowTaskResult | None:
         return None
 
 
@@ -82,5 +95,5 @@ def test_registry_rejects_incomplete_handler_contract() -> None:
 
     with pytest.raises(TypeError, match="must implement"):
         WorkflowTaskHandlerRegistry(
-            {WorkflowTaskType.TRANSFORM: IncompleteHandler()}  # type: ignore[dict-item]
+            {WorkflowTaskType.TRANSFORM: IncompleteHandler()}  # type: ignore[arg-type]
         )

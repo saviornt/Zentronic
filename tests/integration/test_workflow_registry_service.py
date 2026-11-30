@@ -1,7 +1,7 @@
 """PostgreSQL acceptance for authorized Workflow registry and version publication."""
 
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -21,11 +21,17 @@ from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.workflows.definitions import (
+    WorkflowTaskDefinition,
     WorkflowDefinitionDocument,
     WorkflowTaskDefinition,
     WorkflowTaskType,
 )
-from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
+from zentronic.subsystems.workflows.handlers import (
+    WorkflowTaskExecutionContext,
+    WorkflowTaskHandlerRegistry,
+    WorkflowTaskResult,
+    WorkflowTaskValidationContext,
+)
 from zentronic.subsystems.workflows.service import WorkflowRegistryService
 from zentronic.subsystems.workflows.validation import WorkflowDefinitionValidationError
 
@@ -35,18 +41,24 @@ from zentronic.subsystems.workflows.validation import WorkflowDefinitionValidati
 class _TestWorkflowTaskHandler:
     """Explicit test double; never registered by production startup."""
 
-    async def validate(self, task_definition, context) -> None:
+    async def validate(self, task_definition: WorkflowTaskDefinition, context: WorkflowTaskValidationContext) -> None:
         return None
 
-    async def execute(self, task_definition, context):
+    async def execute(
+        self,
+        task_definition: WorkflowTaskDefinition,
+        context: WorkflowTaskExecutionContext,
+    ) -> WorkflowTaskResult:
         from zentronic.subsystems.workflows.handlers import WorkflowTaskResult
 
         return WorkflowTaskResult(output_data={})
 
-    async def cancel(self, task_execution_id) -> None:
+    async def cancel(self, task_execution_id: UUID) -> None:
         return None
 
-    async def recover(self, task_execution_id, context):
+    async def recover(
+        self, task_execution_id: UUID, context: WorkflowTaskExecutionContext
+    ) -> WorkflowTaskResult | None:
         return None
 
 
