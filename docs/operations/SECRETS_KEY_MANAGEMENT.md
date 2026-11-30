@@ -1,7 +1,7 @@
 # Local Secrets Key Management and Recovery Runbook
 
 **Scope:** Phase 1 self-hosted encrypted secrets, MFA factors, and encrypted password-reset outbox payloads.  
-**Implementation:** `LocalEncryptedSecrets`, `zentronic-generate-keys`, and `zentronic-rotate-secrets`.
+**Implementation:** `LocalEncryptedSecrets`, `zentronic-generate-keys`, and `zentronic-rotate-secrets`. **Acceptance:** PostgreSQL restore/re-encryption CI [#46383720243](https://github.com/saviornt/Zentronic/actions/runs/46383720243) passed on head `aa1b92d9bd780707ae763ad4a6fd9cd9fb925f4f`.
 
 This runbook defines the initial local key-management and recovery model. It does not claim an HSM, hosted KMS, OpenBao, or external secret-manager integration. Deployments may store the same key material in an approved external secret manager, but Zentronic retains provider-neutral encryption contracts.
 
