@@ -4,6 +4,7 @@
 **Governing roadmap:** [00 — Development Plan](00_DEVELOPMENT_PLAN.md)
 **Phase plans:** [Phase 1](01_Platform_Foundation.md) · [Phase 2](02_Durable_Execution_and_Workflow.md) · [Phase 3](03_Universal_Components_and_Data_Plane.md) · [Phase 4](04_Model_Infrastructure.md) · [Phase 5](05_Harness_Runtime_and_Operational_Maturity.md) · [Phase 6](06_Distributed_Architecture_and_Ecosystem_Expansion.md)
 **Status:** Rolling document — maintained throughout development; not a frozen or exhaustive specification.
+**GitHub tracking:** [Open milestone and phase issues](https://github.com/saviornt/Zentronic/issues?q=is%3Aissue+is%3Aopen) coordinate work; this document remains the roadmap-level progress register.
 
 ---
 
@@ -50,6 +51,8 @@ These responsibilities apply continuously and must be completed for each affecte
 - [ ] Keep README, architecture baseline, subsystem specifications, API contracts, TADR, phase plans, and operational documentation consistent.
 - [ ] Maintain a record of deferred work, discovered gaps, risks, and follow-up actions.
 - [ ] Review this rolling task list after each meaningful implementation increment and update task status/evidence.
+- [ ] Standardize Google-style Python docstrings across application code and active PRs; configure Ruff enforcement and Sphinx/Napoleon API documentation (tracking: [#85](https://github.com/saviornt/Zentronic/issues/85)).
+- [ ] Correct stale repository status and document the verified source, test, and documentation build workflows (tracking: [#85](https://github.com/saviornt/Zentronic/issues/85)).
 
 ---
 
@@ -117,6 +120,8 @@ These responsibilities apply continuously and must be completed for each affecte
 
 ### Milestone 1.7 — API, operations, observability, and acceptance
 
+**GitHub issue:** [#55](https://github.com/saviornt/Zentronic/issues/55)
+
 - [x] Establish versioned REST API foundations, typed contracts, standard errors, and OpenAPI.
 - [x] Establish structured logging, sensitive-field redaction, metrics, and optional tracing hooks.
 - [x] Establish Docker Compose development infrastructure and operational entrypoints.
@@ -174,6 +179,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 2.1 — Workflow domain model, schema, and registry
 
+**GitHub issue:** [#56](https://github.com/saviornt/Zentronic/issues/56)
+
 - [ ] Define canonical workflow/task schemas and versioned JSON/Pydantic contracts.
 - [ ] Validate task definitions, input/output contracts, graph structure, dependencies, and cycle detection.
 - [ ] Validate permissions and referenced component/capability declarations without granting permissions implicitly.
@@ -183,6 +190,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 2.2 — Workflow-owned execution persistence and coordinator
 
+**GitHub issue:** [#57](https://github.com/saviornt/Zentronic/issues/57)
+
 - [ ] Persist workflow execution, task execution, attempt, transition, and execution-history records in Workflow-owned persistence.
 - [ ] Implement explicit execution/task state machines and validated transitions.
 - [ ] Track desired versus observed state for asynchronous controls.
@@ -191,6 +200,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Ensure queue records remain delivery infrastructure, not authoritative workflow state.
 
 ### Milestone 2.3 — Handler contracts and core execution
+
+**GitHub issue:** [#58](https://github.com/saviornt/Zentronic/issues/58)
 
 - [ ] Define typed task-handler registration, construction, context, input/output, and error contracts.
 - [ ] Implement deterministic condition evaluation with a restricted expression language.
@@ -203,6 +214,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 2.4 — Durable scheduler and platform worker integration
 
+**GitHub issue:** [#59](https://github.com/saviornt/Zentronic/issues/59)
+
 - [ ] Schedule eligible Workflow tasks through the Phase 1 durable queue.
 - [ ] Preserve worker identity, task execution identity, lease expiry/renewal, and stale-claim fencing.
 - [ ] Persist claims and outcomes with correct transaction boundaries.
@@ -214,6 +227,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 2.5 — Retry, timeout, idempotency, and failure policies
 
+**GitHub issue:** [#60](https://github.com/saviornt/Zentronic/issues/60)
+
 - [ ] Define bounded retry policies, retryable error categories, backoff, jitter, maximum delay, and deadlines.
 - [ ] Preserve stable logical operation identity across retries.
 - [ ] Distinguish task delivery retries, task attempts, and intentional new workflow executions.
@@ -223,6 +238,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Prevent duplicate triggers or delivery from duplicating logical side effects where idempotency is possible.
 
 ### Milestone 2.6 — Triggers, signals, approvals, and long-running workflows
+
+**GitHub issue:** [#61](https://github.com/saviornt/Zentronic/issues/61)
 
 - [ ] Implement authorized manual and API invocation.
 - [ ] Implement schedule triggers with durable scheduling and deduplication.
@@ -235,6 +252,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 2.7 — Execution identity, security, and observability
 
+**GitHub issue:** [#62](https://github.com/saviornt/Zentronic/issues/62)
+
 - [ ] Establish distinct Workflow execution identity and bounded delegated authority.
 - [ ] Record initiating principal, workflow owner/version, execution/task IDs, and effective authorization context.
 - [ ] Re-check target authorization at invocation and honor permission revocation.
@@ -244,6 +263,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Implement workflow definition/version/execution/task/trigger/approval/signal API contracts through Document 10.
 
 ### Milestone 2.8 — Recovery, integration, and phase acceptance
+
+**GitHub issue:** [#63](https://github.com/saviornt/Zentronic/issues/63)
 
 - [ ] Validate API/coordinator/scheduler/worker restart recovery.
 - [ ] Validate database/queue interruption, lease expiry, stale worker, and ambiguous side-effect scenarios.
@@ -263,6 +284,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 3.1 — Component identity, manifest, and package contracts
 
+**GitHub issue:** [#64](https://github.com/saviornt/Zentronic/issues/64)
+
 - [ ] Define stable publisher-scoped component IDs and separate package/instance identities.
 - [ ] Define common manifest envelope and category-specific schema extensions.
 - [ ] Implement versioned manifest models and publish canonical JSON Schema.
@@ -270,6 +293,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Preserve category-specific lifecycle behavior; do not require every component to be executable.
 
 ### Milestone 3.2 — Registry, publisher, and dependency resolution
+
+**GitHub issue:** [#65](https://github.com/saviornt/Zentronic/issues/65)
 
 - [ ] Implement authoritative component registry and version metadata.
 - [ ] Distinguish marketplace availability, registered, installed, and runtime-observed states.
@@ -280,6 +305,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Produce inspectable installation plans without silently activating or replacing components.
 
 ### Milestone 3.3 — Trust, permissions, and component lifecycle
+
+**GitHub issue:** [#66](https://github.com/saviornt/Zentronic/issues/66)
 
 - [ ] Separate capability declarations from authorization grants.
 - [ ] Present required/optional/elevated/network/data/secret/admin permissions before activation.
@@ -293,6 +320,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 3.4 — Data Plane catalog, identity, and storage
 
+**GitHub issue:** [#67](https://github.com/saviornt/Zentronic/issues/67)
+
 - [ ] Define resource/artifact identities separately from backend storage keys.
 - [ ] Implement PostgreSQL metadata catalog and owner/namespace/version/digest/provenance/retention metadata.
 - [ ] Support platform, organization, user, project, harness, component-instance, public, and private-registry namespaces as specified.
@@ -303,6 +332,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 3.5 — Data Access Gateway and governance
 
+**GitHub issue:** [#68](https://github.com/saviornt/Zentronic/issues/68)
+
 - [ ] Implement authenticated, authorized resource/artifact access through the Data Access Gateway.
 - [ ] Enforce namespace isolation, ownership, grants, quotas, and audit.
 - [ ] Implement scoped signed upload/download references with resource/version/operation/expiry constraints.
@@ -311,6 +342,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Preserve private harness/component data isolation.
 
 ### Milestone 3.6 — Datasets, provenance, reconciliation, and integration
+
+**GitHub issue:** [#69](https://github.com/saviornt/Zentronic/issues/69)
 
 - [ ] Implement dataset registration and immutable snapshots.
 - [ ] Persist provenance, lineage, and artifact/resource references.
@@ -329,12 +362,16 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 4.1 — Model identity, metadata, and registry
 
+**GitHub issue:** [#70](https://github.com/saviornt/Zentronic/issues/70)
+
 - [ ] Define model identities, metadata, ownership, versions, capabilities, and lifecycle states.
 - [ ] Implement model registry and authorized discovery.
 - [ ] Reference immutable Data Plane artifacts; do not duplicate artifact storage ownership.
 - [ ] Distinguish model artifact lifecycle from model runtime/deployment lifecycle.
 
 ### Milestone 4.2 — Provider adapters and Model Gateway
+
+**GitHub issue:** [#71](https://github.com/saviornt/Zentronic/issues/71)
 
 - [ ] Define provider-neutral model adapter contracts.
 - [ ] Implement and validate initial provider integrations selected by approved scope.
@@ -344,6 +381,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 4.3 — Profiles, routing, and inference operations
 
+**GitHub issue:** [#72](https://github.com/saviornt/Zentronic/issues/72)
+
 - [ ] Define model profiles and capability declarations.
 - [ ] Implement capability-based model selection and routing.
 - [ ] Implement bounded fallback behavior consistent with policy and user intent.
@@ -352,6 +391,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Validate provider outages, timeouts, retries, and ambiguous inference outcomes.
 
 ### Milestone 4.4 — Model deployment and acceptance
+
+**GitHub issue:** [#73](https://github.com/saviornt/Zentronic/issues/73)
 
 - [ ] Implement model deployment/endpoint lifecycle where locally managed models are in scope.
 - [ ] Integrate local model runtimes through replaceable runtime contracts.
@@ -367,12 +408,16 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 5.1 — Harness identity, management, and invocation contract
 
+**GitHub issue:** [#74](https://github.com/saviornt/Zentronic/issues/74)
+
 - [ ] Define harness identity, instance metadata, lifecycle, and execution identity separately from users, components, and runtime containers.
 - [ ] Implement Harness Management interfaces and authorized invocation contracts.
 - [ ] Define explicit bounded delegation; never inherit unrestricted user/admin privileges.
 - [ ] Preserve harness autonomy and its ownership of internal agents, tools, memory, and execution loop.
 
 ### Milestone 5.2 — Runtime adapters and provisioning
+
+**GitHub issue:** [#75](https://github.com/saviornt/Zentronic/issues/75)
 
 - [ ] Implement the initial Docker runtime adapter behind the OCI-compatible contract.
 - [ ] Implement runtime provisioning, configuration, start/stop, health, and cleanup.
@@ -381,6 +426,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 5.3 — Isolation, resource governance, and supervision
 
+**GitHub issue:** [#76](https://github.com/saviornt/Zentronic/issues/76)
+
 - [ ] Enforce filesystem, network, process, and resource isolation.
 - [ ] Apply CPU, memory, GPU, storage, and concurrency constraints through Resource Management.
 - [ ] Implement runtime supervision, restart policy, health checks, and desired/observed reconciliation.
@@ -388,6 +435,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Enforce secrets, identity, authorization, and audit boundaries inside runtime execution.
 
 ### Milestone 5.4 — Persistence, observability, and operations
+
+**GitHub issue:** [#77](https://github.com/saviornt/Zentronic/issues/77)
 
 - [ ] Integrate persistent harness data through Data Plane resources and authorized access.
 - [ ] Implement runtime logs, metrics, traces, diagnostics, and execution correlation.
@@ -398,6 +447,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Validate P1 vector search/analytical capabilities where included, preserving Data Plane ownership.
 
 ### Milestone 5.5 — Harness autonomy and phase acceptance
+
+**GitHub issue:** [#78](https://github.com/saviornt/Zentronic/issues/78)
 
 - [ ] Demonstrate supported harness operations independently of the platform Workflow engine.
 - [ ] Demonstrate platform invocation of a harness through its declared contract.
@@ -413,12 +464,16 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 6.1 — Node identity and membership
 
+**GitHub issue:** [#79](https://github.com/saviornt/Zentronic/issues/79)
+
 - [ ] Define node identity distinct from user, organization, component, harness, and runtime identities.
 - [ ] Implement secure node enrollment, registration, authenticated membership, and capability reporting.
 - [ ] Implement node health, lifecycle, trust, credential rotation, suspension, revocation, and decommissioning.
 - [ ] Secure node-to-node/service communication, including mutual authentication where required.
 
 ### Milestone 6.2 — Node manager and distributed scheduler
+
+**GitHub issue:** [#80](https://github.com/saviornt/Zentronic/issues/80)
 
 - [ ] Implement node manager, registry, and desired/observed reconciliation.
 - [ ] Define workload eligibility, placement constraints, and capability matching.
@@ -428,6 +483,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 6.3 — Cross-node execution and recovery
 
+**GitHub issue:** [#81](https://github.com/saviornt/Zentronic/issues/81)
+
 - [ ] Implement cross-node task/harness/model execution coordination through owning contracts.
 - [ ] Preserve authoritative task/workflow state independently of message transport.
 - [ ] Implement leases, fencing, idempotency, and stale-result rejection.
@@ -435,6 +492,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Reconcile ambiguous external side effects rather than blindly replaying them.
 
 ### Milestone 6.4 — Distributed messaging and Data Plane
+
+**GitHub issue:** [#82](https://github.com/saviornt/Zentronic/issues/82)
 
 - [ ] Prototype and validate NATS JetStream (TADR-009) before production adoption.
 - [ ] Implement event transport behind the existing event contract; retain transactional outbox as publish intent.
@@ -445,6 +504,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 
 ### Milestone 6.5 — Optional adapters and ecosystem expansion
 
+**GitHub issue:** [#83](https://github.com/saviornt/Zentronic/issues/83)
+
 - [ ] Evaluate and implement Podman/Kubernetes adapters only where justified (TADR-026).
 - [ ] Evaluate optional OPA policy adapter (TADR-014) without removing native local authorization.
 - [ ] Evaluate optional OpenBao secrets adapter (TADR-018) without removing local self-hosted operation.
@@ -452,6 +513,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 - [ ] Extend API routing and integrations without changing established public contracts incompatibly.
 
 ### Milestone 6.6 — Distributed operations and acceptance
+
+**GitHub issue:** [#84](https://github.com/saviornt/Zentronic/issues/84)
 
 - [ ] Validate distributed observability, backup/restore, upgrades, incident response, and node decommissioning.
 - [ ] Test network partitions, node loss, clock skew, duplicate delivery, stale leases, and partial replication.
@@ -463,6 +526,8 @@ These are not repository implementation tasks and remain unchecked until each ta
 ---
 
 ## 9. Cross-phase release and platform acceptance
+
+**GitHub issue:** [#86](https://github.com/saviornt/Zentronic/issues/86)
 
 - [ ] Verify each phase's acceptance criteria against its owning phase plan and specifications.
 - [ ] Verify security, authorization, audit, tenant isolation, and secret-handling requirements across all implemented subsystems.
