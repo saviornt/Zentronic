@@ -17,7 +17,14 @@ from zentronic.subsystems.authorization.service import PersistentAuthorizationSe
 
 @dataclass(frozen=True, slots=True)
 class SecretProjection:
-    """Safe secret metadata projection; plaintext and ciphertext are never included."""
+    """Safe secret metadata projection; plaintext and ciphertext are never included.
+
+    Attributes:
+        id: Organization-scoped secret identifier.
+        name: Secret's registered name.
+        version: Version of the secret record, advanced by updates and key rotation.
+
+    """
 
     id: UUID
     name: str
@@ -28,7 +35,13 @@ _SECRET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$")
 
 
 class SecretService:
-    """Persist ciphertext only and authorize every secret operation."""
+    """Persist ciphertext only and authorize every secret operation.
+
+    The caller owns the database transaction. Secret operations add their audit
+    records to that transaction. A caller that handles a denied operation must
+    decide whether to commit its denial audit entry.
+
+    """
 
     def __init__(
         self,
@@ -96,7 +109,23 @@ class SecretService:
         value: bytes,
         request_id: str | None = None,
     ) -> SecretProjection:
-        """Create a new encrypted secret after an explicit authorization decision."""
+        """Create a new encrypted secret after an explicit authorization decision.
+
+        Args:
+            session: Active session in the caller's transaction.
+            principal: User whose organization will own the secret.
+            name: Unique active secret name within the organization.
+            value: Secret bytes to encrypt. Never include them in telemetry.
+            request_id: Optional correlation ID for audit records.
+
+        Returns:
+            Metadata for the new version, excluding secret material.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot create organization secrets.
+            ValueError: If the name or value is invalid, or the name is already in use.
+
+        """
         if not _SECRET_NAME.fullmatch(name):
             raise ValueError("Secret name contains unsupported characters")
         if not value or len(value) > 1_048_576:
@@ -142,7 +171,23 @@ class SecretService:
         secret_id: UUID,
         request_id: str | None = None,
     ) -> tuple[SecretProjection, bytes]:
-        """Authorize and decrypt one secret; plaintext is returned only to the caller."""
+        """Authorize and decrypt one secret; plaintext is returned only to the caller.
+
+        Args:
+            session: Active session for the read and its audit record.
+            principal: User requesting access within their organization.
+            secret_id: Identifier of the active secret.
+            request_id: Optional correlation ID for audit records.
+
+        Returns:
+            Safe metadata and plaintext bytes. Protect the plaintext from storage and logging.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot read the secret.
+            KeyError: If the secret is absent from the principal's organization.
+            ValueError: If the encryption provider rejects the stored ciphertext.
+
+        """
         record = await session.scalar(
             select(SecretRecord).where(
                 SecretRecord.id == secret_id,
@@ -194,7 +239,26 @@ class SecretService:
         value: bytes,
         request_id: str | None = None,
     ) -> SecretProjection:
-        """Replace secret material and increment its metadata version."""
+        """Replace secret material and increment its metadata version.
+
+        The record is locked until the caller's transaction ends, serializing updates.
+
+        Args:
+            session: Active session in the caller's transaction.
+            principal: User requesting the update within their organization.
+            secret_id: Identifier of the active secret.
+            value: Replacement plaintext bytes.
+            request_id: Optional correlation ID for audit records.
+
+        Returns:
+            Safe metadata for the new version.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot update the secret.
+            KeyError: If the secret is absent from the principal's organization.
+            ValueError: If the replacement value is empty or larger than 1 MiB.
+
+        """
         if not value or len(value) > 1_048_576:
             raise ValueError("Secret value must contain between 1 byte and 1 MiB")
         record = await session.scalar(
@@ -239,7 +303,22 @@ class SecretService:
         secret_id: UUID,
         request_id: str | None = None,
     ) -> None:
-        """Soft-delete a secret after authorization while preserving auditability."""
+        """Soft-delete a secret after authorization while preserving auditability.
+
+        Clear current ciphertext while retaining the record, and audit the deletion
+        in the caller's transaction.
+
+        Args:
+            session: Active session in the caller's deletion transaction.
+            principal: User requesting deletion within their organization.
+            secret_id: Identifier of the active secret.
+            request_id: Optional correlation ID for audit records.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot delete the secret.
+            KeyError: If the secret is absent from the principal's organization.
+
+        """
         record = await session.scalar(
             select(SecretRecord)
             .where(
@@ -278,7 +357,23 @@ class SecretService:
         after_id: UUID | None = None,
         limit: int = 100,
     ) -> tuple[int, UUID | None]:
-        """Re-encrypt a bounded batch with the active key; old keys must remain loaded."""
+        """Re-encrypt a bounded batch with the active key; old keys must remain loaded.
+
+        Call from trusted maintenance. Locks are held until the caller commits or
+        rolls back. Rows locked by another transaction are skipped.
+
+        Args:
+            session: Active session in the caller's rotation transaction.
+            after_id: Exclusive cursor for the next batch, or None to start a scan.
+            limit: Maximum number of active records to examine.
+
+        Returns:
+            Number of records changed and the final examined ID, if a row was examined.
+
+        Raises:
+            ValueError: If the limit is invalid or a selected ciphertext cannot be opened.
+
+        """
         if not 1 <= limit <= 1000:
             raise ValueError("Rotation batch size must be between 1 and 1000")
         query = select(SecretRecord).where(SecretRecord.deleted_at.is_(None))
