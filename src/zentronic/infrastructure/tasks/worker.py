@@ -7,9 +7,11 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import TaskAttempt
+from zentronic.infrastructure.database.models_security import HarnessIdentity
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.observability.metrics import TASK_EXECUTIONS
 
@@ -25,6 +27,11 @@ class TaskExecutionContext:
     submitted_by_service_identity_id: UUID | None
     delegated_scopes: tuple[str, ...]
     attempt_number: int
+
+    def require_scope(self, scope: str) -> None:
+        """Fail closed when a handler attempts an operation not explicitly delegated."""
+        if scope not in self.delegated_scopes:
+            raise PermissionError("Task execution lacks the required delegated scope")
 
 
 TaskHandler = Callable[[TaskExecutionContext, dict[str, Any]], Awaitable[None]]
@@ -80,6 +87,21 @@ class TaskWorker:
             )
             if task is None:
                 return False
+            target_available = True
+            if task.execution_target != "platform":
+                prefix, separator, raw_id = task.execution_target.partition(":")
+                try:
+                    harness_id = UUID(raw_id) if prefix == "harness" and separator else None
+                except ValueError:
+                    harness_id = None
+                target_available = harness_id is not None and await session.scalar(
+                    select(HarnessIdentity.id).where(
+                        HarnessIdentity.id == harness_id,
+                        HarnessIdentity.organization_id == task.organization_id,
+                        HarnessIdentity.is_active.is_(True),
+                        HarnessIdentity.revoked_at.is_(None),
+                    )
+                ) is not None
             task_id = task.id
             task_type = task.task_type
             payload = dict(task.payload)
@@ -107,7 +129,9 @@ class TaskWorker:
         heartbeat = asyncio.create_task(self._heartbeat(task_id, stopped))
         try:
             handler = self._handlers.get(task_type)
-            if handler is None:
+            if not target_available:
+                error_code = "HARNESS_UNAVAILABLE"
+            elif handler is None:
                 error_code = "HANDLER_NOT_REGISTERED"
             else:
                 try:
@@ -147,7 +171,6 @@ class TaskWorker:
             outcome = "lease_lost" if not updated else "failure" if error_code else "success"
             TASK_EXECUTIONS.labels(outcome).inc()
         return True
-
 
     async def run_forever(
         self,
