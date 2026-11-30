@@ -24,7 +24,7 @@
 - Update the [Sphinx API reference](docs/api/index.rst) alongside public contracts. Sphinx autodoc and Napoleon render the implementation docstrings. Keep the owning specifications aligned when a shared contract changes.
 - Keep Python annotations compatible with strict mypy. Run the relevant tests and repository CI gates, including Ruff formatting and lint, strict mypy, PostgreSQL migrations and integration tests, security checks, and the warnings-as-errors Sphinx build.
 - Apply least privilege and organization isolation. Keep credentials, reset tokens, and sensitive payloads out of logs, telemetry, fixtures, and evidence. Cover denied access and recovery behavior where applicable.
-- Record repository CI, reference deployment drills, and target-environment operational acceptance with separate evidence. A deployment checklist item requires evidence from the environment it applies to.
+- Record repository CI, reference deployment drills, and target-environment operational acceptance with separate evidence. GitHub CI is the authoritative full-suite repository validation environment during backend development. A deployment checklist item requires evidence from the environment it applies to; target-environment testing belongs to #105 and is not a duplicate repository gate.
 
 ## Mandatory autonomous development checkpoints
 
@@ -39,6 +39,10 @@ Organize the implementation and acceptance work into the following checkpoints.
 - Reconcile all relevant implementation and documentation PRs.
 - Identify and explicitly document external deployment acceptance dependencies.
 - Prepare all repository-owned changes for integration into main.
+
+### Security increments after Checkpoint A
+
+After Checkpoint A is merged and accepted, address [#115](https://github.com/saviornt/Zentronic/issues/115) (mandatory tenant/account isolation) and [#114](https://github.com/saviornt/Zentronic/issues/114) (optional PQC profile) in distinct focused PR streams. Coordinate shared key contracts, preserve existing security behavior, and validate their integration before resuming the remaining Phase 2 checkpoints. Record actual dependencies and defer only explicitly agreed later-phase scope.
 
 ### Checkpoint B — Phase 2 integration baseline
 
@@ -91,7 +95,7 @@ For each increment:
 2. Establish focused scope and acceptance criteria.
 3. Create the appropriate feature branch.
 4. Implement the feature, tests and documentation.
-5. Run all applicable local validation.
+5. Run applicable validation in the available development environment; use the full GitHub CI suite as authoritative repository-level validation when local execution is unavailable or redundant.
 6. Review the complete diff.
 7. Publish a focused GitHub pull request.
 8. Verify GitHub CI against the actual PR head.
@@ -133,7 +137,7 @@ A checkpoint is ready for maintainer review only when:
 
 - All applicable repository-owned implementation requirements are addressed.
 - All required PRs have been published to GitHub.
-- All applicable local validation has passed.
+- All applicable repository validation has passed in GitHub CI or an equivalent documented environment; no duplicate maintainer-local run is required.
 - Required GitHub CI checks have passed against the latest PR heads.
 - Combined implementation validation has passed.
 - PR ancestry, dependencies and merge order have been verified.
