@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
+from zentronic.infrastructure.database.models import TaskRecord
 from zentronic.infrastructure.database.models_identity import Membership, Organization, User
 from zentronic.infrastructure.database.models_security import SubjectGrant
 from zentronic.infrastructure.database.models_workflows import (
@@ -154,6 +155,8 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             )
             assert first is not None and first.status == "succeeded"
             assert first.output_data == {"value": "durable"}
+            first_queue_task_id = first.queue_task_id
+            assert first_queue_task_id is not None
             assert second is not None and second.status == "queued"
             assert second.queue_task_id is not None
 
@@ -207,5 +210,32 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             assert event_types.count("task.succeeded") == 2
             assert event_types[-1] == "execution.completed"
             assert all(event.actor_user_id == user_id for event in events)
+            event_count = len(events)
+
+        # Simulate duplicate queue delivery after the logical task result committed
+        # but before the original queue acknowledgement was observed.
+        async with factory() as session, session.begin():
+            queue_task = await session.get(TaskRecord, first_queue_task_id)
+            assert queue_task is not None
+            queue_task.status = "pending"
+            queue_task.worker_id = None
+            queue_task.lease_expires_at = None
+            queue_task.available_at = datetime.now(UTC)
+
+        assert await worker.run_once() is True
+        async with factory() as session:
+            replayed_events = list(
+                (
+                    await session.scalars(
+                        select(WorkflowExecutionEventRecord)
+                        .where(WorkflowExecutionEventRecord.execution_id == execution_id)
+                        .order_by(WorkflowExecutionEventRecord.sequence_number)
+                    )
+                ).all()
+            )
+            assert len(replayed_events) == event_count
+            persisted_execution = await session.get(WorkflowExecutionRecord, execution_id)
+            assert persisted_execution is not None
+            assert persisted_execution.status == "completed"
     finally:
         await engine.dispose()

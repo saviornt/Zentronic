@@ -58,7 +58,7 @@ class WorkflowTaskStartResult:
     """Result of claiming a persisted task attempt for execution or recovery."""
 
     recovery_required: bool
-    already_succeeded: bool
+    already_terminal: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -430,8 +430,13 @@ class WorkflowExecutionCoordinator:
             execution_id=execution_id,
             task_execution_id=task_execution_id,
         )
-        if task.status == "succeeded" and attempt.status == "succeeded":
-            return WorkflowTaskStartResult(recovery_required=False, already_succeeded=True)
+        terminal_states = {
+            ("succeeded", "succeeded"),
+            ("failed", "failed"),
+            ("cancelled", "cancelled"),
+        }
+        if (task.status, attempt.status) in terminal_states:
+            return WorkflowTaskStartResult(recovery_required=False, already_terminal=True)
         recovery = task.status == "running" and attempt.status == "running"
         if not recovery and (task.status != "queued" or attempt.status != "queued"):
             raise WorkflowExecutionTransitionError(
@@ -486,7 +491,7 @@ class WorkflowExecutionCoordinator:
             organization_id=claim.organization_id,
             principal_id=principal.user_id,
         )
-        return WorkflowTaskStartResult(recovery_required=recovery, already_succeeded=False)
+        return WorkflowTaskStartResult(recovery_required=recovery, already_terminal=False)
 
     async def complete_task_attempt(
         self,

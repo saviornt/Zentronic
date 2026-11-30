@@ -97,7 +97,7 @@ class WorkflowTaskQueueHandler:
                     task_execution_id=task_execution_id,
                 )
                 attempt_claimed = True
-                if start.already_succeeded:
+                if start.already_terminal:
                     return
                 execution = await session.scalar(
                     select(WorkflowExecutionRecord).where(
@@ -192,6 +192,7 @@ class WorkflowTaskQueueHandler:
                 raise RuntimeError(
                     "Workflow task recovery did not reconcile the interrupted attempt"
                 )
+            worker_context.raise_if_cancelled()
             try:
                 serialized_output = json.dumps(result.output_data, allow_nan=False)
             except (TypeError, ValueError) as exc:
