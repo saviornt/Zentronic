@@ -149,14 +149,12 @@ async def test_reference_prometheus_scrapes_and_evaluates_alert(tmp_path: Path) 
                                     and firing == {"zentronic-reference-denied"}
                                     and collected
                                 ):
-                                    assert all(
-                                        s["metric"]["job"] == "zentronic-reference-authorized"
-                                        for s in collected
-                                    )
-                                    assert all(
-                                        credential not in response.text
-                                        for response in (targets, alerts, samples)
-                                    )
+                                    for sample in collected:
+                                        assert sample["metric"]["job"] == (
+                                            "zentronic-reference-authorized"
+                                        )
+                                    for response in (targets, alerts, samples):
+                                        assert credential not in response.text
                                     break
                         except httpx.ConnectError:
                             pass
