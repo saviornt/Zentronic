@@ -12,12 +12,12 @@ from sqlalchemy import select
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
 from zentronic.infrastructure.database.models_identity import AuditEvent, Membership, Organization
-from zentronic.infrastructure.security.mfa import totp_code
 from zentronic.infrastructure.database.models_security import (
     MembershipRole,
     SecurityRole,
     SubjectGrant,
 )
+from zentronic.infrastructure.security.mfa import totp_code
 
 
 pytestmark = pytest.mark.skipif(
