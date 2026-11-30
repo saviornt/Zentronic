@@ -37,8 +37,13 @@ class TokenPolicy:
             raise ValueError("Token issuer and audience are required")
         if self.algorithm not in _ALLOWED_ALGORITHMS:
             raise ValueError("JWT signing algorithm is not permitted")
-        if not self.key_id or len(self.key_id) > 64:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", self.key_id):
             raise ValueError("A bounded signing key identifier is required")
+        if (
+            self.max_access_ttl <= timedelta(0)
+            or self.max_access_ttl > timedelta(minutes=15)
+        ):
+            raise ValueError("Maximum access-token lifetime cannot exceed 15 minutes")
         if self.access_ttl <= timedelta(0) or self.access_ttl > self.max_access_ttl:
             raise ValueError("Access token lifetime is outside the configured maximum")
         keys = self.verification_keys or {self.key_id: self.verification_key}
