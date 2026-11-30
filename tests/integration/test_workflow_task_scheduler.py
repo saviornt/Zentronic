@@ -26,7 +26,7 @@ from zentronic.subsystems.authorization.policy import Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.tasks.service import TaskSubmissionService
 from zentronic.subsystems.workflows.coordinator import WorkflowExecutionCoordinator
-from zentronic.subsystems.workflows.definitions import WorkflowTaskHandlerRegistry, WorkflowTaskType
+from zentronic.subsystems.workflows.definitions import WorkflowTaskType
 from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
 from zentronic.subsystems.workflows.scheduler import WorkflowTaskScheduler
 
@@ -144,6 +144,7 @@ async def test_scheduler_queues_only_dependency_ready_tasks_idempotently() -> No
             assert queue_task.payload == {
                 "execution_id": str(execution.execution_id),
                 "task_execution_id": str(first.id),
+                "attempt_number": 1,
             }
             assert queue_task.delegated_scopes == ["workflow:execute"]
             assert queue_task.submitted_by_user_id == user.id

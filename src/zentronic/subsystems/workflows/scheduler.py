@@ -114,18 +114,22 @@ class WorkflowTaskScheduler:
             delegated_scopes = sorted(
                 {"workflow:execute", *self._handler_registry.required_scopes_for(task_type)}
             )
+            attempt_number = task.attempt_count + 1
+            if attempt_number > task.max_attempts:
+                raise ValueError("Workflow task exhausted its configured attempt limit")
             submission = await self._task_submission.submit_for_workflow(
                 session,
                 principal,
                 workflow_id=execution.workflow_id,
                 execution_id=execution.id,
                 task_execution_id=task.id,
+                attempt_number=attempt_number,
                 delegated_scopes=delegated_scopes,
             )
-            task.attempt_count += 1
+            task.attempt_count = attempt_number
             task.status = "queued"
             task.queue_task_id = submission.task_id
-            task.idempotency_key = f"workflow-task:{execution.id}:{task.id}"
+            task.idempotency_key = f"workflow-task:{execution.id}:{task.id}:{attempt_number}"
             session.add(
                 WorkflowTaskAttemptRecord(
                     task_execution_id=task.id,

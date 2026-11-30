@@ -201,6 +201,7 @@ class TaskSubmissionService:
         workflow_id: UUID,
         execution_id: UUID,
         task_execution_id: UUID,
+        attempt_number: int,
         delegated_scopes: list[str],
     ) -> TaskSubmissionResult:
         """Queue one Workflow task under the initiating user's explicit delegation.
@@ -208,6 +209,8 @@ class TaskSubmissionService:
         This internal path does not require the human to hold the generic task:submit
         permission. It requires workflow:execute and every handler-declared scope.
         """
+        if attempt_number < 1:
+            raise ValueError("Workflow task attempt number must be positive")
         scopes = sorted(set(delegated_scopes))
         if "workflow:execute" not in scopes:
             raise AuthorizationDenied("Workflow task delegation requires workflow:execute")
@@ -230,7 +233,7 @@ class TaskSubmissionService:
                     action=action,
                     resource_type=resource_type,
                 )
-        idempotency_key = f"workflow-task:{execution_id}:{task_execution_id}"
+        idempotency_key = f"workflow-task:{execution_id}:{task_execution_id}:{attempt_number}"
         task = await self._queue.submit(
             session,
             organization_id=principal.organization_id,
@@ -238,6 +241,7 @@ class TaskSubmissionService:
             payload={
                 "execution_id": str(execution_id),
                 "task_execution_id": str(task_execution_id),
+                "attempt_number": attempt_number,
             },
             idempotency_key=idempotency_key,
             max_attempts=1,
