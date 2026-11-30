@@ -147,30 +147,38 @@ async def test_password_reset_expiry_and_request_throttle_boundary(tmp_path) -> 
                 candidate for candidate in events if candidate.payload.get("recipient") == email
             ]
             assert len(deliveries) == 3
-            audit_events = list(
-                (
-                    await session.scalars(
-                        select(AuditEvent)
-                        .where(
-                            AuditEvent.action == "identity.password_reset.requested",
-                            AuditEvent.created_at >= audit_started_at,
+            async with container.session_factory() as session:
+                audit_events = list(
+                    (
+                        await session.scalars(
+                            select(AuditEvent)
+                            .where(
+                                AuditEvent.action == "identity.password_reset.requested",
+                                AuditEvent.request_id.in_(
+                                    [
+                                        first.headers["X-Request-ID"],
+                                        second.headers["X-Request-ID"],
+                                        third.headers["X-Request-ID"],
+                                        fourth.headers["X-Request-ID"],
+                                    ]
+                                ),
+                            )
+                            .order_by(AuditEvent.created_at)
                         )
-                        .order_by(AuditEvent.created_at)
+                    ).all()
+                )
+                completion_event = await session.scalar(
+                    select(AuditEvent).where(
+                        AuditEvent.action == "identity.password_reset.completed",
+                        AuditEvent.request_id == expired.headers["X-Request-ID"],
                     )
-                ).all()
-            )
+                )
             assert [event.outcome for event in audit_events] == [
                 "success",
                 "success",
                 "success",
                 "denied",
             ]
-            completion_event = await session.scalar(
-                select(AuditEvent).where(
-                    AuditEvent.action == "identity.password_reset.completed",
-                    AuditEvent.created_at >= audit_started_at,
-                )
-            )
             assert completion_event is not None
             assert completion_event.outcome == "failure"
 
