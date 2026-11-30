@@ -22,7 +22,7 @@ The current PR stack implements and validates those requirements:
 | Real subsystem health and bounded shutdown observability | #19 | [#46372719374](https://github.com/saviornt/Zentronic/actions/runs/46372719374) |
 | API-to-subsystem service boundaries and typed projections | #23, #24, #25 | [#46379765729](https://github.com/saviornt/Zentronic/actions/runs/46379765729) |
 | Database table ownership and cross-subsystem dependency enforcement | #26 | [#46379762873](https://github.com/saviornt/Zentronic/actions/runs/46379762873) |
-| Cross-worker MFA replay, recovery-code and shared-throttle state | #27 | [#46380435259](https://github.com/saviornt/Zentronic/actions/runs/46380435259) |
+| Cross-worker MFA replay, recovery-code and shared-throttle state | #27 | [#46381466578](https://github.com/saviornt/Zentronic/actions/runs/46381466578) |
 
 Each current PR head in #9–#27 has a successful CI workflow. The workflow validates Python 3.14, PostgreSQL integration, Ruff formatting and lint, strict typing, migration upgrade and rollback/retry, PostgreSQL backup/restore, tests, Bandit, dependency audit, secret detection, dependency review, and Trivy repository security analysis.
 
