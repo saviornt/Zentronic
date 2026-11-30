@@ -95,8 +95,6 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(t
             )
             encoded = event.payload["encrypted_token"]
             assert isinstance(encoded, str)
-            assert "token" not in str(event.payload).casefold() or encoded in str(event.payload)
-
             sender = CaptureEmailSender()
             assert container.secrets is not None
             transport = SMTPOutboxTransport(sender, container.secrets)
@@ -111,7 +109,7 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(t
             assert message["subject"] == "Zentronic account password reset"
             raw_token = message["body"].split("One-time token: ", 1)[1].splitlines()[0]
             assert raw_token
-            assert raw_token not in encoded
+            assert raw_token not in str(event.payload)
             assert f"POST {settings.public_base_url}/api/v1/auth/password-reset/complete" in message[
                 "body"
             ]
