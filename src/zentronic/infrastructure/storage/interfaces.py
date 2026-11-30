@@ -8,9 +8,7 @@ from typing import Protocol, runtime_checkable
 class ArtifactStorage(Protocol):
     """Storage operations required by the artifact subsystem and lifecycle."""
 
-    async def put_stream(
-        self, key: str, chunks: AsyncIterable[bytes]
-    ) -> tuple[str, int]: ...
+    async def put_stream(self, key: str, chunks: AsyncIterable[bytes]) -> tuple[str, int]: ...
 
     async def get_stream(
         self, key: str, *, chunk_size: int = 1024 * 1024
