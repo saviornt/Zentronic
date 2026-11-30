@@ -39,9 +39,9 @@ async def test_metrics_requires_configured_bearer_token() -> None:
     settings = Settings(
         environment="test",
         metrics_enabled=True,
-        metrics_auth_token=SecretStr("metrics-scrape-token"),
+        metrics_auth_token=SecretStr("metrics-scrape-token-with-at-least-32-bytes"),
     )
-    for authorization in (None, "Basic metrics-scrape-token", "Bearer incorrect"):
+    for authorization in (None, "Basic metrics-scrape-token-with-at-least-32-bytes", "Bearer incorrect"):
         with pytest.raises(HTTPException) as raised:
             await metrics_endpoint(_request(settings, authorization))
         assert raised.value.status_code == 401
@@ -53,9 +53,9 @@ async def test_metrics_returns_no_store_response_for_valid_bearer() -> None:
     settings = Settings(
         environment="test",
         metrics_enabled=True,
-        metrics_auth_token=SecretStr("metrics-scrape-token"),
+        metrics_auth_token=SecretStr("metrics-scrape-token-with-at-least-32-bytes"),
     )
-    response = await metrics_endpoint(_request(settings, "Bearer metrics-scrape-token"))
+    response = await metrics_endpoint(_request(settings, "Bearer metrics-scrape-token-with-at-least-32-bytes"))
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
