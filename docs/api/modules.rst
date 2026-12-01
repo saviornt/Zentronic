@@ -177,6 +177,7 @@ Database schema and ownership
 
 .. automodule:: zentronic.infrastructure.database.base
    :members:
+   :exclude-members: metadata
 
 .. automodule:: zentronic.infrastructure.database.models
    :members:
