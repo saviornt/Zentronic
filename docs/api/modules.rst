@@ -162,3 +162,6 @@ Workflow definitions and execution
 
 .. automodule:: zentronic.subsystems.workflows.worker
    :members:
+
+.. automodule:: zentronic.infrastructure.database.models_workflows
+   :members:
