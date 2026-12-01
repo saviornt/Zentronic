@@ -141,6 +141,17 @@ class WorkflowTaskHandler(Protocol):
 
 
 def _is_field_reference(source: str, definition: WorkflowTaskDefinition) -> bool:
+    """Check whether a bounded field path refers to an allowed data source.
+
+    Args:
+        source: Candidate dotted path of at most 512 characters.
+        definition: Task definition declaring the permitted direct dependencies.
+
+    Returns:
+        True if the path references input or a declared dependency output and
+        every required field segment matches the allowed syntax.
+
+    """
     if len(source) > 512:
         return False
     segments = source.split(".")
@@ -158,6 +169,15 @@ def _is_field_reference(source: str, definition: WorkflowTaskDefinition) -> bool
 
 
 def _require_json_scalar(value: object) -> None:
+    """Require a finite JSON scalar without coercing its type.
+
+    Args:
+        value: Candidate null, boolean, string, integer, or floating-point value.
+
+    Raises:
+        ValueError: If the value is not a supported scalar or is a non-finite float.
+
+    """
     if type(value) not in (type(None), bool, str, int, float) or (
         isinstance(value, float) and not math.isfinite(value)
     ):
@@ -324,6 +344,18 @@ class WorkflowConditionTaskHandler:
 
     @staticmethod
     def _comparison(task_definition: WorkflowTaskDefinition) -> tuple[str, object]:
+        """Validate and extract a condition task's exact comparison parameters.
+
+        Args:
+            task_definition: Condition task declaring its source and equals values.
+
+        Returns:
+            Validated field reference and expected JSON scalar.
+
+        Raises:
+            ValueError: If the task type, parameter keys, source, or scalar is invalid.
+
+        """
         parameters = task_definition.parameters
         if task_definition.type != WorkflowTaskType.CONDITION:
             raise ValueError("Condition handler only supports condition tasks")
