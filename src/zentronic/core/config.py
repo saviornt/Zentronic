@@ -12,7 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Settings loaded from environment variables and an optional local env file.
 
-    The ZENTRONIC_ prefix applies to environment settings. Staging and production
+    The ``ZENTRONIC_`` prefix applies to environment settings. Staging and production
     require explicit credentials, secure cookies, trusted hosts and recovery
     delivery. Secret values must not be included in diagnostic output.
 
