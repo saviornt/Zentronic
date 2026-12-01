@@ -92,3 +92,18 @@ The restore script rechecks the checksum and archive structure, then runs `pg_re
 ## 7. Validation boundary
 
 CI demonstrates a PostgreSQL custom-format dump, restore into a separate database, and verification of a restored marker record. That validates the script path and database round trip in CI; it is not evidence of a production recovery-time objective, full-scale restore performance, coordinated artifact recovery, or a tested key-management disaster-recovery process. Operators must rehearse those procedures in an environment representative of their deployment.
+
+### Separate operation credentials
+
+Use `ZENTRONIC_DATABASE_URL` for the ordinary application login. Grant this
+login only required application DML and function access. It must have no
+schema ownership, superuser, role-administration or `BYPASSRLS` privileges.
+
+Set `ZENTRONIC_MIGRATION_DATABASE_URL` only in the Alembic operator
+process. Use a separate login with ownership of the managed schemas and
+objects, or the documented equivalent DDL authority. Keep this credential
+outside API, worker and outbox processes. Alembic requires the separate
+setting in staging and production. A development or test database may
+continue to use its single disposable credential. Configure both URLs for
+the same application database and verify the selected role and database
+before executing migrations.

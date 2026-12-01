@@ -19,7 +19,8 @@ class Settings(BaseSettings):
     Attributes:
         environment: Deployment profile controlling additional validation.
         log_level: Process logging threshold.
-        database_url: Confidential async PostgreSQL connection URL.
+        database_url: Confidential async PostgreSQL runtime connection URL.
+        migration_database_url: Separate confidential URL for schema migrations.
         database_pool_size: Persistent connection pool capacity.
         database_max_overflow: Additional connections permitted above pool capacity.
         storage_root: Filesystem root for artifact bytes.
@@ -76,6 +77,7 @@ class Settings(BaseSettings):
     database_url: SecretStr = SecretStr(
         "postgresql+asyncpg://zentronic:change-me@localhost:5432/zentronic"
     )
+    migration_database_url: SecretStr | None = None
     database_pool_size: int = Field(default=5, ge=1, le=100)
     database_max_overflow: int = Field(default=10, ge=0, le=100)
     storage_root: str = "./var/artifacts"
@@ -184,6 +186,12 @@ class Settings(BaseSettings):
         parsed = urlsplit(self.database_url.get_secret_value())
         if parsed.scheme != "postgresql+asyncpg":
             raise ValueError("Database URL must use postgresql+asyncpg")
+        if self.migration_database_url is not None:
+            migration = urlsplit(self.migration_database_url.get_secret_value())
+            if migration.scheme != "postgresql+asyncpg":
+                raise ValueError("Migration database URL must use postgresql+asyncpg")
+            if migration.username == parsed.username:
+                raise ValueError("Migration database login must differ from the runtime login")
         if self.environment in {"staging", "production"}:
             if not self.trusted_hosts or any("*" in host for host in self.trusted_hosts):
                 raise ValueError("Explicit trusted hosts are required outside development")
