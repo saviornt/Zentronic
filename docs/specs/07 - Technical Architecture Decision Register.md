@@ -974,6 +974,25 @@ Resource-level authorization remains mandatory.
 
 Tenant isolation must be tested independently of self-hosted single-organization assumptions.
 
+
+**Account-private ownership and rollout**
+
+Ordinary user content defaults to account-private within the organization.
+Organization-scoped category permissions cannot share a private object. Require
+owner-approved, expiring, revocable object grants for authorized sharing within
+one organization. Treat ambiguous historical records as private to the verified
+owner until an audited classification establishes another disposition. Preserve
+prior data and evidence. Tenant-managed resources retain their explicit policy.
+
+Authenticate and authorize scope before binding it to a caller-owned database
+transaction. Apply restricted database roles, row policies and tenant-aware
+constraints on supported resources. Keep pre-authentication and operator
+privileges separate. Preserve global audit append atomicity through a narrow
+writer while restricting ledger export and verification. Use tenant-specific
+vault keys wrapped by separately managed material, with historical readability
+and tested restoration. The [isolation design and acceptance matrix](../development/TENANT_ACCOUNT_ISOLATION.md)
+records rollout scope and remaining evidence.
+
 ---
 
 ## 13. Distributed Execution Decisions
@@ -1416,3 +1435,25 @@ The initial Zentronic implementation will use:
 The initial deployment target is a single self-hosted machine.
 
 The architecture must preserve the ability to evolve toward distributed execution, managed cloud, alternative storage backends, and external infrastructure adapters without changing its fundamental resource and security contracts.
+
+
+## 21. Cryptographic Security Profile
+
+### TADR-038: Standard and bounded PQC-[beta] profiles
+
+**Decision**
+
+Standard remains the secure compatible default. The initial opt-in beta
+requires TLS 1.3 X25519MLKEM768 at designated reference ingress and a
+versioned ML-DSA-65 offline platform audit export. The TLS certificate
+and handshake authentication remain classical. Continue validating existing
+service tokens under their pinned algorithm policy. Keep audit signing
+custody distinct from tenant vault encryption and TLS keys.
+
+Verify the selected profile and algorithm at the owning trust boundary.
+A required hybrid listener cannot negotiate classical-only TLS. A policy
+requiring ML-DSA cannot silently verify an Ed25519 checkpoint. Keep explicit
+historical readers and key trust during migration and recovery. Releases
+require actual provider, deployment, interoperability and recovery evidence.
+See [#114](https://github.com/saviornt/Zentronic/issues/114) and
+the [research proposal](https://github.com/saviornt/Zentronic/pull/121).

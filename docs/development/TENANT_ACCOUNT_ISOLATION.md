@@ -1,6 +1,6 @@
 # Tenant and account isolation for #115
 
-**Status:** Proposed architecture and acceptance matrix for maintainer review.
+**Status:** Maintainer-approved design and acceptance matrix. Implementation is in progress.
 
 This review covers accepted main `64b01235` and the Workflow integration
 baseline `d19b5232`. [TADR-032](../specs/07%20-%20Technical%20Architecture%20Decision%20Register.md)
@@ -11,7 +11,7 @@ adds explicit account privacy and database enforcement in every deployment.
 
 ## Implemented surfaces and ownership
 
-The proposed visibility column determines how to authorize access. The
+The target visibility column determines how to authorize access. The
 creator fields on tenant resources identify the actor for provenance.
 
 | Owner and persisted resources | Proposed visibility | Current controls and remaining work |
@@ -36,7 +36,7 @@ acceptance. The repository's Phase 1 reference recovery evidence and target
 deployment issue [#105](https://github.com/saviornt/Zentronic/issues/105)
 cover different environments.
 
-## Proposed enforcement
+## Enforcement design
 
 - Authenticate an opaque session or service credential first. Authorize the
   selected organization against current membership or a tenant-bound service
@@ -117,35 +117,31 @@ privileges.
 | Keys and recovery | A different tenant or purpose cannot decrypt; restart interrupted rotation; restore keys, data and artifacts from a matching backup; verify historical audit and explicit missing-key/failure behavior. |
 | Migration and operations | Validate old and fresh databases, rollback failed validation without data loss, verify ownership indexes and constraints, apply schema from both accepted branch histories, and exercise combined integration CI. Verify dedicated backup, restore and audited exceptional operations. |
 
-## Decisions needed before dependent rollout
+## Approved rollout decisions
 
-1. Decide the disposition of historical tenant-scoped secrets, tasks and
+1. Classify historical tenant-scoped secrets, tasks and
    Workflow definitions/executions that have creator metadata but no privacy
    or sharing record. Treating the creator as owner changes access for
    existing shared automation. Treating every record as shared retains
    category-level access to objects the owner may have intended to be private.
-   Proposed rollout is to preserve the records, default new ordinary content
+   Preserve the records, default new ordinary content
    to private, retain explicitly established tenant-managed use, and require
    audited classification of ambiguous historical records before exposing
    them to anyone other than their verified owner.
-2. Set who may authorize access to private objects and recover material from
-   a departed account. Proposed normal path is owner-approved, expiring,
+2. The normal path for private access is owner-approved, expiring,
    revocable object sharing within one tenant. An organization administrator's
    role alone grants no private access. Cross-tenant sharing and emergency
    recovery require explicitly separate authority and evidence.
-3. Approve how to preserve global audit append atomicity while restricting
-   chain access. Proposed minimum is a narrow transaction-bound audit writer
+3. Preserve global audit append atomicity while restricting chain access.
+   Use a narrow transaction-bound audit writer
    with no general chain read privilege for tenant request roles. Preserve
    existing hashes and exports. Compare tightly scoped database operations
    with an independent audit writer before selecting a mechanism.
-4. Agree the initial tenant key custody and recovery model and the isolation
-   promise when the tenant runtime database identity is compromised. The
-   reference design proposes locally managed wrapping material and
+4. Use locally managed wrapping material and
    tenant-specific data keys. Managed deployments can use dedicated databases
    or stronger provider-backed boundaries where their threat model requires it.
 
-Record selected decisions in the Security Specification, Architecture
-Baseline and TADR before dependent rollout. Reconcile the Workflow, API and
+The Security Specification, Architecture Baseline and TADR record these decisions. Reconcile the Workflow, API and
 infrastructure contracts, operations, Sphinx and the Milestones Task List
 with the actual implementation. The workstreams remain open until combined
 validation and merged acceptance.
