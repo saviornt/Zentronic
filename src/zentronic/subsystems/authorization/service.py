@@ -26,7 +26,16 @@ _PERMISSION_KEY = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 @dataclass(frozen=True, slots=True)
 class RoleProjection:
-    """Organization-scoped role response without exposing ORM entities."""
+    """Organization-scoped role response without exposing ORM entities.
+
+    Attributes:
+        role_id: Role identifier.
+        name: Role name.
+        description: Human-readable role purpose.
+        is_system: Whether the role is system-managed.
+        permissions: Canonical permission keys assigned to the role.
+
+    """
 
     role_id: UUID
     name: str
@@ -37,7 +46,18 @@ class RoleProjection:
 
 @dataclass(frozen=True, slots=True)
 class GrantProjection:
-    """Direct-grant response without exposing persistence models."""
+    """Direct-grant response without exposing persistence models.
+
+    Attributes:
+        grant_id: Direct-grant identifier.
+        subject_id: Account receiving the grant.
+        action: Permitted action.
+        resource_type: Permitted resource category.
+        resource_id: Optional resource restriction.
+        expires_at: Optional expiry timestamp.
+        revoked_at: Revocation timestamp, if revoked.
+
+    """
 
     grant_id: UUID
     subject_id: UUID

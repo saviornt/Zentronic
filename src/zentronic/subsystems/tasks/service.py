@@ -22,7 +22,13 @@ from zentronic.subsystems.identity.service_identity import ServiceIdentityServic
 
 @dataclass(frozen=True, slots=True)
 class TaskSubmissionResult:
-    """Stable task submission response independent of persistence models."""
+    """Stable task submission response independent of persistence models.
+
+    Attributes:
+        task_id: Durable task identifier, including on an idempotent replay.
+        status: Current queue state.
+
+    """
 
     task_id: UUID
     status: str
@@ -30,7 +36,21 @@ class TaskSubmissionResult:
 
 @dataclass(frozen=True, slots=True)
 class TaskStateResult:
-    """Authorized task state projection returned to API adapters."""
+    """Authorized task state projection returned to API adapters.
+
+    Attributes:
+        task_id: Durable task identifier.
+        task_type: Handler selection key.
+        status: Current durable queue state.
+        attempts: Recorded claim count.
+        max_attempts: Configured attempt limit.
+        execution_target: Platform or harness execution boundary.
+        delegated_scopes: Explicit delegated permissions.
+        cancel_requested: Whether cancellation intent is recorded.
+        created_at: Task creation timestamp.
+        available_at: Earliest eligible delivery time.
+
+    """
 
     task_id: UUID
     task_type: str
