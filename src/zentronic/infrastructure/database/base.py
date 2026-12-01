@@ -13,6 +13,11 @@ NAMING_CONVENTION = {
 
 
 class Base(DeclarativeBase):
-    """Base for subsystem-owned SQLAlchemy models."""
+    """Base for subsystem-owned SQLAlchemy models.
+
+    Attributes:
+        metadata: Shared SQLAlchemy metadata with stable constraint naming.
+
+    """
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)

@@ -1,4 +1,8 @@
-"""Canonical ownership map for platform database tables."""
+"""Canonical ownership map for platform database tables.
+
+The map identifies the subsystem responsible for each table. It is architecture
+metadata, not a database authorization or tenant isolation mechanism.
+"""
 
 TABLE_OWNERSHIP: dict[str, str] = {
     "organizations": "identity",
