@@ -172,3 +172,26 @@ ciphertext. Keep application, schema, wrapped keys and externally held key
 material consistent when restoring. Downgrading the tenant key schema is
 blocked once keys exist. Restore a matched pre-upgrade snapshot if the older
 reader is required.
+
+## Vault database roles
+
+Vault policies require both the authenticated account and selected tenant of
+the current transaction. Platform secret records use both settings and
+wrapped vault keys use the selected tenant. A restricted runtime login also
+needs ordinary table privileges for vault operations.
+
+To run authorized key rotation under a dedicated non-owner login, create a
+NOLOGIN group named `zentronic_vault_maintenance` and grant it only to the
+authorized operator identity. Grant the operator the DML and audit writer
+permissions required by the rotation command. Keep this group outside
+request and worker runtime identities. The rotation privilege covers the
+vault tables; configured grants for Identity key material and outbox recovery
+tokens remain operation-specific.
+
+A database owner without a matching scope is subject to the forced policies.
+Use the separately controlled backup role for full logical backups. As with
+the harness policy, the transaction scope protects ordinary application
+operations and pooled connections. A compromised shared SQL credential
+reads its granted tables and can set session parameters, so deployments
+requiring that stronger boundary need independently scoped credentials
+or databases.
