@@ -774,6 +774,14 @@ Proposed endpoints:
 
 Service identity administration MUST require an authenticated human principal, organization authorization, and CSRF protection for browser-session mutations. The service-token exchange endpoint authenticates client credentials without a browser session, applies shared throttling, and returns a short-lived scoped access token with `Cache-Control: no-store`.
 
+Each exchanged token is bound to its persisted client credential. Protected
+requests verify that the credential and its tenant-bound identity are active and
+that the token's scopes are still allowed. Rotation, credential expiration and
+identity revocation invalidate associated bearer tokens. Deploy the issuer and
+verifiers together. Clients with an access token minted before credential binding
+must exchange their existing active credential for a fresh token.
+
+
 Exact authentication, credential, role, and policy semantics must remain consistent with the Security Specification.
 
 The Platform Backend API Specification does not redefine security policy semantics.
