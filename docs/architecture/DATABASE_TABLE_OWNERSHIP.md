@@ -8,7 +8,7 @@ This register assigns every platform-owned database table to one subsystem or pl
 | Authorization | `security_roles`, `security_permissions`, `security_role_permissions`, `security_membership_roles`, `security_subject_grants` | Authorization service |
 | Audit | `security_audit_events` | Audit service only; append-only database protections remain authoritative |
 | Secrets | `platform_secrets` | Secrets service |
-| Storage | `platform_artifacts`, `platform_artifact_versions` | Artifact/storage service |
+| Storage | `platform_artifacts`, `platform_artifact_versions`, `platform_artifact_shares` | Artifact/storage service |
 | Tasks | `platform_tasks`, `platform_task_attempts` | Task queue and task application service |
 | Harness registry | `platform_harness_identities` | Harness registry service; this is identity/registration only, not harness execution |
 | Eventing infrastructure | `platform_outbox_events`, `platform_processed_events` | Outbox/inbox infrastructure adapters |

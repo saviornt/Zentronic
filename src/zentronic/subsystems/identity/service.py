@@ -129,6 +129,7 @@ class IdentityService:
         *,
         user_id: UUID,
         organization_id: UUID,
+        lock: bool = False,
     ) -> UUID | None:
         """Resolve an organization membership through the identity owner.
 
@@ -136,15 +137,17 @@ class IdentityService:
             session: Active database session.
             user_id: User whose membership is being resolved.
             organization_id: Organization that scopes the membership lookup.
+            lock: Hold a key-share lock to prevent removal during the transaction.
 
         Returns:
             The membership identifier, or None when no membership exists.
         """
+        query = select(Membership.id).where(
+            Membership.user_id == user_id,
+            Membership.organization_id == organization_id,
+        )
         return await session.scalar(
-            select(Membership.id).where(
-                Membership.user_id == user_id,
-                Membership.organization_id == organization_id,
-            )
+            query.with_for_update(read=True, key_share=True) if lock else query
         )
 
     async def membership_belongs_to_organization(

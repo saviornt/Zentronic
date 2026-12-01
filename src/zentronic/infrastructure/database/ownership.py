@@ -24,6 +24,7 @@ TABLE_OWNERSHIP: dict[str, str] = {
     "platform_secrets": "secrets",
     "platform_artifacts": "storage",
     "platform_artifact_versions": "storage",
+    "platform_artifact_shares": "storage",
     "platform_tasks": "tasks",
     "platform_task_attempts": "tasks",
     "platform_harness_identities": "harnesses",

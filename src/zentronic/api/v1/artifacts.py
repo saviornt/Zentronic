@@ -1,9 +1,11 @@
-"""Organization-scoped streaming artifact API."""
+"""Account-private streaming artifact API within an organization."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
+from pydantic import AwareDatetime, BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.api.v1.auth import (
@@ -15,6 +17,14 @@ from zentronic.api.v1.auth import (
 from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
+
+
+class ArtifactShareRequest(BaseModel):
+    """One expiring action the artifact owner grants to another tenant member."""
+
+    recipient_id: UUID
+    action: Literal["read", "update"]
+    expires_at: AwareDatetime
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -225,3 +235,84 @@ async def delete_artifact(
             raise HTTPException(status_code=403, detail="Operation not authorized") from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Artifact not found") from exc
+
+
+@router.post("/{artifact_id}/shares", status_code=status.HTTP_201_CREATED)
+async def share_artifact(
+    artifact_id: UUID,
+    body: ArtifactShareRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID = Header(alias="X-Organization-ID"),
+) -> dict[str, UUID]:
+    """Grant expiring read or update access as the artifact owner.
+
+    Args:
+        artifact_id: Active artifact to share.
+        body: Tenant member, specific action, and expiration.
+        request: Authenticated browser request with CSRF proof.
+        session: Database session for the share and its audit record.
+        organization_id: Selected tenant.
+
+    Returns:
+        Identifier for revoking the share.
+
+    Raises:
+        HTTPException: If authorization or validation fails, or a target is unavailable.
+
+    """
+    container = get_container(request)
+    context = await resolve_session(request, session)
+    require_csrf(request, context)
+    principal = Principal(context.user.id, organization_id)
+    try:
+        async with session.begin():
+            share_id = await container.artifact_service.share(
+                session,
+                principal,
+                artifact_id=artifact_id,
+                recipient_id=body.recipient_id,
+                action=body.action,
+                expires_at=body.expires_at,
+            )
+    except AuthorizationDenied as exc:
+        raise HTTPException(status_code=403, detail="Operation not authorized") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Artifact or recipient not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"share_id": share_id}
+
+
+@router.delete("/{artifact_id}/shares/{share_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_artifact_share(
+    artifact_id: UUID,
+    share_id: UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_database_session),
+    organization_id: UUID = Header(alias="X-Organization-ID"),
+) -> None:
+    """Revoke an artifact share as the artifact owner.
+
+    Args:
+        artifact_id: Active artifact owning the share.
+        share_id: Share issued by the owner.
+        request: Authenticated browser request with CSRF proof.
+        session: Database session for revocation and its audit record.
+        organization_id: Selected tenant.
+
+    Raises:
+        HTTPException: If authentication fails or the share is unavailable.
+
+    """
+    container = get_container(request)
+    context = await resolve_session(request, session)
+    require_csrf(request, context)
+    principal = Principal(context.user.id, organization_id)
+    try:
+        async with session.begin():
+            await container.artifact_service.revoke_share(
+                session, principal, artifact_id=artifact_id, share_id=share_id
+            )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Artifact share not found") from exc
