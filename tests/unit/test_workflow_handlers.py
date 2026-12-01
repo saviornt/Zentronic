@@ -24,11 +24,13 @@ class _Handler:
     """Small test handler used to exercise the registration contract."""
 
     def __init__(self) -> None:
+        """Initialize an empty record of validated task identifiers."""
         self.validated: list[str] = []
 
     async def validate(
         self, task_definition: WorkflowTaskDefinition, context: WorkflowTaskValidationContext
     ) -> None:
+        """Record the validated task identifier for later assertions."""
         self.validated.append(task_definition.id)
 
     async def execute(
@@ -36,9 +38,11 @@ class _Handler:
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult:
+        """Return a fixed successful result without external effects."""
         return WorkflowTaskResult(output_data={"ok": True})
 
     async def cancel(self, task_execution_id: UUID) -> None:
+        """Accept cancellation without performing external work."""
         return None
 
     async def recover(
@@ -47,10 +51,12 @@ class _Handler:
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult | None:
+        """Return no recovered result for the test attempt."""
         return None
 
 
 def _definition(*types: WorkflowTaskType) -> WorkflowDefinitionDocument:
+    """Build a workflow with sequential identifiers for the supplied task types."""
     return WorkflowDefinitionDocument(
         name="Handler test",
         tasks=[
@@ -98,11 +104,13 @@ def test_registry_rejects_incomplete_handler_contract() -> None:
     """Handlers must implement validation, execution, cancellation, and recovery."""
 
     class IncompleteHandler:
+        """Represent a deliberately incomplete handler contract."""
         async def validate(
             self,
             task_definition: WorkflowTaskDefinition,
             context: WorkflowTaskValidationContext,
         ) -> None:
+            """Accept validation while leaving other required handler methods absent."""
             return None
 
     with pytest.raises(TypeError, match="must implement"):
