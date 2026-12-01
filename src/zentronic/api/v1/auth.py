@@ -64,14 +64,37 @@ SessionContext = ResolvedSessionProjection
 
 
 async def get_database_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """Yield one database session for the request."""
+    """Yield one database session for the request.
+
+    Close the session when the dependency exits; callers own transaction boundaries.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+
+    Yields:
+        An asynchronous session for the request.
+
+    """
     container: ApplicationContainer = request.app.state.container
     async with container.session_factory() as session:
         yield session
 
 
 def get_container(request: Request) -> ApplicationContainer:
-    """Return the lifespan-owned dependency container."""
+    """Return the lifespan-owned dependency container.
+
+    Require the container to have completed initialization.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+
+    Returns:
+        Ready application dependency container.
+
+    Raises:
+        HTTPException: 503 if the container is absent or not ready.
+
+    """
     container = getattr(request.app.state, "container", None)
     if container is None or not container.ready:
         raise HTTPException(status_code=503, detail="Service unavailable")
@@ -84,7 +107,24 @@ async def resolve_session(
     *,
     allow_mfa_setup: bool = False,
 ) -> SessionContext:
-    """Resolve cookie session and enforce MFA assurance by default."""
+    """Resolve cookie session and enforce MFA assurance by default.
+
+    Resolve the opaque cookie and commit session touch only after assurance checks. The
+    setup exception applies only to administrators without a confirmed factor.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+        session: Request-scoped database session.
+        allow_mfa_setup: Whether to allow the restricted administrator enrollment session.
+
+    Returns:
+        Validated user and session projection.
+
+    Raises:
+        HTTPException: 401 for missing or invalid session, 403 for insufficient assurance,
+            or 503 for unavailable application.
+
+    """
     container = get_container(request)
     token = request.cookies.get(container.settings.session_cookie_name)
     if not token:
@@ -107,7 +147,18 @@ async def resolve_session(
 
 
 def require_csrf(request: Request, context: SessionContext) -> None:
-    """Enforce a session-bound double-submit token on cookie-authenticated mutations."""
+    """Enforce a session-bound double-submit token on cookie-authenticated mutations.
+
+    Compare the header and cookie and verify their digest against the session record.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+        context: Resolved session projection containing the stored CSRF digest.
+
+    Raises:
+        HTTPException: 403 if the session-bound double-submit proof does not match.
+
+    """
     presented = request.headers.get("x-csrf-token", "")
     cookie = request.cookies.get("zentronic_csrf", "")
     if (
@@ -130,7 +181,18 @@ def set_session_cookies(
     session_token: str,
     csrf_token: str,
 ) -> None:
-    """Set the opaque HttpOnly session cookie and readable CSRF cookie."""
+    """Set the opaque HttpOnly session cookie and readable CSRF cookie.
+
+    Use configured security, SameSite and lifetime settings with the API path. Never log
+    either bearer value.
+
+    Args:
+        response: Response whose cookies or status are updated.
+        container: Ready application container providing cookie settings.
+        session_token: Raw opaque session token; keep confidential.
+        csrf_token: Raw session-bound CSRF token.
+
+    """
     settings = container.settings
     response.set_cookie(
         settings.session_cookie_name,
@@ -153,7 +215,15 @@ def set_session_cookies(
 
 
 def clear_session_cookies(response: Response, container: ApplicationContainer) -> None:
-    """Clear both browser cookies using the same scope as issuance."""
+    """Clear both browser cookies using the same scope as issuance.
+
+    Expire the session and CSRF cookies at their original API path.
+
+    Args:
+        response: Response whose cookies or status are updated.
+        container: Ready application container providing cookie settings.
+
+    """
     response.delete_cookie(
         container.settings.session_cookie_name,
         path="/api/v1",
@@ -177,7 +247,26 @@ async def login(
     response: Response,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, object]:
-    """Authenticate a local account and issue an opaque, digest-only session."""
+    """Authenticate a local account and issue an opaque, digest-only session.
+
+    Throttle by normalized email and client IP. Verify a second factor when enrolled;
+    administrators without one receive a restricted setup session. Commit credential checks,
+    counters and audit before setting cookies.
+
+    Args:
+        payload: Validated request body; protect any credentials from logging.
+        request: Incoming HTTP request containing cookies, headers and client context.
+        response: Response whose cookies or status are updated.
+        session: Request-scoped database session.
+
+    Returns:
+        Authentication success and whether MFA setup is required.
+
+    Raises:
+        HTTPException: 401 for invalid credentials, 429 for throttling, 503 for unavailable
+            authentication, or 500 if session creation fails.
+
+    """
     container = get_container(request)
     identifier = payload.email.strip().casefold()
     failure_status: int | None = None
@@ -291,7 +380,24 @@ async def logout(
     response: Response,
     session: AsyncSession = Depends(get_database_session),
 ) -> Response:
-    """Revoke the current session after CSRF validation."""
+    """Revoke the current session after CSRF validation.
+
+    Allow the restricted MFA setup session, require CSRF, commit revocation and audit, then
+    clear both cookies.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+        response: Response whose cookies or status are updated.
+        session: Request-scoped database session.
+
+    Returns:
+        HTTP 204 response with expired cookies.
+
+    Raises:
+        HTTPException: 401, 403 or 503 for invalid session, assurance or CSRF failure, or
+            unavailable application.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session, allow_mfa_setup=True)
     require_csrf(request, context)
@@ -315,7 +421,22 @@ async def current_identity(
     request: Request,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, str]:
-    """Return the authenticated principal without exposing session credentials."""
+    """Return the authenticated principal without exposing session credentials.
+
+    Require a fully assured browser session.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+        session: Request-scoped database session.
+
+    Returns:
+        User identifier and registered email.
+
+    Raises:
+        HTTPException: 401, 403 or 503 for invalid session, insufficient assurance or
+            unavailable application.
+
+    """
     context = await resolve_session(request, session)
     return {"user_id": str(context.user.id), "email": context.user.email}
 
@@ -325,7 +446,23 @@ async def begin_totp_enrollment(
     request: Request,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, str]:
-    """Begin TOTP enrollment; the secret is returned once over the authenticated channel."""
+    """Begin TOTP enrollment; the secret is returned once over the authenticated channel.
+
+    Allow restricted setup sessions and require CSRF. Commit pending encrypted enrollment
+    and audit before returning the seed.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+        session: Request-scoped database session.
+
+    Returns:
+        Plaintext seed and authenticator URI; neither belongs in logs.
+
+    Raises:
+        HTTPException: 401, 403, 409 or 503 for authentication, assurance or CSRF failure,
+            enrollment conflict or unavailable MFA.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session, allow_mfa_setup=True)
     require_csrf(request, context)
@@ -364,7 +501,27 @@ async def confirm_totp_enrollment(
     response: Response,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, object]:
-    """Confirm TOTP, issue recovery codes once, and rotate into an MFA-assured session."""
+    """Confirm TOTP, issue recovery codes once, and rotate into an MFA-assured session.
+
+    Require CSRF, enforce account and IP throttles, then commit confirmation, other-session
+    revocation and rotation together. Commit failure counters and audit before reporting
+    invalid codes.
+
+    Args:
+        payload: Validated request body; protect any credentials from logging.
+        request: Incoming HTTP request containing cookies, headers and client context.
+        response: Response whose cookies or status are updated.
+        session: Request-scoped database session.
+
+    Returns:
+        Enabled flag and one-time plaintext recovery codes; replacement cookies are set
+        separately.
+
+    Raises:
+        HTTPException: 400, 401, 403, 429 or 503 for invalid code, authentication, assurance
+            or CSRF failure, throttling or unavailable MFA.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session, allow_mfa_setup=True)
     require_csrf(request, context)
@@ -438,7 +595,25 @@ async def disable_totp(
     response: Response,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, bool]:
-    """Disable TOTP after password and fresh-factor verification for non-admin users."""
+    """Disable TOTP after password and fresh-factor verification for non-admin users.
+
+    Require CSRF, current password and fresh TOTP; deny administrators. Commit successful
+    factor removal, session revocation and audit, then clear cookies.
+
+    Args:
+        payload: Validated request body; protect any credentials from logging.
+        request: Incoming HTTP request containing cookies, headers and client context.
+        response: Response whose cookies or status are updated.
+        session: Request-scoped database session.
+
+    Returns:
+        Enabled flag set to False.
+
+    Raises:
+        HTTPException: 400, 401, 403, 429 or 503 for invalid factor, credentials, policy or
+            CSRF failure, throttling or unavailable MFA.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -523,7 +698,23 @@ async def list_sessions(
     request: Request,
     session: AsyncSession = Depends(get_database_session),
 ) -> list[dict[str, object]]:
-    """List the current user's active sessions without exposing bearer material."""
+    """List the current user's active sessions without exposing bearer material.
+
+    Permit restricted MFA setup sessions and list only the authenticated account's unexpired
+    sessions.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+        session: Request-scoped database session.
+
+    Returns:
+        Session metadata and a flag identifying the current session.
+
+    Raises:
+        HTTPException: 401, 403 or 503 for invalid session, assurance failure or unavailable
+            application.
+
+    """
     context = await resolve_session(request, session, allow_mfa_setup=True)
     async with session.begin():
         records = await get_container(request).identity.list_active_sessions(
@@ -548,7 +739,24 @@ async def revoke_session_by_id(
     response: Response,
     session: AsyncSession = Depends(get_database_session),
 ) -> Response:
-    """Revoke one of the caller's sessions, clearing cookies when revoking itself."""
+    """Revoke one of the caller's sessions, clearing cookies when revoking itself.
+
+    Permit restricted setup sessions, require CSRF and commit revocation and audit.
+
+    Args:
+        session_id: Identifier of the caller-owned session to revoke.
+        request: Incoming HTTP request containing cookies, headers and client context.
+        response: Response whose cookies or status are updated.
+        session: Request-scoped database session.
+
+    Returns:
+        HTTP 204 response, clearing cookies if the revoked session is current.
+
+    Raises:
+        HTTPException: 401, 403, 404 or 503 for authentication, assurance or CSRF failure,
+            missing session or unavailable application.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session, allow_mfa_setup=True)
     require_csrf(request, context)
@@ -576,7 +784,23 @@ async def revoke_other_sessions(
     request: Request,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, int]:
-    """Revoke all sessions except the currently authenticated session."""
+    """Revoke all sessions except the currently authenticated session.
+
+    Permit restricted setup sessions and require CSRF. Commit revocation of all other
+    unrevoked sessions and audit.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+        session: Request-scoped database session.
+
+    Returns:
+        Number of other sessions revoked.
+
+    Raises:
+        HTTPException: 401, 403 or 503 for authentication, assurance or CSRF failure or
+            unavailable application.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session, allow_mfa_setup=True)
     require_csrf(request, context)
@@ -602,7 +826,24 @@ async def rotate_current_session(
     response: Response,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, bool]:
-    """Rotate the current opaque token and CSRF secret without changing assurance."""
+    """Rotate the current opaque token and CSRF secret without changing assurance.
+
+    Require full assurance and CSRF. Commit rotation and audit before replacing cookies.
+    Preserve the original absolute expiry.
+
+    Args:
+        request: Incoming HTTP request containing cookies, headers and client context.
+        response: Response whose cookies or status are updated.
+        session: Request-scoped database session.
+
+    Returns:
+        Rotation success flag.
+
+    Raises:
+        HTTPException: 401, 403 or 503 for invalid session, assurance or CSRF failure or
+            unavailable application.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -634,7 +875,24 @@ async def request_password_reset(
     request: Request,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, str]:
-    """Queue encrypted recovery delivery without disclosing whether an account exists."""
+    """Queue encrypted recovery delivery without disclosing whether an account exists.
+
+    Throttle by account and IP; enqueue only for an eligible account when encryption is
+    available. Commit issuance, notification and audit together. Locked and unknown accounts
+    receive the same response.
+
+    Args:
+        payload: Validated request body; protect any credentials from logging.
+        request: Incoming HTTP request containing cookies, headers and client context.
+        session: Request-scoped database session.
+
+    Returns:
+        Generic HTTP 202 message that does not confirm delivery or account existence.
+
+    Raises:
+        HTTPException: 503 if the application is unavailable.
+
+    """
     container = get_container(request)
     email = payload.email.strip().casefold()
     ip = (
@@ -682,7 +940,25 @@ async def complete_password_reset(
     request: Request,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, bool]:
-    """Consume the reset token, update the password, and revoke all active sessions."""
+    """Consume the reset token, update the password, and revoke all active sessions.
+
+    Throttle by token digest and client IP. Commit token consumption, password replacement,
+    session revocation and audit on success; commit failure or denial evidence before
+    returning errors.
+
+    Args:
+        payload: Validated request body; protect any credentials from logging.
+        request: Incoming HTTP request containing cookies, headers and client context.
+        session: Request-scoped database session.
+
+    Returns:
+        Password-reset success flag.
+
+    Raises:
+        HTTPException: 400 for invalid or expired token, 429 for throttling, or 503 for
+            unavailable application.
+
+    """
     container = get_container(request)
     user_id = None
     token_identifier = (
@@ -739,7 +1015,25 @@ async def issue_service_token(
     request: Request,
     session: AsyncSession = Depends(get_database_session),
 ) -> dict[str, str | int]:
-    """Exchange a confidential service credential for a short-lived scoped JWT."""
+    """Exchange a confidential service credential for a short-lived scoped JWT.
+
+    Throttle by client identifier and IP. Commit credential last-use and issuance audit on
+    success; persist failed exchange counters and audit before reporting invalid
+    credentials.
+
+    Args:
+        payload: Validated request body; protect any credentials from logging.
+        request: Incoming HTTP request containing cookies, headers and client context.
+        session: Request-scoped database session.
+
+    Returns:
+        Bearer access token, token type and lifetime in seconds.
+
+    Raises:
+        HTTPException: 401 for invalid credentials or throttling, or 503 when signing or
+            application is unavailable.
+
+    """
     container = get_container(request)
     if container.token_policy is None:
         raise HTTPException(status_code=503, detail="Service token issuance is unavailable")
