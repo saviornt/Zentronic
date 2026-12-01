@@ -342,6 +342,8 @@ class OutboxDispatcher:
         *,
         lease_seconds: int = 60,
         max_attempts: int = 10,
+        organization_id: UUID | None = None,
+        platform_only: bool = False,
     ) -> None:
         """Configure dispatch transactions, lease duration, and the maximum delivery attempts.
 
@@ -350,12 +352,16 @@ class OutboxDispatcher:
             transport: Adapter that publishes outside the claim transaction.
             lease_seconds: Length of an event claim in seconds.
             max_attempts: Delivery attempt limit before terminal failure.
+            organization_id: Tenant whose events this dispatcher may deliver.
+            platform_only: Limit delivery to events with no tenant owner.
 
         Raises:
             ValueError: If the lease or attempt limit is outside the supported range.
 
         """
 
+        if platform_only and organization_id is not None:
+            raise ValueError("Outbox dispatch scope cannot be both tenant and platform")
         if not 5 <= lease_seconds <= 3600:
             raise ValueError("lease_seconds must be between 5 and 3600")
         if not 1 <= max_attempts <= 50:
@@ -364,6 +370,8 @@ class OutboxDispatcher:
         self._transport = transport
         self._lease_seconds = lease_seconds
         self._max_attempts = max_attempts
+        self._organization_id = organization_id
+        self._platform_only = platform_only
 
     async def dispatch_once(self, *, limit: int = 50) -> int:
         """Claim a bounded batch and attempt delivery without holding DB locks.
@@ -388,12 +396,18 @@ class OutboxDispatcher:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
         now = datetime.now(UTC)
+        scoped_events = select(OutboxEvent)
+        if self._platform_only:
+            scoped_events = scoped_events.where(OutboxEvent.organization_id.is_(None))
+        elif self._organization_id is not None:
+            scoped_events = scoped_events.where(
+                OutboxEvent.organization_id == self._organization_id
+            )
         async with self._factory() as session, session.begin():
             events = list(
                 (
                     await session.scalars(
-                        select(OutboxEvent)
-                        .where(
+                        scoped_events.where(
                             OutboxEvent.available_at <= now,
                             or_(
                                 OutboxEvent.status == "pending",
@@ -429,14 +443,12 @@ class OutboxDispatcher:
                 error_code = type(exc).__name__
             async with self._factory() as session, session.begin():
                 leased_event = await session.scalar(
-                    select(OutboxEvent)
-                    .where(
+                    scoped_events.where(
                         OutboxEvent.id == event_id,
                         OutboxEvent.status == "processing",
                         OutboxEvent.lease_token == lease_token,
                         OutboxEvent.lease_expires_at > datetime.now(UTC),
-                    )
-                    .with_for_update()
+                    ).with_for_update()
                 )
                 if leased_event is None:
                     OUTBOX_DELIVERIES.labels("lease_lost").inc()
