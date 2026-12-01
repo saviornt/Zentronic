@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "staging", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     database_url: SecretStr = SecretStr(
-        "postgresql+asyncpg://zentronic:change-me@localhost:5432/zentronic"
+        "postgresql+asyncpg://zentronic_runtime:change-me@localhost:5432/zentronic"
     )
     migration_database_url: SecretStr | None = None
     database_pool_size: int = Field(default=5, ge=1, le=100)
