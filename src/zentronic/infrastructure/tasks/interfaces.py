@@ -42,7 +42,7 @@ class TaskQueue(Protocol):
             organization_id: Organization that owns the new task.
             task_type: Registered handler identifier.
             payload: JSON input for the handler.
-            idempotency_key: Optional organization-scoped key for request replay.
+            idempotency_key: Optional key for request replay within the tenant and submitter.
             max_attempts: Maximum number of execution attempts.
             submitted_by_user_id: User initiating the task, when applicable.
             submitted_by_service_identity_id: Service identity initiating the task, when applicable.

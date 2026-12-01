@@ -15,6 +15,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -25,8 +26,9 @@ from zentronic.infrastructure.database.base import Base
 class TaskRecord(Base):
     """Authoritative durable task state; delivery is at-least-once.
 
-    The task subsystem owns transitions. Tenant and idempotency key are unique
-    together. The lease identifies a current claim, not an exactly-once guarantee.
+    The task subsystem owns transitions. The tenant, submitter, and supplied
+    idempotency key identify a request. The lease identifies the current claim.
+    Delivery may retry after a lost claim.
 
     Attributes:
         id: Durable task identifier.
@@ -38,7 +40,7 @@ class TaskRecord(Base):
         task_type: Handler selection key.
         payload: JSON task input.
         status: Current durable queue state.
-        idempotency_key: Optional tenant-scoped submission key.
+        idempotency_key: Optional submitter-scoped submission key within the tenant.
         attempts: Number of claims recorded.
         max_attempts: Configured attempt limit.
         available_at: Earliest eligible delivery time.
@@ -55,7 +57,16 @@ class TaskRecord(Base):
     __table_args__ = (
         Index("ix_platform_tasks_claim", "status", "available_at"),
         Index("ix_platform_tasks_lease", "status", "lease_expires_at"),
-        UniqueConstraint("organization_id", "idempotency_key", name="uq_task_org_idempotency"),
+        Index(
+            "uq_task_submitter_idempotency",
+            "organization_id",
+            "submitted_by_user_id",
+            "submitted_by_service_identity_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
         ForeignKeyConstraint(
             ["organization_id", "submitted_by_service_identity_id"],
             ["platform_service_identities.organization_id", "platform_service_identities.id"],

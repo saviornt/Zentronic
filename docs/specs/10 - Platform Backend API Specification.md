@@ -774,6 +774,14 @@ Proposed endpoints:
 
 Service identity administration MUST require an authenticated human principal, organization authorization, and CSRF protection for browser-session mutations. The service-token exchange endpoint authenticates client credentials without a browser session, applies shared throttling, and returns a short-lived scoped access token with `Cache-Control: no-store`.
 
+Public task state and cancellation require the task's recorded account or
+service submitter within the tenant, together with the applicable permission.
+A missing or inaccessible task returns 404. Internal work without a public
+submitter remains accessible through its owning platform operation.
+A caller-supplied idempotency key is scoped to the tenant and submitter.
+Existing tasks retain their original IDs and submitter metadata.
+
+
 Exact authentication, credential, role, and policy semantics must remain consistent with the Security Specification.
 
 The Platform Backend API Specification does not redefine security policy semantics.
