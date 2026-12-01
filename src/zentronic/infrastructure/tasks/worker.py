@@ -19,7 +19,20 @@ from zentronic.observability.metrics import TASK_EXECUTIONS
 
 @dataclass(frozen=True, slots=True)
 class TaskExecutionContext:
-    """Platform worker identity and explicit, non-inherited task delegation."""
+    """Platform worker identity and explicit, non-inherited task delegation.
+
+    Attributes:
+        task_id: Durable task identifier.
+        organization_id: Tenant owning the task.
+        worker_id: Process identity holding the claim.
+        execution_target: Registered execution boundary.
+        submitted_by_user_id: Original human submitter, if applicable.
+        submitted_by_service_identity_id: Original service submitter, if applicable.
+        delegated_scopes: Explicit permissions available to the handler.
+        attempt_number: Current delivery attempt number.
+        cancellation_requested: Cooperative cancellation signal shared with the handler.
+
+    """
 
     task_id: UUID
     organization_id: UUID
@@ -58,7 +71,14 @@ TaskHandler = Callable[[TaskExecutionContext, dict[str, Any]], Awaitable[None]]
 
 @dataclass(frozen=True, slots=True)
 class TaskHandlerRegistration:
-    """Operator-registered handler contract with required delegated scopes."""
+    """Operator-registered handler contract with required delegated scopes.
+
+    Attributes:
+        handler: Asynchronous callable receiving the execution context and payload.
+        required_scopes: Delegated permissions required before invocation.
+        allowed_execution_targets: Permitted target types; Phase 1 accepts platform only.
+
+    """
 
     handler: TaskHandler
     required_scopes: tuple[str, ...]
@@ -82,7 +102,13 @@ class TaskHandlerRegistration:
 
 
 class TaskWorker:
-    """Claim, execute outside transactions, and persist task outcomes."""
+    """Claim, execute outside transactions, and persist task outcomes.
+
+    Each iteration recovers expired leases before claiming eligible tasks. Handlers
+    must tolerate retries and cooperate with cancellation; loss of a lease prevents
+    stale completion but cannot undo external side effects.
+
+    """
 
     def __init__(
         self,
@@ -171,10 +197,15 @@ class TaskWorker:
         """Claim, execute, and persist one task outcome.
 
         The handler runs outside database transactions. Lease renewal and final
-        completion/failure are persisted through the queue contract.
+        completion/failure are persisted through the queue contract. Attempt metadata is
+        persisted separately from handler execution. A lost claim is recorded as
+        abandoned rather than accepted as a successful completion.
 
         Returns:
-            True when a task was claimed and processed; False when the queue is empty.
+            True when a task was claimed and processed; False when no eligible task is found.
+
+        Raises:
+            RuntimeError: If the queue returns a non-platform execution target.
         """
 
         cancellation_requested = asyncio.Event()
@@ -333,6 +364,10 @@ class TaskWorker:
         poll_interval_seconds: float = 1.0,
     ) -> None:
         """Stop claiming work on signal and bound the grace period for active work.
+
+        Cancel active execution after the configured shutdown grace. Expired claims
+        are recoverable by a later worker or maintenance pass; handlers must not
+        suppress cancellation indefinitely.
 
         Args:
             stop_event: Event set by the process supervisor to request shutdown.

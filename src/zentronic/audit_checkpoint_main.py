@@ -18,7 +18,20 @@ from zentronic.subsystems.audit.checkpoint import create_signed_export, verify_s
 
 
 def _atomic_write(path: Path, content: bytes) -> None:
-    """Write a complete file atomically without following an existing destination symlink."""
+    """Write a complete file atomically without following an existing destination symlink.
+
+    Create a private temporary file in the destination directory, flush it and
+    replace the destination. Remove the temporary file on failure.
+
+    Args:
+        path: Operator-controlled destination path.
+        content: Complete serialized export bytes.
+
+    Raises:
+        ValueError: If the destination is an existing symbolic link.
+        OSError: If directory creation, writing or replacement fails.
+
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
         raise ValueError("Audit export destination must not be a symbolic link")
@@ -36,7 +49,19 @@ def _atomic_write(path: Path, content: bytes) -> None:
 
 
 async def _export(args: argparse.Namespace) -> None:
-    """Export the complete verified audit chain to operator-controlled external storage."""
+    """Export the complete verified audit chain to operator-controlled external storage.
+
+    Read the persisted event history and sign it with the operator's private key.
+    Reject symbolic-link keys and keys with group or other permission bits.
+
+    Args:
+        args: Parsed export arguments containing private_key and output paths.
+
+    Raises:
+        ValueError: If key permissions, key material or chain verification fail.
+        OSError: If key or export files cannot be accessed.
+
+    """
     key_path = Path(args.private_key)
     if key_path.is_symlink() or stat.S_IMODE(key_path.stat().st_mode) & 0o077:
         raise ValueError(
@@ -62,7 +87,17 @@ async def _export(args: argparse.Namespace) -> None:
 
 
 def _verify(args: argparse.Namespace) -> None:
-    """Verify an exported chain without access to the source database."""
+    """Verify an exported chain without access to the source database.
+
+    Args:
+        args: Parsed verification arguments containing input and public_key paths.
+
+    Raises:
+        SystemExit: With status 1 when verification reports failure.
+        ValueError: If JSON or configured public key material is invalid.
+        OSError: If the input or public key cannot be read.
+
+    """
     document = json.loads(Path(args.input).read_text(encoding="utf-8"))
     valid, message = verify_signed_export(document, Path(args.public_key).read_bytes())
     print(message)
@@ -71,7 +106,7 @@ def _verify(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    """Console entrypoint."""
+    """Parse and dispatch the signed audit export or offline verification command."""
     parser = argparse.ArgumentParser(description="Export or verify signed Zentronic audit history")
     subparsers = parser.add_subparsers(dest="command", required=True)
     export_parser = subparsers.add_parser("export", help="create a signed full-chain export")

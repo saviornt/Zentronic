@@ -19,7 +19,21 @@ from zentronic.infrastructure.tasks.worker import TaskHandlerRegistration, TaskW
 
 
 def _load_handlers() -> dict[str, TaskHandlerRegistration]:
-    """Load an operator-trusted handler factory from module:attribute configuration."""
+    """Load an operator-trusted handler factory from module:attribute configuration.
+
+    Import and invoke trusted deployment code; never use untrusted task input as
+    the factory target.
+
+    Returns:
+        Mapping of task types to validated handler registrations.
+
+    Raises:
+        RuntimeError: If the factory setting is missing or malformed.
+        TypeError: If the factory result does not contain valid registrations.
+        ImportError: If the configured module cannot be imported.
+        AttributeError: If the configured attribute is missing.
+
+    """
     target = os.environ.get("ZENTRONIC_TASK_HANDLERS", "")
     module_name, separator, attribute = target.partition(":")
     if not separator or not module_name or not attribute:
@@ -55,7 +69,7 @@ async def _run() -> None:
 
 
 def main() -> None:
-    """Console entrypoint."""
+    """Run the supervised platform task worker in a dedicated asyncio event loop."""
     asyncio.run(_run())
 
 
