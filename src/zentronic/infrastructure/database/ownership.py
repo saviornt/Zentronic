@@ -22,6 +22,7 @@ TABLE_OWNERSHIP: dict[str, str] = {
     "security_membership_roles": "authorization",
     "security_subject_grants": "authorization",
     "platform_secrets": "secrets",
+    "platform_tenant_secret_keys": "secrets",
     "platform_artifacts": "storage",
     "platform_artifact_versions": "storage",
     "platform_artifact_shares": "storage",

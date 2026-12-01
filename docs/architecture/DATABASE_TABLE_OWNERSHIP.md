@@ -7,7 +7,7 @@ This register assigns every platform-owned database table to one subsystem or pl
 | Identity | `organizations`, `users`, `organization_memberships`, `authentication_sessions`, `identity_mfa_factors`, `identity_mfa_recovery_codes`, `identity_authentication_throttles`, `identity_password_reset_tokens`, `platform_service_identities`, `platform_service_credentials` | Identity and service-identity lifecycle services |
 | Authorization | `security_roles`, `security_permissions`, `security_role_permissions`, `security_membership_roles`, `security_subject_grants` | Authorization service |
 | Audit | `security_audit_events` | Audit service only; append-only database protections remain authoritative |
-| Secrets | `platform_secrets` | Secrets service |
+| Secrets | `platform_secrets`, `platform_tenant_secret_keys` | Secrets service |
 | Storage | `platform_artifacts`, `platform_artifact_versions`, `platform_artifact_shares` | Artifact/storage service |
 | Tasks | `platform_tasks`, `platform_task_attempts` | Task queue and task application service |
 | Harness registry | `platform_harness_identities` | Harness registry service; this is identity/registration only, not harness execution |

@@ -16,6 +16,7 @@ from zentronic.infrastructure.database.models_identity import AuditEvent, Member
 from zentronic.infrastructure.database.models_security import SecretRecord, SubjectGrant
 from zentronic.infrastructure.secrets.local import LocalEncryptedSecrets
 from zentronic.subsystems.secrets.service import SecretService
+from zentronic.subsystems.secrets.tenant_keys import TenantSecretKeys
 from zentronic.subsystems.authorization.policy import Principal
 
 
@@ -132,15 +133,43 @@ async def test_secret_and_artifact_lifecycle_is_encrypted_and_tenant_scoped(tmp_
                 container.authorization,
                 container.audit,
             )
-            rotated_count, _ = await rotated_service.rotate_encryption_batch(session, limit=100)
+            rotated_count, _ = await rotated_service.rotate_encryption_batch(
+                session, organization_id=organization.id, limit=100
+            )
             assert rotated_count >= 1
             persisted_updated_secret = await session.scalar(
                 select(SecretRecord).where(SecretRecord.id == updated_secret.id)
             )
             assert persisted_updated_secret is not None
-            assert rotated_encryption.ciphertext_key_id(persisted_updated_secret.ciphertext) == "v2"
+            assert persisted_updated_secret.tenant_key_id is not None
+            keys = TenantSecretKeys(rotated_encryption)
+            tenant_key = await keys.get(
+                session, organization.id, persisted_updated_secret.tenant_key_id
+            )
+            assert rotated_encryption.ciphertext_key_id(tenant_key.wrapped_key) == "v2"
+            assert (
+                keys.cipher(tenant_key).ciphertext_key_id(persisted_updated_secret.ciphertext)
+                == tenant_key.id.hex
+            )
+            with pytest.raises(ValueError, match="Tenant key is unavailable"):
+                await keys.get(session, other_organization.id, tenant_key.id)
             _, rotated_value = await rotated_service.read(session, principal, secret_id=secret.id)
             assert rotated_value == b"rotated-secret-value"
+            replacement_id = await rotated_service.activate_tenant_secret_key(
+                session, organization_id=organization.id
+            )
+            assert replacement_id != tenant_key.id
+            _, historical_value = await rotated_service.read(
+                session, principal, secret_id=secret.id
+            )
+            assert historical_value == rotated_value
+            migrated_count, _ = await rotated_service.rotate_encryption_batch(
+                session, organization_id=organization.id, limit=100
+            )
+            assert migrated_count == 1
+            assert persisted_updated_secret.tenant_key_id == replacement_id
+            _, migrated_value = await rotated_service.read(session, principal, secret_id=secret.id)
+            assert migrated_value == historical_value
             rotation_audit = await session.scalar(
                 select(AuditEvent.id).where(AuditEvent.action == "secret.encryption_key_rotated")
             )
@@ -495,11 +524,12 @@ async def test_historical_secret_key_restore_and_reencrypt(tmp_path) -> None:
                 value=original_value,
             )
             assert rotated_secret.version == 2
-            rotated_ciphertext = await session.scalar(
-                select(SecretRecord.ciphertext).where(SecretRecord.id == secret_id)
-            )
-            assert rotated_ciphertext is not None
-            assert container.secrets.ciphertext_key_id(rotated_ciphertext) == "v2"
+            rotated_record = await session.get(SecretRecord, secret_id)
+            assert rotated_record is not None and rotated_record.tenant_key_id is not None
+            keys = TenantSecretKeys(container.secrets)
+            key = await keys.get(session, principal.organization_id, rotated_record.tenant_key_id)
+            assert container.secrets.ciphertext_key_id(key.wrapped_key) == "v2"
+            assert keys.cipher(key).ciphertext_key_id(rotated_record.ciphertext) == key.id.hex
 
     new_key_only_app = create_app(settings(new_key, "v2"))
     async with new_key_only_app.router.lifespan_context(new_key_only_app):

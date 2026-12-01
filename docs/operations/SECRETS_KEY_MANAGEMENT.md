@@ -143,3 +143,32 @@ Deployment owners must additionally retain evidence of:
 - Rotation completion and the retained-backup window for historical keys.
 
 This runbook is the Phase 1 local key-management and recovery procedure. External KMS/HSM integrations and automated provider-side rotation remain future adapter implementations.
+
+## Tenant vault data keys
+
+Vault writes use a random AES-256-GCM data key scoped to the owning tenant.
+PostgreSQL stores the wrapped key and its non-secret identifier. A key
+reference is valid only within its tenant. The authenticated encryption
+context binds wrapping to the tenant and key ID, and binds secret
+ciphertext to its tenant, record, key and purpose. The configured wrapping
+material stays outside PostgreSQL. Identity MFA and recovery retain their
+separate encryption contexts and legacy format readers.
+
+Before rotating keys, back up the database and the external wrapping
+keyring separately. Deploy newly configured wrapping material across all
+writers together and retain old wrapping keys while any live or retained
+backup requires them. The rotation scan migrates historical global-key
+vault ciphertext to the tenant key and rewraps active tenant keys when the
+configured wrapping version changes. Run additional scans if rows were
+locked or a pass was interrupted. Retired wrapped keys stay available for
+historical reads and backups. Do not retire wrapping material until those
+keys and all required backups have been accounted for.
+
+A privileged operator may activate a new data key for a specific tenant
+with `zentronic-rotate-secrets --activate-tenant-key ORGANIZATION_ID`.
+New writes use the new key. The regular batch scan moves existing active
+vault values to the current key. Activation preserves the previous key and
+ciphertext. Keep application, schema, wrapped keys and externally held key
+material consistent when restoring. Downgrading the tenant key schema is
+blocked once keys exist. Restore a matched pre-upgrade snapshot if the older
+reader is required.
