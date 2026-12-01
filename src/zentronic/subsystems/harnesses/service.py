@@ -25,14 +25,25 @@ class HarnessRegistration:
 
 
 class HarnessRegistryService:
-    """Own harness identity and registration state, not harness runtime execution."""
+    """Own harness identity and registration state, not harness runtime execution.
+
+    Callers own database transactions. Registration and revocation audit events
+    participate in those transactions; this service does not launch workloads.
+
+    """
 
     def __init__(
         self,
         authorization: PersistentAuthorizationService,
         audit: AuditService,
     ) -> None:
-        """Bind authorization and auditing for harness identity changes."""
+        """Bind authorization and auditing for harness identity changes.
+
+        Args:
+            authorization: Service enforcing organization-scoped harness permissions.
+            audit: Audit writer participating in registration transactions.
+
+        """
 
         self._authorization = authorization
         self._audit = audit
@@ -44,7 +55,20 @@ class HarnessRegistryService:
         organization_id: UUID,
         harness_id: UUID,
     ) -> None:
-        """Verify an external harness registration is active within its owner tenant."""
+        """Verify an external harness registration is active within its owner tenant.
+
+        Hold a row lock until the caller ends its transaction, preventing concurrent
+        revocation from racing with the protected registration lookup.
+
+        Args:
+            session: Active session in the caller's transaction.
+            organization_id: Organization that must own the registration.
+            harness_id: Registered harness identifier.
+
+        Raises:
+            KeyError: If no active, unrevoked registration matches the organization.
+
+        """
         harness = await session.scalar(
             select(HarnessIdentity.id)
             .where(
@@ -67,7 +91,27 @@ class HarnessRegistryService:
         adapter_type: str,
         request_id: str | None = None,
     ) -> HarnessRegistration:
-        """Register one external harness boundary within the principal's organization."""
+        """Register one external harness boundary within the principal's organization.
+
+        Require harness creation permission and record the successful registration
+        in the caller's transaction. Registration does not provision a runtime.
+
+        Args:
+            session: Active session in the caller's registration transaction.
+            principal: Authenticated principal requesting registration.
+            name: Unique trimmed harness name, between 2 and 160 characters.
+            adapter_type: Adapter identifier using letters, digits, dots, underscores,
+                or hyphens, between 2 and 120 characters.
+            request_id: Optional audit correlation identifier.
+
+        Returns:
+            Safe projection of the newly registered harness.
+
+        Raises:
+            ValueError: If the name or adapter type is invalid or the name is taken.
+            AuthorizationDenied: If harness creation is unauthorized.
+
+        """
         if not 2 <= len(name.strip()) <= 160 or name != name.strip():
             raise ValueError("Harness name is invalid")
         if not 2 <= len(adapter_type) <= 120 or not re.fullmatch(r"[a-zA-Z0-9._-]+", adapter_type):
@@ -111,7 +155,19 @@ class HarnessRegistryService:
         session: AsyncSession,
         principal: Principal,
     ) -> list[HarnessRegistration]:
-        """List active registrations after tenant-scoped authorization."""
+        """List unrevoked registrations after tenant-scoped authorization.
+
+        Args:
+            session: Caller-owned database session.
+            principal: Authenticated principal requesting its organization's registry.
+
+        Returns:
+            Unrevoked registration projections ordered by name.
+
+        Raises:
+            AuthorizationDenied: If harness read access is unauthorized.
+
+        """
         await self._authorization.authorize(
             session, principal, action="read", resource_type="harness"
         )
@@ -145,7 +201,22 @@ class HarnessRegistryService:
         harness_id: UUID,
         request_id: str | None = None,
     ) -> None:
-        """Revoke a tenant-owned registration so new tasks cannot target it."""
+        """Revoke a tenant-owned registration so new tasks cannot target it.
+
+        Lock the registration and persist revocation and audit in the caller's
+        transaction. This operation does not stop already running workloads.
+
+        Args:
+            session: Active session in the caller's revocation transaction.
+            principal: Authenticated principal requesting revocation.
+            harness_id: Registration to revoke within the principal's organization.
+            request_id: Optional audit correlation identifier.
+
+        Raises:
+            KeyError: If no matching unrevoked registration exists.
+            AuthorizationDenied: If harness revocation is unauthorized.
+
+        """
         harness = await session.scalar(
             select(HarnessIdentity)
             .where(

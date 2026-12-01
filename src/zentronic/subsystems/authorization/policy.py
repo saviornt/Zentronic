@@ -37,7 +37,21 @@ class AuthorizationService:
         resource_type: str,
         grants: tuple[Grant, ...],
     ) -> None:
-        """Raise on absent or mismatched grants."""
+        """Require an exact organization, subject, action, and resource-type grant.
+
+        This pure policy evaluator does not load persisted permissions, authenticate
+        the principal, or perform resource ownership checks.
+
+        Args:
+            principal: Authenticated subject and selected organization.
+            action: Requested action.
+            resource_type: Requested resource category.
+            grants: Explicit grants supplied by the trusted caller.
+
+        Raises:
+            AuthorizationDenied: If no grant matches all four fields.
+
+        """
 
         allowed = any(
             grant.organization_id == principal.organization_id
