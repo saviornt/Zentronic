@@ -91,7 +91,7 @@ async def _run(rotate_tenant_key: UUID | None) -> None:
     finally:
         await engine.dispose()
     print(
-        "Migrated or rewrapped "
+        "Re-encrypted "
         f"{totals['secrets']} secret(s), "
         f"{totals['mfa_factors']} MFA factor(s), and "
         f"{totals['outbox_tokens']} outbox token(s) with key ID "
