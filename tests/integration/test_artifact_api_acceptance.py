@@ -4,6 +4,7 @@ import asyncio
 import base64
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 import os
 from pathlib import Path
 import shutil
@@ -20,9 +21,11 @@ from pydantic import SecretStr
 
 from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
+from zentronic.infrastructure.security.mfa import totp_code
 from zentronic.infrastructure.database.models_identity import Membership, Organization
 from zentronic.infrastructure.database.models_security import (
     ArtifactRecord,
+    ArtifactShare,
     ArtifactVersion,
     SubjectGrant,
 )
@@ -309,3 +312,167 @@ async def test_artifact_api_streams_versions_and_enforces_tenant_authorization(
                 headers={"X-Organization-ID": str(organization_id)},
             )
             assert missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_private_artifact_sharing_requires_owner_and_expires_or_revokes(
+    tmp_path: Path,
+) -> None:
+    """Broad tenant grants never share artifacts and specific owner grants are revocable."""
+    settings = Settings(
+        environment="test",
+        database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
+        storage_root=str(tmp_path),
+        secrets_master_key=SecretStr(base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")),
+        auth_throttle_key=SecretStr("artifact-share-test-key-more-than-32-bytes"),
+        metrics_enabled=False,
+    )
+    app = create_app(settings)
+    owner_email = f"artifact-owner-{uuid4()}@example.test"
+    peer_email = f"artifact-peer-{uuid4()}@example.test"
+    outsider_email = f"artifact-outsider-{uuid4()}@example.test"
+    password = "Correct-Horse-Battery-Staple-2026!"  # noqa: S105 - test fixture
+
+    async with app.router.lifespan_context(app):
+        container = app.state.container
+        async with container.session_factory() as session, session.begin():
+            tenant = Organization(name=f"artifact-share-{uuid4()}")
+            foreign_tenant = Organization(name=f"artifact-share-{uuid4()}")
+            owner = await container.identity.create_user(
+                session, email=owner_email, password=password
+            )
+            peer = await container.identity.create_user(
+                session, email=peer_email, password=password
+            )
+            outsider = await container.identity.create_user(
+                session, email=outsider_email, password=password
+            )
+            assert container.mfa is not None
+            seed = await container.mfa.begin_totp_enrollment(session, user_id=peer.id)
+            recovery_codes = await container.mfa.confirm_totp_enrollment(
+                session, user_id=peer.id, code=totp_code(seed)
+            )
+            session.add_all((tenant, foreign_tenant))
+            await session.flush()
+            peer_membership = Membership(organization_id=tenant.id, user_id=peer.id, role="admin")
+            session.add_all(
+                (
+                    Membership(organization_id=tenant.id, user_id=owner.id, role="member"),
+                    peer_membership,
+                    Membership(
+                        organization_id=foreign_tenant.id, user_id=outsider.id, role="member"
+                    ),
+                )
+            )
+            session.add_all(
+                SubjectGrant(
+                    organization_id=tenant.id,
+                    subject_id=user.id,
+                    action=action,
+                    resource_type="artifact",
+                )
+                for user in (owner, peer)
+                for action in ("create", "read", "update", "delete")
+            )
+
+        async with (
+            _artifact_client(app, tmp_path, False) as owner_client,
+            _artifact_client(app, tmp_path, False) as peer_client,
+        ):
+            owner_login = await owner_client.post(
+                "/api/v1/auth/login", json={"email": owner_email, "password": password}
+            )
+            peer_login = await peer_client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": peer_email,
+                    "password": password,
+                    "recovery_code": recovery_codes[0],
+                },
+            )
+            assert owner_login.status_code == peer_login.status_code == 200
+            owner_headers = {
+                "X-Organization-ID": str(tenant.id),
+                "X-CSRF-Token": owner_client.cookies["zentronic_csrf"],
+            }
+            peer_headers = {
+                "X-Organization-ID": str(tenant.id),
+                "X-CSRF-Token": peer_client.cookies["zentronic_csrf"],
+            }
+            created = await owner_client.post(
+                "/api/v1/artifacts",
+                content=b"owner-only data",
+                headers={**owner_headers, "X-Artifact-Name": "private.bin"},
+            )
+            assert created.status_code == 201
+            url = f"/api/v1/artifacts/{created.json()['artifact_id']}"
+            assert (await peer_client.get(url, headers=peer_headers)).status_code == 404
+            assert (await peer_client.delete(url, headers=peer_headers)).status_code == 404
+            assert (
+                await peer_client.post(f"{url}/versions", content=b"test", headers=peer_headers)
+            ).status_code == 404
+
+            share_body = {
+                "recipient_id": str(peer.id),
+                "action": "read",
+                "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+            }
+            expired = await owner_client.post(
+                f"{url}/shares",
+                headers=owner_headers,
+                json={**share_body, "expires_at": datetime.now(UTC).isoformat()},
+            )
+            assert expired.status_code == 422
+            foreign_share = await owner_client.post(
+                f"{url}/shares",
+                headers=owner_headers,
+                json={**share_body, "recipient_id": str(outsider.id)},
+            )
+            assert foreign_share.status_code == 404
+            shared = await owner_client.post(
+                f"{url}/shares", headers=owner_headers, json=share_body
+            )
+            assert shared.status_code == 201
+            downloaded = await peer_client.get(url, headers=peer_headers)
+            assert downloaded.status_code == 200
+            assert downloaded.content == b"owner-only data"
+            assert (
+                await peer_client.post(f"{url}/versions", content=b"test", headers=peer_headers)
+            ).status_code == 404
+
+            share_url = f"{url}/shares/{shared.json()['share_id']}"
+            assert (await peer_client.delete(share_url, headers=peer_headers)).status_code == 404
+            assert (await owner_client.delete(share_url, headers=owner_headers)).status_code == 204
+            assert (await peer_client.get(url, headers=peer_headers)).status_code == 404
+
+            update_share = await owner_client.post(
+                f"{url}/shares", headers=owner_headers, json={**share_body, "action": "update"}
+            )
+            assert update_share.status_code == 201
+            updated = await peer_client.post(
+                f"{url}/versions", content=b"updated data", headers=peer_headers
+            )
+            assert updated.status_code == 201
+            assert (await peer_client.get(url, headers=peer_headers)).status_code == 404
+
+            shared = await owner_client.post(
+                f"{url}/shares", headers=owner_headers, json=share_body
+            )
+            assert shared.status_code == 201
+            async with container.session_factory() as session, session.begin():
+                share = await session.get(ArtifactShare, UUID(shared.json()["share_id"]))
+                assert share is not None
+                share.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+            assert (await peer_client.get(url, headers=peer_headers)).status_code == 404
+
+            shared = await owner_client.post(
+                f"{url}/shares", headers=owner_headers, json=share_body
+            )
+            assert shared.status_code == 201
+            async with container.session_factory() as session, session.begin():
+                member = await session.get(Membership, peer_membership.id)
+                assert member is not None
+                await session.delete(member)
+                await session.flush()
+                session.add(Membership(organization_id=tenant.id, user_id=peer.id, role="admin"))
+            assert (await peer_client.get(url, headers=peer_headers)).status_code == 404

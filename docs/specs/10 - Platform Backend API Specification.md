@@ -692,6 +692,23 @@ These routes expose Data Plane access mediation and grant inspection only. Secur
 
 Artifact access must be authorized through the Data Access Gateway and applicable security policies.
 
+Implemented artifact uploads are private to the creating account within the selected
+organization. Owners need the applicable artifact permission. An active owner can
+grant an individual tenant member `read` or `update` on one artifact by sending
+`recipient_id`, `action`, and an absolute `expires_at` to
+`POST /api/v1/artifacts/{artifact_id}/shares`. The response contains `share_id`
+for `DELETE /api/v1/artifacts/{artifact_id}/shares/{share_id}`. Both mutations
+require browser authentication and CSRF protection. Removing a membership revokes
+the shares issued to that membership, including after rejoining. Only the owner
+can grant or revoke shares or delete the artifact.
+
+An inaccessible artifact returns 404 to other accounts. A share permits its
+specific action on versions of the same artifact until expiry or revocation.
+Organization roles and ordinary authorization grants do not share private
+artifacts. Existing artifacts preserve their recorded owners and content.
+An already authorized download may finish after the share is revoked.
+
+
 The API MUST NOT expose unrestricted storage credentials or unrestricted filesystem paths.
 
 ### 8.6 MCP Management API

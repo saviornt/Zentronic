@@ -5,8 +5,11 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     Integer,
     LargeBinary,
     String,
@@ -320,6 +323,9 @@ class ArtifactRecord(Base):
     """
 
     __tablename__ = "platform_artifacts"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_platform_artifact_tenant_id"),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     organization_id: Mapped[UUID] = mapped_column(
@@ -373,6 +379,36 @@ class ArtifactVersion(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class ArtifactShare(Base):
+    """Owner-approved, expiring access to a private artifact."""
+
+    __tablename__ = "platform_artifact_shares"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "artifact_id"],
+            ["platform_artifacts.organization_id", "platform_artifacts.id"],
+            name="fk_artifact_share_tenant_artifact",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "recipient_id"],
+            ["organization_memberships.organization_id", "organization_memberships.user_id"],
+            name="fk_artifact_share_tenant_member",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("action IN ('read', 'update')", name="ck_artifact_share_action"),
+        Index("ix_artifact_share_lookup", "organization_id", "artifact_id", "recipient_id"),
+        Index("ix_artifact_share_recipient", "organization_id", "recipient_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    artifact_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    recipient_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    action: Mapped[str] = mapped_column(String(6), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class ServiceIdentity(Base):
