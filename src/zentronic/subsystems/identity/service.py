@@ -59,7 +59,13 @@ class SessionListingProjection:
 
 
 class IdentityService:
-    """Provide local identity without coupling authentication to authorization."""
+    """Provide local identity without coupling authentication to authorization.
+
+    Callers own authorization and transaction boundaries. Authentication and
+    session operations may update persistence and return sensitive bearer
+    material that must not be logged.
+
+    """
 
     def __init__(
         self,
@@ -67,7 +73,16 @@ class IdentityService:
         idle_timeout: timedelta = timedelta(minutes=30),
         absolute_timeout: timedelta = timedelta(hours=8),
     ) -> None:
-        """Configure positive idle and absolute session timeouts, with idle below absolute."""
+        """Configure positive idle and absolute session timeouts, with idle below absolute.
+
+        Args:
+            idle_timeout: Inactivity interval used for session creation and refresh.
+            absolute_timeout: Maximum lifetime of a newly issued session.
+
+        Raises:
+            ValueError: If the idle timeout is not positive or below the absolute timeout.
+
+        """
 
         if idle_timeout <= timedelta(0) or absolute_timeout <= idle_timeout:
             raise ValueError("Session timeouts must be positive and idle < absolute")
@@ -82,7 +97,7 @@ class IdentityService:
         user_id: UUID,
         organization_id: UUID,
     ) -> UUID | None:
-        """Resolve an active organization membership through the identity owner.
+        """Resolve an organization membership through the identity owner.
 
         Args:
             session: Active database session.
@@ -291,7 +306,7 @@ class IdentityService:
     async def revoke_session_by_id(
         self, session: AsyncSession, *, user_id: UUID, session_id: UUID
     ) -> bool:
-        """Revoke one active session only when it belongs to the authenticated user.
+        """Revoke one unrevoked session only when it belongs to the authenticated user.
 
         Args:
             session: Active database session.
@@ -299,7 +314,7 @@ class IdentityService:
             session_id: Session identifier to revoke.
 
         Returns:
-            True when an active session was revoked; otherwise False.
+            True when an unrevoked session was revoked; otherwise False.
         """
         result = await session.execute(
             update(AuthSession)
@@ -448,7 +463,7 @@ class IdentityService:
             token: Raw opaque session bearer token to revoke.
 
         Returns:
-            True when an active session was revoked; otherwise False.
+            True when an unrevoked session was revoked; otherwise False.
         """
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         result = await session.execute(
@@ -463,7 +478,7 @@ class IdentityService:
         return result.scalar_one_or_none() is not None
 
     async def revoke_all_sessions(self, session: AsyncSession, *, user_id: UUID) -> int:
-        """Revoke every active session for a user, including sessions on other devices.
+        """Revoke every unrevoked session for a user, including sessions on other devices.
 
         Args:
             session: Active database session.
@@ -483,7 +498,7 @@ class IdentityService:
     async def revoke_other_sessions(
         self, session: AsyncSession, *, user_id: UUID, current_token: str
     ) -> int:
-        """Revoke every active session except the session being rotated.
+        """Revoke every unrevoked session except the session being rotated.
 
         Args:
             session: Active database session.

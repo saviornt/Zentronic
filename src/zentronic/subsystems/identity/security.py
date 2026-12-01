@@ -25,7 +25,13 @@ from zentronic.infrastructure.security.mfa import (
 
 
 class AuthenticationThrottleService:
-    """Enforce shared per-identifier limits using PostgreSQL as the authority."""
+    """Enforce shared per-identifier limits using PostgreSQL as the authority.
+
+    Callers select the identifier namespace, own transactions, and enforce the
+    lock result. The atomic counter update does not serialize a separate prior
+    lock check with the protected operation.
+
+    """
 
     def __init__(
         self,
@@ -35,7 +41,18 @@ class AuthenticationThrottleService:
         window_seconds: int = 900,
         lock_seconds: int = 900,
     ) -> None:
-        """Configure digest-keyed throttling with failure, window, and lock limits."""
+        """Configure digest-keyed throttling with failure, window, and lock limits.
+
+        Args:
+            digest_key: Secret HMAC key of at least 32 bytes, shared across workers.
+            failure_limit: Count triggering a lock, between 3 and 20.
+            window_seconds: Counting window, between 60 and 86400 seconds.
+            lock_seconds: Lock duration, between 60 and 86400 seconds.
+
+        Raises:
+            ValueError: If key length or any configured limit is invalid.
+
+        """
 
         if len(digest_key) < 32:
             raise ValueError("Throttle digest key must contain at least 32 bytes")
@@ -53,7 +70,16 @@ class AuthenticationThrottleService:
         return hmac.new(self._key, normalized, hashlib.sha256).hexdigest()
 
     async def is_locked(self, session: AsyncSession, *, identifier: str) -> bool:
-        """Return whether this identifier is currently locked."""
+        """Return whether this identifier is currently locked.
+
+        Args:
+            session: Caller-owned database session.
+            identifier: Namespaced account, IP, or credential identifier.
+
+        Returns:
+            True when the stored lock expiry is later than the current time.
+
+        """
         digest = self._digest(identifier)
         now = datetime.now(UTC)
         locked_until = await session.scalar(
@@ -64,7 +90,20 @@ class AuthenticationThrottleService:
         return locked_until is not None and locked_until > now
 
     async def record_failure(self, session: AsyncSession, *, identifier: str) -> bool:
-        """Atomically record a failure and return whether the account is now locked."""
+        """Atomically increment the identifier counter and report its lock state.
+
+        Use a PostgreSQL upsert to serialize counter updates. Reset the count
+        when its window has elapsed; set or extend the lock at the threshold.
+        The caller commits or rolls back the update.
+
+        Args:
+            session: Active session in the caller's throttle transaction.
+            identifier: Namespaced identifier, normalized before HMAC hashing.
+
+        Returns:
+            True if the resulting lock is active, otherwise False.
+
+        """
         digest = self._digest(identifier)
         now = datetime.now(UTC)
         reset = AuthenticationThrottle.window_started_at < now - self._window
@@ -102,7 +141,13 @@ class AuthenticationThrottleService:
         return locked_until is not None and locked_until > now
 
     async def clear(self, session: AsyncSession, *, identifier: str) -> None:
-        """Clear failure state after successful authentication."""
+        """Clear failure state after successful authentication.
+
+        Args:
+            session: Active session in the caller's transaction.
+            identifier: Namespaced identifier whose persisted counter is deleted.
+
+        """
         await session.execute(
             delete(AuthenticationThrottle).where(
                 AuthenticationThrottle.identifier_digest == self._digest(identifier)
