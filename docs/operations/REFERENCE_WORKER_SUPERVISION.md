@@ -42,3 +42,9 @@ and receives only that tenant's events. Configure an appropriate transport
 for that tenant. Claim and settlement both use the deployment scope.
 Privilege and data access of the underlying database credentials remain a
 separate deployment responsibility.
+
+PostgreSQL row policies also require the dispatcher's tenant or explicit
+platform context. The platform dispatcher handles events whose organization
+is absent. Provision a distinct `zentronic_outbox_maintenance` NOLOGIN group
+for approved cleanup or recovery operations that must span scopes.
+Ordinary runtime identities must never hold that group membership.
