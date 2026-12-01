@@ -54,7 +54,12 @@ async def _run() -> None:
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stop_event.set)
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
-    dispatcher = OutboxDispatcher(factory, _load_transport())
+    dispatcher = OutboxDispatcher(
+        factory,
+        _load_transport(),
+        organization_id=settings.outbox_organization_id,
+        platform_only=settings.outbox_organization_id is None,
+    )
     try:
         await dispatcher.run_forever(stop_event)
     finally:
