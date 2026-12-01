@@ -112,8 +112,8 @@ The following development commands are exercised by the repository's CI workflow
 
 ```bash
 uv sync --locked --extra dev --extra docs
-uv run --locked ruff format --check src migrations tests
-uv run --locked ruff check src migrations tests
+uv run --locked ruff format --check src migrations tests scripts docs/api/conf.py
+uv run --locked ruff check src migrations tests scripts docs/api/conf.py
 uv run --locked mypy src migrations
 uv run --locked pytest -q
 uv run --locked alembic upgrade head
