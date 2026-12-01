@@ -8,11 +8,16 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zentronic.infrastructure.database.models_security import ArtifactRecord, ArtifactVersion
+from zentronic.infrastructure.database.models_security import (
+    ArtifactRecord,
+    ArtifactShare,
+    ArtifactVersion,
+)
 from zentronic.infrastructure.storage.interfaces import ArtifactStorage
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.identity.service import IdentityService
 
 _MEDIA_TYPE = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$")
 
@@ -31,19 +36,181 @@ class ArtifactService:
         storage: ArtifactStorage,
         authorization: PersistentAuthorizationService,
         audit: AuditService,
+        identity: IdentityService | None = None,
     ) -> None:
         """Bind artifact storage, authorization, and auditing for artifact operations.
 
         Args:
             storage: Adapter owning physical artifact bytes.
-            authorization: Service enforcing organization-scoped artifact permissions.
+            authorization: Service enforcing the owner's artifact permissions.
             audit: Audit writer participating in metadata transactions.
+            identity: Identity service for checking share recipient membership.
 
         """
 
         self._storage = storage
         self._authorization = authorization
         self._audit = audit
+        self._identity = identity if identity is not None else IdentityService()
+
+    async def _authorized_artifact(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        artifact_id: UUID,
+        action: str,
+        lock: bool = False,
+    ) -> ArtifactRecord:
+        query = select(ArtifactRecord).where(
+            ArtifactRecord.id == artifact_id,
+            ArtifactRecord.organization_id == principal.organization_id,
+            ArtifactRecord.deleted_at.is_(None),
+        )
+        artifact = await session.scalar(query.with_for_update() if lock else query)
+        if artifact is None:
+            raise KeyError("Artifact not found")
+        if artifact.owner_id == principal.user_id:
+            await self._authorization.authorize(
+                session,
+                principal,
+                action=action,
+                resource_type="artifact",
+                resource_id=str(artifact_id),
+            )
+            return artifact
+        if action in {"read", "update"}:
+            share = await session.scalar(
+                select(ArtifactShare.id)
+                .where(
+                    ArtifactShare.organization_id == principal.organization_id,
+                    ArtifactShare.artifact_id == artifact_id,
+                    ArtifactShare.recipient_id == principal.user_id,
+                    ArtifactShare.action == action,
+                    ArtifactShare.expires_at > func.clock_timestamp(),
+                )
+                .limit(1)
+                .with_for_update(read=True, key_share=True)
+            )
+            if share is not None:
+                return artifact
+        raise KeyError("Artifact not found")
+
+    async def share(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        artifact_id: UUID,
+        recipient_id: UUID,
+        action: str,
+        expires_at: datetime,
+    ) -> UUID:
+        """Grant one artifact operation to a current member of the owner's tenant.
+
+        Args:
+            session: Caller-owned transaction for the share and audit event.
+            principal: Authenticated owner issuing the share.
+            artifact_id: Active artifact to share.
+            recipient_id: Account receiving the share.
+            action: Read or update access.
+            expires_at: Future timezone-aware expiration.
+
+        Returns:
+            Identifier the owner can use to revoke the share.
+
+        Raises:
+            AuthorizationDenied: If the owner lacks permission for the delegated action.
+            KeyError: If the artifact or recipient is unavailable.
+            ValueError: If the action, recipient, or expiration is invalid.
+
+        """
+        if action not in {"read", "update"}:
+            raise ValueError("Artifact shares allow read or update")
+        if recipient_id == principal.user_id:
+            raise ValueError("Artifact share recipient must be another account")
+        if expires_at.utcoffset() is None or expires_at <= datetime.now(UTC):
+            raise ValueError("Artifact share must expire in the future")
+        artifact = await self._authorized_artifact(
+            session, principal, artifact_id=artifact_id, action=action, lock=True
+        )
+        if artifact.owner_id != principal.user_id:
+            raise KeyError("Artifact not found")
+        member = await self._identity.membership_id(
+            session, user_id=recipient_id, organization_id=principal.organization_id, lock=True
+        )
+        if member is None:
+            raise KeyError("Artifact share recipient not found")
+        share = ArtifactShare(
+            organization_id=principal.organization_id,
+            artifact_id=artifact_id,
+            recipient_id=recipient_id,
+            action=action,
+            expires_at=expires_at,
+        )
+        session.add(share)
+        await session.flush()
+        await self._audit.record(
+            session,
+            action="artifact.share_created",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return share.id
+
+    async def revoke_share(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        artifact_id: UUID,
+        share_id: UUID,
+    ) -> None:
+        """Revoke a private share in the same transaction as its audit event.
+
+        Args:
+            session: Caller-owned transaction for revocation.
+            principal: Authenticated artifact owner.
+            artifact_id: Shared artifact.
+            share_id: Owner-issued grant to revoke.
+
+        Raises:
+            KeyError: If the artifact, share, or owner's membership is unavailable.
+
+        """
+        artifact = await session.scalar(
+            select(ArtifactRecord)
+            .where(
+                ArtifactRecord.id == artifact_id,
+                ArtifactRecord.organization_id == principal.organization_id,
+                ArtifactRecord.owner_id == principal.user_id,
+                ArtifactRecord.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        member = await self._identity.membership_id(
+            session, user_id=principal.user_id, organization_id=principal.organization_id
+        )
+        if artifact is None or member is None:
+            raise KeyError("Artifact not found")
+        share = await session.scalar(
+            select(ArtifactShare).where(
+                ArtifactShare.id == share_id,
+                ArtifactShare.organization_id == principal.organization_id,
+                ArtifactShare.artifact_id == artifact_id,
+            )
+        )
+        if share is None:
+            raise KeyError("Artifact share not found")
+        await session.delete(share)
+        await self._audit.record(
+            session,
+            action="artifact.share_revoked",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
 
     async def create(
         self,
@@ -125,7 +292,7 @@ class ArtifactService:
 
         Args:
             session: Active session for version and audit writes.
-            principal: User requesting the update in their organization.
+            principal: Artifact owner or authorized share recipient within the tenant.
             artifact_id: Artifact that will own the new version.
             chunks: Stream of replacement content.
             media_type: Content type to store in version metadata.
@@ -135,29 +302,14 @@ class ArtifactService:
 
         Raises:
             AuthorizationDenied: If the principal cannot update the artifact.
-            KeyError: If the artifact is not available in the principal's organization.
+            KeyError: If the artifact is not available to the principal.
             ValueError: If the media type is invalid.
 
         """
         if not _MEDIA_TYPE.fullmatch(media_type):
             raise ValueError("Invalid media type")
-        artifact = await session.scalar(
-            select(ArtifactRecord)
-            .where(
-                ArtifactRecord.id == artifact_id,
-                ArtifactRecord.organization_id == principal.organization_id,
-                ArtifactRecord.deleted_at.is_(None),
-            )
-            .with_for_update()
-        )
-        if artifact is None:
-            raise KeyError("Artifact not found")
-        await self._authorization.authorize(
-            session,
-            principal,
-            action="update",
-            resource_type="artifact",
-            resource_id=str(artifact_id),
+        await self._authorized_artifact(
+            session, principal, artifact_id=artifact_id, action="update", lock=True
         )
         current_version = await session.scalar(
             select(func.max(ArtifactVersion.version_number)).where(
@@ -200,7 +352,7 @@ class ArtifactService:
 
         Args:
             session: Active session for the lookup and read audit.
-            principal: User requesting access within their organization.
+            principal: Artifact owner or authorized share recipient within the tenant.
             artifact_id: Artifact whose current version is requested.
 
         Returns:
@@ -211,21 +363,8 @@ class ArtifactService:
             KeyError: If the artifact or its latest version is unavailable.
 
         """
-        artifact = await session.scalar(
-            select(ArtifactRecord).where(
-                ArtifactRecord.id == artifact_id,
-                ArtifactRecord.organization_id == principal.organization_id,
-                ArtifactRecord.deleted_at.is_(None),
-            )
-        )
-        if artifact is None:
-            raise KeyError("Artifact not found")
-        await self._authorization.authorize(
-            session,
-            principal,
-            action="read",
-            resource_type="artifact",
-            resource_id=str(artifact_id),
+        artifact = await self._authorized_artifact(
+            session, principal, artifact_id=artifact_id, action="read"
         )
         version = await session.scalar(
             select(ArtifactVersion)
@@ -320,26 +459,11 @@ class ArtifactService:
 
         Raises:
             AuthorizationDenied: If the principal cannot delete the artifact.
-            KeyError: If the artifact is not available in the principal's organization.
+            KeyError: If the artifact is not available to the principal.
 
         """
-        artifact = await session.scalar(
-            select(ArtifactRecord)
-            .where(
-                ArtifactRecord.id == artifact_id,
-                ArtifactRecord.organization_id == principal.organization_id,
-                ArtifactRecord.deleted_at.is_(None),
-            )
-            .with_for_update()
-        )
-        if artifact is None:
-            raise KeyError("Artifact not found")
-        await self._authorization.authorize(
-            session,
-            principal,
-            action="delete",
-            resource_type="artifact",
-            resource_id=str(artifact_id),
+        artifact = await self._authorized_artifact(
+            session, principal, artifact_id=artifact_id, action="delete", lock=True
         )
         artifact.deleted_at = datetime.now(UTC)
         await self._audit.record(
