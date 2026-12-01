@@ -92,3 +92,15 @@ The restore script rechecks the checksum and archive structure, then runs `pg_re
 ## 7. Validation boundary
 
 CI demonstrates a PostgreSQL custom-format dump, restore into a separate database, and verification of a restored marker record. That validates the script path and database round trip in CI; it is not evidence of a production recovery-time objective, full-scale restore performance, coordinated artifact recovery, or a tested key-management disaster-recovery process. Operators must rehearse those procedures in an environment representative of their deployment.
+
+
+### Task service initiator migration
+
+Revision `0025_task_service_tenant` validates the existing service-initiated
+tasks before replacing the foreign key. If a task references a service
+identity in a different organization, PostgreSQL aborts the migration and
+preserves the prior revision and data. Review any such records with the Tasks
+and Identity owners before retrying. Preserve the original history in the
+backup and record the authorized disposition of affected tasks. The migration
+does not infer tenant ownership from a mismatched reference. Allow a migration
+window for the constraint validation scan and DDL locks on both tables.

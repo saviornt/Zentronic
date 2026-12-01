@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -31,7 +32,7 @@ class TaskRecord(Base):
         id: Durable task identifier.
         organization_id: Tenant owning the task.
         submitted_by_user_id: Optional human initiator.
-        submitted_by_service_identity_id: Optional service initiator.
+        submitted_by_service_identity_id: Optional service initiator from the same tenant.
         execution_target: Platform or registered harness target.
         delegated_scopes: Explicit execution permissions.
         task_type: Handler selection key.
@@ -55,6 +56,11 @@ class TaskRecord(Base):
         Index("ix_platform_tasks_claim", "status", "available_at"),
         Index("ix_platform_tasks_lease", "status", "lease_expires_at"),
         UniqueConstraint("organization_id", "idempotency_key", name="uq_task_org_idempotency"),
+        ForeignKeyConstraint(
+            ["organization_id", "submitted_by_service_identity_id"],
+            ["platform_service_identities.organization_id", "platform_service_identities.id"],
+            name="fk_platform_tasks_service_identity_tenant",
+        ),
         CheckConstraint(
             "submitted_by_user_id IS NULL OR submitted_by_service_identity_id IS NULL",
             name="ck_platform_tasks_single_initiator",
@@ -80,9 +86,7 @@ class TaskRecord(Base):
     submitted_by_user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id")
     )
-    submitted_by_service_identity_id: Mapped[UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("platform_service_identities.id")
-    )
+    submitted_by_service_identity_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     execution_target: Mapped[str] = mapped_column(String(200), nullable=False, default="platform")
     delegated_scopes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     task_type: Mapped[str] = mapped_column(String(160), nullable=False)
