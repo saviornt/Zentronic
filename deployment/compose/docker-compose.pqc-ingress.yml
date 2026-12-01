@@ -1,0 +1,16 @@
+services:
+  pqc-ingress:
+    image: nginx@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    user: "${ZENTRONIC_PQC_INGRESS_UID:?Set the ingress UID}:${ZENTRONIC_PQC_INGRESS_GID:?Set the ingress GID}"
+    entrypoint: ["nginx"]
+    command: ["-c", "/etc/zentronic/nginx.conf", "-g", "daemon off;"]
+    cap_drop: ["ALL"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev"]
+    ports:
+      - "${ZENTRONIC_PQC_BIND_ADDRESS:-127.0.0.1}:${ZENTRONIC_PQC_HOST_PORT:-8443}:8443"
+    volumes:
+      - ../nginx/pqc-ingress.conf:/etc/zentronic/nginx.conf:ro
+      - "${ZENTRONIC_API_SOCKET_DIR:?Set the private API socket directory}:/run/zentronic:ro"
+      - "${ZENTRONIC_PQC_CERT_DIR:?Set the TLS certificate directory}:/run/zentronic-tls:ro"
