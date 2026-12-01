@@ -45,6 +45,7 @@ def test_validator_returns_stable_topological_order() -> None:
 
 
 def test_validator_rejects_duplicate_task_identifiers() -> None:
+    """Reject duplicate identifiers within a workflow definition."""
     definition = _definition(_task("duplicate"), _task("duplicate"))
 
     with pytest.raises(WorkflowDefinitionValidationError, match="Duplicate"):
@@ -52,6 +53,7 @@ def test_validator_rejects_duplicate_task_identifiers() -> None:
 
 
 def test_validator_rejects_unknown_dependencies() -> None:
+    """Reject references to task identifiers absent from the definition."""
     definition = _definition(_task("task-a", "missing"))
 
     with pytest.raises(WorkflowDefinitionValidationError, match="unknown dependency"):
@@ -59,6 +61,7 @@ def test_validator_rejects_unknown_dependencies() -> None:
 
 
 def test_validator_rejects_self_dependencies_and_duplicate_edges() -> None:
+    """Reject self-dependencies and repeated edges to the same predecessor."""
     validator = WorkflowDefinitionValidator()
 
     with pytest.raises(WorkflowDefinitionValidationError, match="cannot depend on itself"):
@@ -69,6 +72,7 @@ def test_validator_rejects_self_dependencies_and_duplicate_edges() -> None:
 
 
 def test_validator_rejects_dependency_cycles() -> None:
+    """Reject a graph containing a dependency cycle."""
     definition = _definition(
         _task("task-a", "task-c"),
         _task("task-b", "task-a"),
