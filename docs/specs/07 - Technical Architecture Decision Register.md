@@ -974,6 +974,27 @@ Resource-level authorization remains mandatory.
 
 Tenant isolation must be tested independently of self-hosted single-organization assumptions.
 
+**Account-private ownership and rollout**
+
+Ordinary user content defaults to account-private within the organization.
+Organization-scoped category permissions cannot share a private object. Require
+owner-approved, expiring, revocable object grants for ordinary sharing within
+one organization. Separately authorized oversight under TADR-040 is not ordinary
+sharing and does not require owner approval where governing policy permits it.
+Treat ambiguous historical records as private to the verified owner until an
+audited classification establishes another disposition. Preserve prior data and
+evidence; deny access where ownership cannot be verified. Tenant-managed
+resources retain their explicit policy.
+
+Authenticate and authorize scope before binding it to a caller-owned database
+transaction. Apply restricted database roles, row policies and tenant-aware
+constraints on supported resources. Keep pre-authentication and operator
+privileges separate. Preserve global audit append atomicity through a narrow
+writer while restricting ledger export and verification. Use tenant-specific
+vault keys wrapped by separately managed material, with historical readability
+and tested restoration, plus account/resource data keys or reviewed equivalent
+under Security §30.3. See [isolation design and acceptance matrix](../development/TENANT_ACCOUNT_ISOLATION.md).
+
 ---
 
 ## 13. Distributed Execution Decisions

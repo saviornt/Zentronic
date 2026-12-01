@@ -1313,6 +1313,11 @@ Break-glass access must:
 ## 19. Deployment Security Profiles
 
 Deployment hardening profiles are independent of Standard/PQC-[beta] cryptographic policy. Neither permits disabling mandatory isolation. See TADR-038 and section 30.
+Standard is default; beta is bounded to validated hybrid reference ingress and
+versioned offline ML-DSA-65 audit evidence. Certificate authentication and
+existing service JWTs retain classical or symmetric policy. Backups and
+operator rollback MUST preserve historical data, keys and readers needed for
+verification and decryption. Apply the [tenant isolation design](../development/TENANT_ACCOUNT_ISOLATION.md) to both profiles.
 
 Zentronic must support security profiles appropriate to deployment size and risk.
 
