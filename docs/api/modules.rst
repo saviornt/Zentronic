@@ -203,6 +203,9 @@ Process entry points
 .. automodule:: zentronic.audit_checkpoint_main
    :members:
 
+.. automodule:: zentronic.serve_main
+   :members:
+
 .. automodule:: zentronic.generate_keys_main
    :members:
 
