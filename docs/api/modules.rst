@@ -40,6 +40,9 @@ Audit, secrets, and artifacts
 .. automodule:: zentronic.subsystems.secrets.service
    :members:
 
+.. automodule:: zentronic.subsystems.secrets.tenant_keys
+   :members:
+
 .. automodule:: zentronic.infrastructure.secrets.interfaces
    :members:
 

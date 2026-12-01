@@ -24,6 +24,7 @@ from zentronic.infrastructure.storage.filesystem import FilesystemStorage
 
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.identity.security import MFAService
+from zentronic.subsystems.secrets.tenant_keys import TenantSecretKeys
 
 ORG_ID = UUID("c885656d-42fc-4dce-b2b7-29baeb3396a5")
 USER_ID = UUID("3585aae5-930a-473d-b0e8-c4b58813e36f")
@@ -127,7 +128,16 @@ async def _run(mode: str, storage_root: Path, key_file: Path, key_id: str, totp_
                 or hashlib.sha256(payload).hexdigest() != version.sha256
             ):
                 raise RuntimeError("Restored artifact bytes do not match their database metadata")
-            if encryption.decrypt(secret.ciphertext, context=CONTEXT) != MARKER:
+            if secret.tenant_key_id is None:
+                plaintext = encryption.decrypt(secret.ciphertext, context=CONTEXT)
+            else:
+                keys = TenantSecretKeys(encryption)
+                key = await keys.get(session, secret.organization_id, secret.tenant_key_id)
+                plaintext = keys.cipher(key).decrypt(
+                    secret.ciphertext,
+                    context=keys.secret_context(secret.organization_id, secret.id, key.id),
+                )
+            if plaintext != MARKER:
                 raise RuntimeError("Restored key does not recover the database secret")
             # Keep the recovered factor pending so the same authenticator can
             # prove recovery both before and after key rotation.
