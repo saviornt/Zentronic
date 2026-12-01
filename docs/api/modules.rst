@@ -132,3 +132,98 @@ Security and observability
 
 .. automodule:: zentronic.observability.tracing
    :members:
+
+HTTP routes
+-----------
+
+.. automodule:: zentronic.api.router
+   :members:
+
+.. automodule:: zentronic.api.v1.artifacts
+   :members:
+
+.. automodule:: zentronic.api.v1.auth
+   :members:
+
+.. automodule:: zentronic.api.v1.authorization
+   :members:
+
+.. automodule:: zentronic.api.v1.harnesses
+   :members:
+
+.. automodule:: zentronic.api.v1.secrets
+   :members:
+
+.. automodule:: zentronic.api.v1.service_identities
+   :members:
+
+.. automodule:: zentronic.api.v1.tasks
+   :members:
+
+Application composition
+-----------------------
+
+.. automodule:: zentronic.bootstrap.container
+   :members:
+
+.. automodule:: zentronic.bootstrap.lifespan
+   :members:
+
+.. automodule:: zentronic.bootstrap.modules
+   :members:
+
+Database schema and ownership
+-----------------------------
+
+.. automodule:: zentronic.infrastructure.database.base
+   :members:
+   :exclude-members: metadata
+
+.. automodule:: zentronic.infrastructure.database.models
+   :members:
+
+.. automodule:: zentronic.infrastructure.database.models_identity
+   :members:
+
+.. automodule:: zentronic.infrastructure.database.models_security
+   :members:
+
+.. automodule:: zentronic.infrastructure.database.ownership
+   :members:
+
+Process entry points
+--------------------
+
+.. automodule:: zentronic.audit_checkpoint_main
+   :members:
+
+.. automodule:: zentronic.generate_keys_main
+   :members:
+
+.. automodule:: zentronic.maintenance_main
+   :members:
+
+.. automodule:: zentronic.outbox_main
+   :members:
+
+.. automodule:: zentronic.rotate_secrets_main
+   :members:
+
+.. automodule:: zentronic.worker_main
+   :members:
+
+Platform metrics
+----------------
+
+.. automodule:: zentronic.observability.metrics
+   :members:
+
+ASGI entry point
+----------------
+
+``zentronic.main`` constructs the FastAPI application at import time. The
+reference below links to the factory contract instead of importing this
+configuration-dependent entry point during documentation generation.
+
+See :func:`zentronic.bootstrap.application.create_app` and
+:func:`zentronic.bootstrap.lifespan.application_lifespan`.

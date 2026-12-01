@@ -17,7 +17,13 @@ from zentronic.infrastructure.security.passwords import hash_password, verify_pa
 
 @dataclass(frozen=True, slots=True)
 class IdentityUserProjection:
-    """Safe user identity fields required by API adapters."""
+    """Safe user identity fields required by API adapters.
+
+    Attributes:
+        id: Authenticated account identifier.
+        email: Registered account email.
+
+    """
 
     id: UUID
     email: str
@@ -25,7 +31,14 @@ class IdentityUserProjection:
 
 @dataclass(frozen=True, slots=True)
 class SessionRecordProjection:
-    """Non-secret browser session fields required by CSRF and assurance checks."""
+    """Non-bearer browser session fields required by CSRF and assurance checks.
+
+    Attributes:
+        id: Session record identifier.
+        csrf_digest: Stored digest used for session-bound CSRF verification.
+        mfa_verified: Recorded MFA assurance flag.
+
+    """
 
     id: UUID
     csrf_digest: str | None
@@ -34,7 +47,13 @@ class SessionRecordProjection:
 
 @dataclass(frozen=True, slots=True)
 class ResolvedSessionProjection:
-    """Validated user and session projection without ORM persistence entities."""
+    """Validated user and session projection without ORM persistence entities.
+
+    Attributes:
+        record: Session metadata used by authentication dependencies.
+        user: Identity of the authenticated account.
+
+    """
 
     record: SessionRecordProjection
     user: IdentityUserProjection
@@ -42,7 +61,13 @@ class ResolvedSessionProjection:
 
 @dataclass(frozen=True, slots=True)
 class AuthenticationFlags:
-    """Current privileged-role and MFA enrollment requirements."""
+    """Current privileged-role and MFA enrollment requirements.
+
+    Attributes:
+        is_admin: Whether any membership has a privileged administrator role.
+        has_confirmed_mfa: Whether the account has a confirmed TOTP factor.
+
+    """
 
     is_admin: bool
     has_confirmed_mfa: bool
@@ -50,7 +75,15 @@ class AuthenticationFlags:
 
 @dataclass(frozen=True, slots=True)
 class SessionListingProjection:
-    """Safe active-session metadata for the account session-management API."""
+    """Safe active-session metadata for the account session-management API.
+
+    Attributes:
+        id: Session record identifier.
+        created_at: Session creation timestamp.
+        last_seen_at: Most recent recorded activity, if any.
+        expires_at: Absolute expiration timestamp.
+
+    """
 
     id: UUID
     created_at: datetime
@@ -80,7 +113,7 @@ class IdentityService:
             absolute_timeout: Maximum lifetime of a newly issued session.
 
         Raises:
-            ValueError: If the idle timeout is not positive or below the absolute timeout.
+            ValueError: If the idle timeout is nonpositive or not less than the absolute timeout.
 
         """
 
@@ -340,7 +373,7 @@ class IdentityService:
             The newly persisted user entity.
 
         Raises:
-            ValueError: If the email address is malformed or exceeds the supported length.
+            ValueError: If the email is malformed or too long, or password length is invalid.
         """
         normalized = email.strip().casefold()
         if "@" not in normalized or len(normalized) > 320:
@@ -482,7 +515,7 @@ class IdentityService:
 
         Args:
             session: Active database session.
-            user_id: Account whose active sessions are revoked.
+            user_id: Account whose unrevoked sessions are revoked.
 
         Returns:
             The number of sessions revoked.
@@ -525,6 +558,9 @@ class IdentityService:
         self, session: AsyncSession, *, token: str, csrf_token: str, mfa_verified: bool
     ) -> str | None:
         """Revoke the old session and issue a replacement in the same transaction.
+
+        Lock the current unrevoked, unexpired session. Preserve absolute expiration
+        and refresh idle expiration without exceeding that deadline.
 
         Args:
             session: Active database session.

@@ -27,7 +27,16 @@ from zentronic.subsystems.authorization.service import PersistentAuthorizationSe
 
 @dataclass(frozen=True, slots=True)
 class ServiceIdentityProjection:
-    """Tenant-scoped service identity response without credential material."""
+    """Tenant-scoped service identity response without credential material.
+
+    Attributes:
+        service_identity_id: Service principal identifier.
+        name: Registered identity name.
+        is_active: Whether the identity is enabled.
+        created_at: Identity creation timestamp.
+        revoked_at: Revocation timestamp, if revoked.
+
+    """
 
     service_identity_id: UUID
     name: str

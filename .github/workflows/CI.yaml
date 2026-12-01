@@ -75,11 +75,11 @@ jobs:
       - name: Install package and development tools from lockfile
         run: uv sync --locked --extra dev --extra docs
       - name: Compile Python
-        run: uv run --locked python -m compileall -q src migrations tests
+        run: uv run --locked python -m compileall -q src migrations tests scripts docs/api/conf.py
       - name: Verify Ruff formatting
-        run: uv run --locked ruff format --check --diff src migrations tests
+        run: uv run --locked ruff format --check --diff src migrations tests scripts docs/api/conf.py
       - name: Ruff lint
-        run: uv run --locked ruff check src migrations tests
+        run: uv run --locked ruff check src migrations tests scripts docs/api/conf.py
       - name: Strict type checking
         run: uv run --locked mypy src migrations
       - name: Build Sphinx API documentation

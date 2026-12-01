@@ -44,7 +44,12 @@ def _event_digest(
 
 
 class AuditService:
-    """Persist append-only audit events linked by a transactionally serialized hash chain."""
+    """Persist audit events in a global, transactionally serialized hash chain.
+
+    Organization identifiers annotate events; they do not partition the chain.
+    Independent signed checkpoints are needed to detect replacement or truncation
+    of an otherwise internally consistent history.
+    """
 
     async def record(
         self,
@@ -61,7 +66,8 @@ class AuditService:
 
         The caller retains transaction ownership. The event is flushed in the same
         transaction as the business operation so audit and business state commit or
-        roll back together.
+        roll back together. A transaction-scoped PostgreSQL advisory lock serializes
+        audit writers until the caller commits or rolls back.
 
         Args:
             session: Active database session owned by the caller.
@@ -138,6 +144,9 @@ class AuditService:
 
     async def verify_integrity(self, session: AsyncSession) -> bool:
         """Verify the complete persisted chain from its genesis marker.
+
+        This checks internal consistency across organizations, not completeness
+        against an independently trusted signed checkpoint.
 
         Args:
             session: Active database session used to read the audit history.

@@ -116,8 +116,8 @@ Open `docs/_build/html/index.html` to review the generated reference. The build 
 
 ## 6. Review and enforcement
 
-- Ruff enforces Google-style conventions, public method and constructor coverage, and parameter coverage for existing `Args:` sections. The existing test-function exemption does not extend to methods or constructors on test doubles.
-- CI runs the Ruff checks and a Sphinx build with warnings treated as errors.
+- Ruff enforces Google-style conventions, public method and constructor coverage, and parameter coverage for existing `Args:` sections. Public test functions and fixtures must have docstrings describing their invariant or purpose; the D103 exemption is removed.
+- CI runs Ruff formatting and lint checks over `src`, `migrations`, `tests`, `scripts`, and `docs/api/conf.py`, and a Sphinx build with warnings treated as errors.
 - Pull requests adding or changing Python APIs must update docstrings and generated-documentation inputs as part of the same change.
 - Reviewers should reject stale, inaccurate, incomplete, or implementation-comment-style documentation where a callable's contract needs to be documented.
 - When changing shared contracts, update the owning specifications and API documentation alongside the code.

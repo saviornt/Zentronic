@@ -36,6 +36,23 @@ CONTEXT = f"zentronic:secret:{ORG_ID}:{SECRET_ID}".encode("ascii")
 
 
 async def _run(mode: str, storage_root: Path, key_file: Path, key_id: str, totp_seed: Path) -> None:
+    """Seed or verify synthetic recovery material in a disposable environment.
+
+    Verification rolls back the MFA confirmation savepoint. The storage and
+    seed-file writes during seeding are external to the database transaction.
+
+    Args:
+        mode: Seed new fixture data or verify restored fixture data.
+        storage_root: Artifact storage directory for the drill.
+        key_file: File containing the recovery encryption key.
+        key_id: Identifier of that encryption key.
+        totp_seed: File for the synthetic authenticator seed.
+
+    Raises:
+        RuntimeError: If restored records or artifact and secret contents mismatch.
+        ValueError: If encryption configuration or authentication is invalid.
+        OSError: If required files cannot be read or written.
+    """
     encryption = LocalEncryptedSecrets(key_file.read_text().strip(), key_id=key_id)
     storage = FilesystemStorage(storage_root)
     engine = create_database_engine(get_settings())

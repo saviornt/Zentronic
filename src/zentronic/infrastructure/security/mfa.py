@@ -25,6 +25,7 @@ def totp_code(secret: str, *, timestamp: int | None = None, period: int = 30) ->
     Args:
         secret: Base32 authenticator seed.
         timestamp: Unix timestamp in seconds, or None to use the current time.
+            The resulting counter must fit in an unsigned 64-bit integer.
         period: Positive time-step duration in seconds, defaulting to 30.
 
     Returns:
@@ -32,6 +33,7 @@ def totp_code(secret: str, *, timestamp: int | None = None, period: int = 30) ->
 
     Raises:
         ValueError: If the period is not positive or the Base32 seed is invalid.
+        struct.error: If the time-step counter is outside the unsigned 64-bit range.
 
     """
 
@@ -63,6 +65,7 @@ def verify_totp(
         secret: Base32 authenticator seed.
         code: Presented six-digit authenticator code.
         timestamp: Unix timestamp in seconds, or None for the current time.
+            All counters in the verification window must fit in unsigned 64-bit integers.
         period: Positive duration of each time step in seconds.
         window: Number of neighboring steps to accept on either side, zero or one.
 
@@ -71,6 +74,7 @@ def verify_totp(
 
     Raises:
         ValueError: If the period, window, or Base32 seed is invalid.
+        struct.error: If an evaluated counter is outside the unsigned 64-bit range.
 
     """
 

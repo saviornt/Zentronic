@@ -1,4 +1,4 @@
-"""Authenticated Prometheus scrape endpoint."""
+"""Prometheus scrape endpoint with configurable bearer authentication."""
 
 import hmac
 

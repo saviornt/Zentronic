@@ -34,6 +34,9 @@ class TaskQueue(Protocol):
     ) -> TaskRecord:
         """Submit an organization-scoped task, reusing matching idempotent submissions.
 
+        Idempotency is scoped to the organization. Reject conflicting submissions
+        that reuse a key with different request data.
+
         Args:
             session: Active session in the caller's submission transaction.
             organization_id: Organization that owns the new task.
@@ -48,6 +51,9 @@ class TaskQueue(Protocol):
 
         Returns:
             The persisted task or the matching record from an earlier submission.
+
+        Raises:
+            ValueError: If submission data is invalid or idempotency conflicts.
 
         """
 
@@ -75,7 +81,9 @@ class TaskQueue(Protocol):
         organization_id: UUID | None = None,
         task_types: tuple[str, ...] | None = None,
     ) -> TaskRecord | None:
-        """Lease one due task within the optional organization and task-type filters.
+        """Lease one due platform task within optional organization and task-type filters.
+
+        Claiming increments attempts. An empty task-type filter claims nothing.
 
         Args:
             session: Active session in the caller's claim transaction.
@@ -87,12 +95,18 @@ class TaskQueue(Protocol):
         Returns:
             The claimed task, or None when no eligible task is available.
 
+        Raises:
+            ValueError: If the worker, lease duration or task-type filter is invalid.
+
         """
 
     async def recover_expired(
         self, session: AsyncSession, *, organization_id: UUID | None = None
     ) -> int:
         """Recover expired leases and return the number processed.
+
+        Cancellation and exhausted attempt limits determine terminal outcomes;
+        otherwise eligible expired tasks can be requeued.
 
         The caller commits or rolls back the recovery transaction.
 
@@ -169,6 +183,9 @@ class TaskQueue(Protocol):
     ) -> bool:
         """Record an attempt failure and return whether the leased task was updated.
 
+        Require a live owned lease. Cancellation takes precedence; exhausted
+        attempts and permanent execution errors settle terminally.
+
         Args:
             session: Active session in the caller's transaction.
             task_id: Task whose execution attempt failed.
@@ -178,5 +195,8 @@ class TaskQueue(Protocol):
 
         Returns:
             Whether the current lease was valid and the outcome was recorded.
+
+        Raises:
+            ValueError: If the error code or retry delay is invalid.
 
         """
