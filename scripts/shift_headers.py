@@ -1,3 +1,5 @@
+"""Shift ATX Markdown headings in place using a simple fence-aware helper."""
+
 import argparse
 import re
 from pathlib import Path
@@ -6,6 +8,15 @@ START_LINE = 2
 
 
 def shift_headers_from_line(markdown_text: str, start_line: int = START_LINE) -> str:
+    """Add one heading marker to matching lines outside triple-backtick fences.
+
+    Args:
+        markdown_text: Markdown source, including original line endings.
+        start_line: One-based first line eligible for heading changes.
+
+    Returns:
+        Updated Markdown text; headings before the start line are unchanged.
+    """
     in_code_fence = False
     output_lines = []
 
@@ -25,6 +36,12 @@ def shift_headers_from_line(markdown_text: str, start_line: int = START_LINE) ->
 
 
 def main() -> None:
+    """Read a UTF-8 Markdown file and overwrite it with shifted headings.
+
+    Raises:
+        OSError: If the file cannot be read or written.
+        UnicodeError: If the input is not valid UTF-8.
+    """
     parser = argparse.ArgumentParser(
         description="Add a leading '#' to ATX Markdown headers from a given line onward."
     )
