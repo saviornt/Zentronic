@@ -24,6 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
+zentronic-serve = "zentronic.serve_main:main"
 zentronic-worker = "zentronic.worker_main:main"
 zentronic-outbox = "zentronic.outbox_main:main"
 zentronic-rotate-secrets = "zentronic.rotate_secrets_main:main"

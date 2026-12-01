@@ -11,10 +11,9 @@ from uuid import uuid4
 
 from pydantic import SecretStr
 import pytest
-import uvicorn
 
-from zentronic.bootstrap.application import create_app
 from zentronic.core.config import Settings
+from zentronic.serve_main import create_server
 
 _ROOT = Path(__file__).resolve().parents[2]
 _COMPOSE = _ROOT / "deployment/compose/docker-compose.pqc-ingress.yml"
@@ -76,17 +75,18 @@ async def test_hybrid_ingress_routes_to_private_api_socket(tmp_path: Path) -> No
         "subjectAltName=DNS:localhost",
     )
     private_key.chmod(0o600)
-    app = create_app(
-        Settings(
-            environment="test",
-            database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
-            storage_root=str(tmp_path / "artifacts"),
-            metrics_enabled=False,
-        )
-    )
     project = f"zt-pqc-{uuid4().hex}"
     with tempfile.TemporaryDirectory(prefix="zt-pqc-") as socket_dir:
-        server = uvicorn.Server(uvicorn.Config(app, uds=f"{socket_dir}/api.sock", access_log=False))
+        server = create_server(
+            Settings(
+                environment="test",
+                database_url=SecretStr(os.environ["ZENTRONIC_DATABASE_URL"]),
+                storage_root=str(tmp_path / "artifacts"),
+                metrics_enabled=False,
+                crypto_profile="pqc-beta",
+                api_socket_path=f"{socket_dir}/api.sock",
+            )
+        )
         serving = asyncio.create_task(server.serve())
         compose = ("compose", "-f", str(_COMPOSE), "-p", project)
         compose_env = {

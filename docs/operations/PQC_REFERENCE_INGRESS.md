@@ -23,7 +23,9 @@ independently. Place the leaf and intermediates in `fullchain.pem` and
 the matching private key in `privkey.pem`.
 
 ```sh
-uv run uvicorn zentronic.main:app --uds "$ZENTRONIC_API_SOCKET_DIR/api.sock"
+export ZENTRONIC_CRYPTO_PROFILE=pqc-beta
+export ZENTRONIC_API_SOCKET_PATH="$ZENTRONIC_API_SOCKET_DIR/api.sock"
+uv run zentronic-serve
 docker compose -f deployment/compose/docker-compose.pqc-ingress.yml up -d
 ```
 
@@ -33,6 +35,12 @@ approved interface and port. Keep unrelated reverse proxies and terminators
 out of this reference topology unless their TLS behavior is separately
 verified. Configure trusted hosts and secure browser cookies as required by
 the operating environment.
+
+The launcher validates the socket boundary and ML-DSA provider before
+starting. The default Standard profile remains compatible with the existing
+entry point. PQC-[beta] audit export defaults to ML-DSA-65 and rejects an
+explicit Ed25519 export request. Offline verification still requires selection
+of the appropriate historical algorithm and its independently trusted key.
 
 ## Expected transport evidence
 

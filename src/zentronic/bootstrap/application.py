@@ -1,5 +1,6 @@
 """FastAPI application factory and API composition."""
 
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -21,7 +22,7 @@ from zentronic.bootstrap.lifespan import application_lifespan
 from zentronic.core.config import Settings, get_settings
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, private_ingress: bool = False) -> FastAPI:
     """Construct the API without opening connections at import time.
 
     The application lifespan initializes its database and storage resources and
@@ -29,13 +30,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     Args:
         settings: Explicit configuration, or None to load environment settings.
+        private_ingress: The platform launcher has selected and validated a private socket.
 
     Returns:
         A configured FastAPI application with platform routes and middleware.
 
+    Raises:
+        RuntimeError: If PQC-[beta] is selected without supported private ingress.
+
     """
 
     configured = settings or get_settings()
+    if configured.crypto_profile == "pqc-beta":
+        if not private_ingress:
+            raise RuntimeError("PQC-[beta] requires the private-socket zentronic-serve launcher")
+        key = MLDSA65PrivateKey.generate()
+        probe = b"Zentronic ML-DSA capability probe"
+        key.public_key().verify(key.sign(probe), probe)
     app = FastAPI(
         title="Zentronic Platform API",
         version=__version__,
