@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models_security import SecretRecord
@@ -120,8 +121,8 @@ class SecretService:
 
         Args:
             session: Active session in the caller's transaction.
-            principal: User whose organization will own the secret.
-            name: Unique active secret name within the organization.
+            principal: User whose account will own the secret within the tenant.
+            name: Unique secret name within the owner's tenant account.
             value: Secret bytes to encrypt. Never include them in telemetry.
             request_id: Optional correlation ID for audit records.
 
@@ -138,28 +139,24 @@ class SecretService:
         if not value or len(value) > 1_048_576:
             raise ValueError("Secret value must contain between 1 byte and 1 MiB")
         await self._authorize(session, principal, action="create", request_id=request_id)
-        existing = await session.scalar(
-            select(SecretRecord.id).where(
-                SecretRecord.organization_id == principal.organization_id,
-                SecretRecord.name == name,
-                SecretRecord.deleted_at.is_(None),
-            )
-        )
-        if existing is not None:
-            raise ValueError("Secret name already exists in this organization")
         secret_id = uuid4()
-        record = SecretRecord(
-            id=secret_id,
-            organization_id=principal.organization_id,
-            name=name,
-            ciphertext=self._encryption.encrypt(
-                value, context=self._context(principal.organization_id, secret_id)
-            ),
-            version=1,
-            created_by=principal.user_id,
+        record = await session.scalar(
+            insert(SecretRecord)
+            .values(
+                id=secret_id,
+                organization_id=principal.organization_id,
+                name=name,
+                ciphertext=self._encryption.encrypt(
+                    value, context=self._context(principal.organization_id, secret_id)
+                ),
+                version=1,
+                created_by=principal.user_id,
+            )
+            .on_conflict_do_nothing(constraint="uq_platform_secrets_account_name")
+            .returning(SecretRecord)
         )
-        session.add(record)
-        await session.flush()
+        if record is None:
+            raise ValueError("Secret name already exists for this account")
         await self._audit.record(
             session,
             action="secret.created",
@@ -191,7 +188,7 @@ class SecretService:
 
         Raises:
             AuthorizationDenied: If the principal cannot read the secret.
-            KeyError: If the secret is absent from the principal's organization.
+            KeyError: If the secret is absent from the principal's tenant account.
             ValueError: If the encryption provider rejects the stored ciphertext.
 
         """
@@ -199,6 +196,7 @@ class SecretService:
             select(SecretRecord).where(
                 SecretRecord.id == secret_id,
                 SecretRecord.organization_id == principal.organization_id,
+                SecretRecord.created_by == principal.user_id,
                 SecretRecord.deleted_at.is_(None),
             )
         )
@@ -262,7 +260,7 @@ class SecretService:
 
         Raises:
             AuthorizationDenied: If the principal cannot update the secret.
-            KeyError: If the secret is absent from the principal's organization.
+            KeyError: If the secret is absent from the principal's tenant account.
             ValueError: If the replacement value is empty or larger than 1 MiB.
 
         """
@@ -273,6 +271,7 @@ class SecretService:
             .where(
                 SecretRecord.id == secret_id,
                 SecretRecord.organization_id == principal.organization_id,
+                SecretRecord.created_by == principal.user_id,
                 SecretRecord.deleted_at.is_(None),
             )
             .with_for_update()
@@ -323,7 +322,7 @@ class SecretService:
 
         Raises:
             AuthorizationDenied: If the principal cannot delete the secret.
-            KeyError: If the secret is absent from the principal's organization.
+            KeyError: If the secret is absent from the principal's tenant account.
 
         """
         record = await session.scalar(
@@ -331,6 +330,7 @@ class SecretService:
             .where(
                 SecretRecord.id == secret_id,
                 SecretRecord.organization_id == principal.organization_id,
+                SecretRecord.created_by == principal.user_id,
                 SecretRecord.deleted_at.is_(None),
             )
             .with_for_update()

@@ -104,3 +104,13 @@ and Identity owners before retrying. Preserve the original history in the
 backup and record the authorized disposition of affected tasks. The migration
 does not infer tenant ownership from a mismatched reference. Allow a migration
 window for the constraint validation scan and DDL locks on both tables.
+
+### Account-private secret names
+
+Revision `0029_secret_account_names` preserves existing secret IDs, creators,
+versions and ciphertext. Names are unique per account within the tenant.
+If accounts subsequently choose the same name, downgrading the revision
+fails without removing or reassigning any secret. Resolve naming collisions
+through an authorized data-preserving migration or restore the prior
+matched database and application snapshot. Keep both backups if records
+changed after the upgrade.

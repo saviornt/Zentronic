@@ -1199,6 +1199,13 @@ Secrets must otherwise be resolved through the Security and Secrets interfaces.
 
 ## 12. Standard Request and Response Contracts
 
+Current secret endpoints operate on the creating account's private vault within
+the selected organization. Accounts may use the same name independently.
+Secret read, update and delete require the recorded owner and applicable
+permission. A tenant role or a wildcard grant does not give another account
+visibility into a private vault. Historical records retain their recorded
+creator, ciphertext and audit history.
+
 ### 12.1 Content Types
 
 Ordinary JSON APIs should use:
