@@ -392,6 +392,7 @@ class ServiceIdentity(Base):
     __tablename__ = "platform_service_identities"
     __table_args__ = (
         UniqueConstraint("organization_id", "name", name="uq_platform_service_org_name"),
+        UniqueConstraint("organization_id", "id", name="uq_platform_service_org_id"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
