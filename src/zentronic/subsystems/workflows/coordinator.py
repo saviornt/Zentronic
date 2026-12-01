@@ -58,6 +58,15 @@ class WorkflowExecutionCoordinator:
         validator: WorkflowDefinitionValidator | None = None,
         handler_registry: WorkflowTaskHandlerRegistry | None = None,
     ) -> None:
+        """Initialize coordinator dependencies for the legacy execution contract.
+
+        Args:
+            authorization: Service enforcing tenant-scoped workflow permissions.
+            audit: Audit writer sharing the caller's transaction.
+            validator: Optional canonical definition validator.
+            handler_registry: Optional registry of trusted task handlers.
+
+        """
         self._authorization = authorization
         self._audit = audit
         self._validator = validator or WorkflowDefinitionValidator()
@@ -65,7 +74,16 @@ class WorkflowExecutionCoordinator:
 
     @staticmethod
     def _validate_json_object(name: str, value: dict[str, object]) -> None:
-        """Reject non-object or non-portable JSON values before persistence."""
+        """Reject non-object or non-portable JSON values before persistence.
+
+        Args:
+            name: Field label used in validation errors.
+            value: Candidate JSON object.
+
+        Raises:
+            ValueError: If the value is not a dictionary or contains non-finite/non-JSON data.
+
+        """
         if not isinstance(value, dict):
             raise ValueError(f"{name} must be a JSON object")
         try:
@@ -75,6 +93,15 @@ class WorkflowExecutionCoordinator:
 
     @staticmethod
     def _projection(execution: WorkflowExecutionRecord) -> WorkflowExecutionProjection:
+        """Map a persisted execution to a stable application projection.
+
+        Args:
+            execution: Persisted execution row.
+
+        Returns:
+            Stable execution identity and lifecycle projection.
+
+        """
         return WorkflowExecutionProjection(
             execution_id=execution.id,
             organization_id=execution.organization_id,
@@ -96,7 +123,16 @@ class WorkflowExecutionCoordinator:
         actor_user_id: UUID | None,
         metadata: dict[str, object],
     ) -> None:
-        """Append an event while the caller holds the execution row lock."""
+        """Append an event while the caller holds the execution row lock.
+
+        Args:
+            session: Active database session and caller-owned transaction.
+            execution: Locked execution receiving the next sequenced event.
+            event_type: Canonical lifecycle event identifier.
+            actor_user_id: Responsible user, if present.
+            metadata: Non-secret event details.
+
+        """
         latest_sequence = await session.scalar(
             select(func.max(WorkflowExecutionEventRecord.sequence_number)).where(
                 WorkflowExecutionEventRecord.execution_id == execution.id
@@ -260,7 +296,21 @@ class WorkflowExecutionCoordinator:
         *,
         execution_id: UUID,
     ) -> WorkflowExecutionRecord:
-        """Lock an execution and re-authorize its initiating human principal."""
+        """Lock an execution and re-authorize its initiating human principal.
+
+        Args:
+            session: Active database session; caller owns the transaction.
+            principal: Initiating human principal whose execution authority is revalidated.
+            execution_id: Tenant-scoped execution identifier.
+
+        Returns:
+            Locked execution row.
+
+        Raises:
+            AuthorizationDenied: If the principal is not the initiator or lacks execute permission.
+            KeyError: If the execution is unavailable in the principal's organization.
+
+        """
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
             .where(
@@ -289,7 +339,22 @@ class WorkflowExecutionCoordinator:
         *,
         execution_id: UUID,
     ) -> WorkflowExecutionProjection:
-        """Authorize and move a newly created execution into the durable queue state."""
+        """Authorize and queue a newly created execution in the caller's transaction.
+
+        Args:
+            session: Active database session; caller owns the transaction.
+            principal: Initiating human principal whose execution authority is revalidated.
+            execution_id: Tenant-scoped execution identifier.
+
+        Returns:
+            Stable execution identity and lifecycle projection.
+
+        Raises:
+            AuthorizationDenied: If the principal is not the initiator or lacks execute permission.
+            KeyError: If the execution is unavailable in the principal's organization.
+            WorkflowExecutionTransitionError: If the requested lifecycle change is illegal.
+
+        """
         execution = await self._require_initiator_execution(
             session, principal, execution_id=execution_id
         )
@@ -325,7 +390,25 @@ class WorkflowExecutionCoordinator:
         *,
         execution_id: UUID,
     ) -> WorkflowExecutionProjection:
-        """Move a queued execution to running after a delegated worker claims its task."""
+        """Move a queued execution to running under initiating-user authority.
+
+        The caller is responsible for establishing worker delegation; this method does not
+        verify a queue lease. An already running execution is returned unchanged.
+
+        Args:
+            session: Active database session; caller owns the transaction.
+            principal: Initiating human principal whose execution authority is revalidated.
+            execution_id: Tenant-scoped execution identifier.
+
+        Returns:
+            Stable execution identity and lifecycle projection.
+
+        Raises:
+            AuthorizationDenied: If the principal is not the initiator or lacks execute permission.
+            KeyError: If the execution is unavailable in the principal's organization.
+            WorkflowExecutionTransitionError: If the requested lifecycle change is illegal.
+
+        """
         execution = await self._require_initiator_execution(
             session, principal, execution_id=execution_id
         )
@@ -368,7 +451,23 @@ class WorkflowExecutionCoordinator:
         event_type: str,
         metadata: dict[str, object] | None = None,
     ) -> None:
-        """Append one allow-listed task lifecycle event to the execution history."""
+        """Append an allow-listed task event under initiating-user authority.
+
+        Args:
+            session: Active database session; caller owns the transaction.
+            principal: Initiating human principal whose execution authority is revalidated.
+            execution_id: Tenant-scoped execution identifier.
+            task_id: Logical task identifier of at most 64 characters.
+            event_type: Allowed task lifecycle event identifier.
+            metadata: Optional finite JSON details that cannot override task_id.
+
+        Raises:
+            AuthorizationDenied: If the principal is not the initiator or lacks execute permission.
+            KeyError: If the execution is unavailable in the principal's organization.
+            ValueError: If the event type, task ID, or metadata is invalid.
+            WorkflowExecutionTransitionError: If the requested lifecycle change is illegal.
+
+        """
         allowed_events = {
             "task.started",
             "task.succeeded",
@@ -409,7 +508,22 @@ class WorkflowExecutionCoordinator:
         *,
         execution_id: UUID,
     ) -> bool:
-        """Complete an execution only after every logical task has succeeded or skipped."""
+        """Complete an execution only after every logical task succeeds or is skipped.
+
+        Args:
+            session: Active database session; caller owns the transaction.
+            principal: Initiating human principal whose execution authority is revalidated.
+            execution_id: Tenant-scoped execution identifier.
+
+        Returns:
+            True if completed or already complete; false if tasks are absent or unfinished.
+
+        Raises:
+            AuthorizationDenied: If the principal is not the initiator or lacks execute permission.
+            KeyError: If the execution is unavailable in the principal's organization.
+            WorkflowExecutionTransitionError: If the requested lifecycle change is illegal.
+
+        """
         execution = await self._require_initiator_execution(
             session, principal, execution_id=execution_id
         )
@@ -465,7 +579,24 @@ class WorkflowExecutionCoordinator:
         execution_id: UUID,
         failure_code: str,
     ) -> WorkflowExecutionProjection:
-        """Persist a terminal worker failure without requiring manage_execution."""
+        """Persist terminal failure under initiating-user authority.
+
+        Args:
+            session: Active database session; caller owns the transaction.
+            principal: Initiating human principal whose execution authority is revalidated.
+            execution_id: Tenant-scoped execution identifier.
+            failure_code: Non-secret failure category of 1-100 characters.
+
+        Returns:
+            Stable execution identity and lifecycle projection.
+
+        Raises:
+            AuthorizationDenied: If the principal is not the initiator or lacks execute permission.
+            KeyError: If the execution is unavailable in the principal's organization.
+            ValueError: If the failure code length is invalid.
+            WorkflowExecutionTransitionError: If the requested lifecycle change is illegal.
+
+        """
         if not failure_code or len(failure_code) > 100:
             raise ValueError("Workflow failure code must contain 1-100 characters")
         execution = await self._require_initiator_execution(
@@ -515,7 +646,26 @@ class WorkflowExecutionCoordinator:
         target_status: WorkflowExecutionStatus,
         metadata: dict[str, object] | None = None,
     ) -> WorkflowExecutionProjection:
-        """Apply one authorized, row-locked execution transition and append history."""
+        """Apply an authorized, row-locked execution transition and append history.
+
+        Args:
+            session: Active database session; caller owns the transaction.
+            principal: Tenant-scoped principal with workflow management authority.
+            execution_id: Execution whose status is changing.
+            target_status: Requested lifecycle state.
+            metadata: Optional finite JSON details for the transition event.
+
+        Returns:
+            Stable execution identity and lifecycle projection.
+
+        Raises:
+            AuthorizationDenied: If the principal cannot manage the workflow.
+            KeyError: If the execution is unavailable in the principal's organization.
+            ValueError: If transition metadata is not a finite JSON object.
+            WorkflowExecutionTransitionError: If the transition is illegal or tasks remain
+                unfinished when completion is requested.
+
+        """
         execution = await session.scalar(
             select(WorkflowExecutionRecord)
             .where(
