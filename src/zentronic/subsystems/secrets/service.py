@@ -10,10 +10,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models_security import SecretRecord
+from zentronic.infrastructure.database.tenant_scope import DatabaseScopeMismatch, bind_account_scope
 from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.identity.service import IdentityService
 from zentronic.subsystems.secrets.tenant_keys import TenantSecretKeys
 
 
@@ -62,6 +64,7 @@ class SecretService:
 
         self._encryption = encryption
         self._tenant_keys = TenantSecretKeys(encryption)
+        self._identity = IdentityService()
         self._authorization = authorization
         self._audit = audit
 
@@ -153,6 +156,28 @@ class SecretService:
             await self._record_denial(session, principal, action=action, request_id=request_id)
             raise
 
+    async def _bind_private_access(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        action: str,
+        request_id: str | None,
+    ) -> None:
+        membership = await self._identity.membership_id(
+            session, user_id=principal.user_id, organization_id=principal.organization_id, lock=True
+        )
+        if membership is not None:
+            try:
+                await bind_account_scope(
+                    session, organization_id=principal.organization_id, account_id=principal.user_id
+                )
+                return
+            except DatabaseScopeMismatch:
+                pass
+        await self._record_denial(session, principal, action=action, request_id=request_id)
+        raise KeyError("Secret not found")
+
     async def create(
         self,
         session: AsyncSession,
@@ -184,6 +209,7 @@ class SecretService:
         if not value or len(value) > 1_048_576:
             raise ValueError("Secret value must contain between 1 byte and 1 MiB")
         await self._authorize(session, principal, action="create", request_id=request_id)
+        await self._bind_private_access(session, principal, action="create", request_id=request_id)
         secret_id = uuid4()
         ciphertext, key_id = await self._encrypt_vault_secret(
             session, principal.organization_id, secret_id, value
@@ -239,6 +265,7 @@ class SecretService:
             ValueError: If the encryption provider rejects the stored ciphertext.
 
         """
+        await self._bind_private_access(session, principal, action="read", request_id=request_id)
         record = await session.scalar(
             select(SecretRecord).where(
                 SecretRecord.id == secret_id,
@@ -310,6 +337,7 @@ class SecretService:
         """
         if not value or len(value) > 1_048_576:
             raise ValueError("Secret value must contain between 1 byte and 1 MiB")
+        await self._bind_private_access(session, principal, action="update", request_id=request_id)
         record = await session.scalar(
             select(SecretRecord)
             .where(
@@ -369,6 +397,7 @@ class SecretService:
             KeyError: If the secret is absent from the principal's tenant account.
 
         """
+        await self._bind_private_access(session, principal, action="delete", request_id=request_id)
         record = await session.scalar(
             select(SecretRecord)
             .where(
