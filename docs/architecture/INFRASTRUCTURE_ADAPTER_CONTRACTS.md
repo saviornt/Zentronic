@@ -25,7 +25,7 @@ Phase 1 defines provider-neutral contracts at the infrastructure boundary. Appli
 ## Transaction and lifecycle rules
 
 1. Contracts do not own database transactions. Services and adapters participate in the `AsyncSession` supplied by their caller; the caller commits or rolls back.
-2. The task queue remains PostgreSQL-backed in Phase 1. The contract isolates consumers from its implementation without making task state ephemeral or moving authority to a transient broker.
+2. The task queue remains PostgreSQL-backed in Phase 1. The contract isolates consumers from its implementation without making task state ephemeral or moving authority to a transient broker. When a task records a service initiator, PostgreSQL requires the service identity to belong to the tenant that owns the task. A missing service initiator is valid for human-initiated and internal tasks.
 3. Storage adapters own binary persistence and atomic stream behavior. Artifact metadata, authorization, versioning, and audit remain with the storage subsystem.
 4. Encryption providers own authenticated encryption mechanics and key identifiers. Secret authorization, metadata, access auditing, and rotation orchestration remain with platform services.
 5. Provider selection and lifecycle ownership remain in bootstrap. Domain services must not instantiate provider-specific clients or depend on provider SDK types.

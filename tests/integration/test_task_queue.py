@@ -5,12 +5,13 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.database.models_identity import Organization, User
-from zentronic.infrastructure.database.models_security import HarnessIdentity
+from zentronic.infrastructure.database.models_security import HarnessIdentity, ServiceIdentity
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 
 
@@ -173,5 +174,58 @@ async def test_platform_worker_never_claims_or_recovers_harness_tasks() -> None:
 
             assert await queue.recover_expired(session) == 0
             assert harness_task.status == "leased"
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_task_service_initiator_must_belong_to_task_tenant() -> None:
+    """The queue accepts local and absent service initiators and preserves tenant ownership."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        async with factory() as session:
+            transaction = await session.begin()
+            owner = User(email=f"task-service-{uuid4()}@example.test", password_hash="test-fixture")
+            organization = Organization(name=f"task-service-{uuid4()}")
+            other_organization = Organization(name=f"task-service-other-{uuid4()}")
+            session.add_all((owner, organization, other_organization))
+            await session.flush()
+            identity = ServiceIdentity(
+                organization_id=organization.id,
+                name="queue-test",
+                created_by=owner.id,
+            )
+            session.add(identity)
+            await session.flush()
+
+            queue = PostgresTaskQueue()
+            task = await queue.submit(
+                session,
+                organization_id=organization.id,
+                task_type="test.echo",
+                payload={},
+                submitted_by_service_identity_id=identity.id,
+            )
+            assert task.submitted_by_service_identity_id == identity.id
+
+            with pytest.raises(IntegrityError, match="fk_platform_tasks_service_identity_tenant"):
+                async with session.begin_nested():
+                    await queue.submit(
+                        session,
+                        organization_id=other_organization.id,
+                        task_type="test.echo",
+                        payload={},
+                        submitted_by_service_identity_id=identity.id,
+                    )
+
+            internal_task = await queue.submit(
+                session,
+                organization_id=other_organization.id,
+                task_type="test.echo",
+                payload={},
+            )
+            assert internal_task.submitted_by_service_identity_id is None
+            await transaction.rollback()
     finally:
         await engine.dispose()
