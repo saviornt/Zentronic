@@ -75,3 +75,24 @@ Verification fails on signature, event, ordering, or checkpoint metadata tamperi
 - The signature authenticates the checkpoint metadata and the event chain head. The exported event list is independently rehashed during verification.
 - A checkpoint proves the exported chain state as of its signed time. It cannot prove that an attacker did not remove events before the first independently stored checkpoint.
 - External storage durability, immutability/WORM controls, key custody, scheduling, alerting, and retention enforcement remain deployment responsibilities.
+
+## Database role separation
+
+Grant the application database role only the ledger operations that it needs
+to append an event. The chain head reader returns the last hash and timestamp.
+The function owner must be the trusted migration or audit schema owner and
+must keep access to the ledger. The function uses a fixed search path and
+qualified references. Public execution is revoked.
+
+```sql
+GRANT INSERT ON public.security_audit_events TO zentronic_runtime;
+GRANT EXECUTE ON FUNCTION public.zentronic_audit_chain_head() TO zentronic_runtime;
+GRANT SELECT ON public.security_audit_events TO zentronic_audit_reader;
+```
+
+Create these roles independently using the site's PostgreSQL provisioning
+procedure. Ensure the runtime does not inherit the reader or owner role and
+has no general ledger SELECT or owner privileges. Schedule full verification
+and export with the dedicated reader credential in the operator process's
+`ZENTRONIC_DATABASE_URL`. Keep its credential outside the API and workers.
+A direct connection as a database superuser bypasses these role boundaries.
