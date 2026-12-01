@@ -49,11 +49,17 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(
                 email=f"storage-api-{uuid4()}@example.test",
                 password="Correct-Horse-Battery-Staple-2026!",
             )
+            peer = await container.identity.create_user(
+                session,
+                email=f"storage-api-peer-{uuid4()}@example.test",
+                password="Correct-Horse-Battery-Staple-2026!",
+            )
             session.add_all([organization, other_organization])
             await session.flush()
             session.add_all(
                 [
                     Membership(organization_id=organization.id, user_id=user.id, role="member"),
+                    Membership(organization_id=organization.id, user_id=peer.id, role="member"),
                     Membership(
                         organization_id=other_organization.id,
                         user_id=user.id,
@@ -73,6 +79,16 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(
                     "artifact": ("create", "read", "update", "delete"),
                 }.items()
                 for action in actions
+            )
+
+            session.add_all(
+                SubjectGrant(
+                    organization_id=organization.id,
+                    subject_id=peer.id,
+                    action=action,
+                    resource_type="secret",
+                )
+                for action in ("create", "read", "update", "delete")
             )
 
         async with httpx.AsyncClient(
@@ -111,6 +127,38 @@ async def test_secret_and_artifact_http_contracts_enforce_tenant_authorization(
                 headers={**headers, "X-Organization-ID": str(other_organization.id)},
             )
             assert denied_secret.status_code == 404
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://zentronic.test"
+            ) as peer_client:
+                peer_login = await peer_client.post(
+                    "/api/v1/auth/login",
+                    json={"email": peer.email, "password": "Correct-Horse-Battery-Staple-2026!"},
+                )
+                assert peer_login.status_code == 200
+                peer_headers = {
+                    **headers,
+                    "X-CSRF-Token": peer_client.cookies["zentronic_csrf"],
+                }
+                private_path = f"/api/v1/secrets/{secret_id}"
+                peer_read = await peer_client.post(f"{private_path}/read", headers=peer_headers)
+                peer_update = await peer_client.put(
+                    private_path, headers=peer_headers, json={"value": "unrelated"}
+                )
+                peer_delete = await peer_client.delete(private_path, headers=peer_headers)
+                assert (
+                    peer_read.status_code
+                    == peer_update.status_code
+                    == peer_delete.status_code
+                    == 404
+                )
+                peer_create = await peer_client.post(
+                    "/api/v1/secrets",
+                    headers=peer_headers,
+                    json={"name": "api-secret", "value": "unrelated"},
+                )
+                assert peer_create.status_code == 201
+                assert peer_create.json()["secret_id"] != secret_id
 
             updated_secret = await client.put(
                 f"/api/v1/secrets/{secret_id}",
