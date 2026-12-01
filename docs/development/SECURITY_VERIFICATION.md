@@ -14,14 +14,17 @@ does not independently validate current external publications.
 | Reference | Application |
 | --- | --- |
 | [NIST SP 800-207](https://csrc.nist.gov/pubs/sp/800/207/final) and [207A](https://csrc.nist.gov/pubs/sp/800/207/a/final) | Zero trust and workload policy |
-| [NIST AI RMF](https://www.nist.gov/itl/ai-risk-management-framework) | AI risk governance |
-| [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/) | Application verification |
+| [NIST AI RMF 1.0](https://www.nist.gov/itl/ai-risk-management-framework) | AI risk governance |
+| [OWASP ASVS 5.0.0](https://owasp.org/www-project-application-security-verification-standard/) | Application verification |
 | [OWASP multi-tenant guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html) | Tenant isolation |
-| [OWASP GenAI](https://genai.owasp.org/) and [MITRE ATLAS](https://atlas.mitre.org/) | Agentic threat modeling |
+| [OWASP GenAI](https://genai.owasp.org/) and [MITRE ATLAS v2026.10](https://github.com/mitre-atlas/atlas-data/releases/tag/v2026.10) | Agentic threat modeling |
 | [PostgreSQL RLS](https://www.postgresql.org/docs/18/ddl-rowsecurity.html) | Database policy and role limitations |
 | [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html), [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html), [SPIFFE](https://spiffe.io/) | Delegation and workload identity |
 | [NIST FIPS 203](https://csrc.nist.gov/pubs/fips/203/final), [204](https://csrc.nist.gov/pubs/fips/204/final), [205](https://csrc.nist.gov/pubs/fips/205/final) | Standardized PQ primitives; not module validation |
 | [RFC 9846](https://www.rfc-editor.org/info/rfc9846), [RFC 9954](https://www.rfc-editor.org/info/rfc9954/), [RFC 10024](https://www.rfc-editor.org/info/rfc10024/) | TLS 1.3 (obsoletes RFC 8446), hybrid framework and negotiated groups |
+
+| [OWASP AISVS v1.01](https://github.com/OWASP/AISVS/releases/tag/v1.01) | AI-specific verification supplement; map applicable requirements by version |
+| [NIST AI 600-1](https://doi.org/10.6028/NIST.AI.600-1) | Generative AI risk profile |
 
 ## Minimum verification matrix
 

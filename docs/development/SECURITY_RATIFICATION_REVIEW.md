@@ -47,3 +47,33 @@ NIST errata spreadsheets and RFC errata have not been exhaustively reviewed.
 This is not certification, a provider conformity test or a complete external
 reference gate pass. RLS does not cover TRUNCATE/REFERENCES; explicitly deny
 unneeded table-level privileges. Pin PostgreSQL references to deployed major.
+
+## Follow-up verification
+
+Audited fd0eaf7d7831ac5b9f0ff3cf9a7ae7a7c97a738a; CI 46588167949 and
+46588163320 succeeded. All three preserved evidence files compared as exact
+prefixes again. Source formal reviews and inline comments were empty in the
+prior session. Normative review confirms TADR-032 now explicitly preserves
+ordinary sharing, historical ownership, audit writer, database scope and key
+custody; Security §19 and TADR-038 retain bounded crypto scope and rollback.
+
+Publisher follow-up: AI RMF 1.0 (2023) remains the released baseline under
+revision; AI 600-1 (2024) supplements it. MITRE ATLAS release v2026.10 is
+published at https://github.com/mitre-atlas/atlas-data/releases. OWASP AISVS
+v1.01 is stable; v1.02 is development, per https://github.com/OWASP/AISVS/releases.
+Use immutable release identifiers for verification. RFC 9846 verified EID 9040
+and technical updates require obsolete-version denial, fresh key shares and
+key-update limits; validate the actual TLS provider under SV-05.
+
+Open blocker: publisher FIPS 203/204 potential-update XLSX links were located
+but web retrieval rejected XLSX content and container retrieval failed DNS.
+Individual rows are not reviewed. Obtain the original spreadsheets from
+https://csrc.nist.gov/files/pubs/fips/203/final/docs/fips-203-potential-updates.xlsx
+and https://csrc.nist.gov/files/pubs/fips/204/final/docs/fips-204-potential-updates.xlsx.
+Other RFC errata and immutable snapshots for living OWASP guidance remain open.
+
+Cross-spec screening covered security-related lines in 00–10, with detailed
+review of Security §30, Architecture §29 and TADR-038–040. Corrected legacy
+managed-cloud-only acceptance language, ordinary sharing and table privileges.
+This is not a complete line-by-line review of every specification. Final
+amendment CI and comprehensive consistency/traceability review remain open.

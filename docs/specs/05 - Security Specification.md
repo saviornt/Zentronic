@@ -1651,7 +1651,7 @@ The Security Specification is considered implemented when:
 - [ ] Credentials and permissions can be revoked.
 - [ ] Security incidents can trigger isolation and containment actions.
 - [ ] Self-hosted operation does not require Zentronic cloud connectivity.
-- [ ] Managed cloud deployments enforce tenant isolation.
+- [ ] Every deployment enforces tenant and account isolation; managed cloud additionally validates its infrastructure boundaries.
 
 ## 27. Cross-Specification Contracts
 
@@ -1782,7 +1782,7 @@ Resources MUST be classified as platform-owned, tenant-managed, account-private
 sharing is an explicit collaboration scope, not implicit tenant membership.
 Organization administration alone does not grant private-content access.
 Explicit oversight authority under section 30.5 may authorize such access. Sharing
-requires authorized, scoped, revocable grants; cross-tenant sharing is denied
+requires owner-approved, scoped, expiring, revocable object grants for ordinary sharing; separately authorized oversight is governed by section 30.5. Cross-tenant sharing is denied
 unless a separately ratified governed mechanism exists. Ambiguous legacy
 ownership MUST be resolved without exposing or destroying data.
 
@@ -1822,6 +1822,8 @@ scope and disclose the limitation.
 
 Use tenant-aware referential constraints and forced RLS where applicable,
 with separate non-owner, non-superuser, non-BYPASSRLS runtime identities.
+Deny unneeded table-level privileges, including TRUNCATE and REFERENCES,
+which are outside ordinary row policy enforcement.
 Separate migration, pre-authentication, API, worker, consumer, vault, audit
 and maintenance privileges by function. Bind verified context transaction-locally
 and test pool reuse, rollback and missing context. Custom SQL session settings
@@ -1835,7 +1837,9 @@ resource, applicable account, purpose and version. Preserve historical readers,
 rotation, recovery and backup isolation; broker secret use where practical.
 Standard and PQC-[beta] are independent of tenancy and infrastructure isolation.
 Standard is secure and compatible by default; remote transport requires
-authenticated TLS. Beta is explicit opt-in and fails closed on designated
+authenticated TLS with approved protocol versions; reject TLS 1.0 and 1.1.
+Validate provider behavior against RFC 9846, including key-share freshness and
+key-update limits. Beta is explicit opt-in and fails closed on designated
 PQC-required paths. Hybrid key establishment is not PQ authentication.
 The initial candidate scope is hybrid reference ingress and versioned ML-DSA-65
 offline audit evidence; validate provider, format, interoperability, downgrade,
