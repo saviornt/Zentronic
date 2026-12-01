@@ -17,6 +17,7 @@ from zentronic.subsystems.workflows.handlers import (
 
 class _Handler:
     """Provide a minimal handler implementing the required runtime protocol."""
+
     async def validate(
         self,
         task_definition: WorkflowTaskDefinition,
