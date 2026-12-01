@@ -195,10 +195,30 @@ class TaskSubmissionService:
             lock=True,
         )
 
+    @staticmethod
+    async def _private_task(
+        session: AsyncSession,
+        principal: Principal | ServicePrincipal,
+        task_id: UUID,
+        *,
+        lock: bool = False,
+    ) -> TaskRecord | None:
+        owner = (
+            TaskRecord.submitted_by_user_id == principal.user_id
+            if isinstance(principal, Principal)
+            else TaskRecord.submitted_by_service_identity_id == principal.service_identity_id
+        )
+        query = select(TaskRecord).where(
+            TaskRecord.id == task_id,
+            TaskRecord.organization_id == principal.organization_id,
+            owner,
+        )
+        return await session.scalar(query.with_for_update() if lock else query)
+
     async def get_for_human(
         self, session: AsyncSession, principal: Principal, *, task_id: UUID
     ) -> TaskStateResult | None:
-        """Authorize and return a task only within the human principal's tenant.
+        """Authorize and return a task owned by the human principal within the tenant.
 
         Args:
             session: Active database session.
@@ -206,7 +226,7 @@ class TaskSubmissionService:
             task_id: Identifier of the task to retrieve.
 
         Returns:
-            Authorized task state, or None when the task is not found in the tenant.
+            Authorized task state, or None when the task is unavailable to the principal.
 
         Raises:
             AuthorizationDenied: If the principal lacks task-read permission.
@@ -218,18 +238,13 @@ class TaskSubmissionService:
             resource_type="task",
             resource_id=str(task_id),
         )
-        task = await session.scalar(
-            select(TaskRecord).where(
-                TaskRecord.id == task_id,
-                TaskRecord.organization_id == principal.organization_id,
-            )
-        )
+        task = await self._private_task(session, principal, task_id)
         return self._state(task) if task is not None else None
 
     async def get_for_service(
         self, session: AsyncSession, principal: ServicePrincipal, *, task_id: UUID
     ) -> TaskStateResult | None:
-        """Enforce token scope and tenant ownership before returning task state.
+        """Enforce token scope and service ownership before returning task state.
 
         Args:
             session: Active database session.
@@ -237,7 +252,7 @@ class TaskSubmissionService:
             task_id: Identifier of the task to retrieve.
 
         Returns:
-            Authorized task state, or None when the task is not found in the tenant.
+            Authorized task state, or None when the task is unavailable to the principal.
 
         Raises:
             AuthorizationDenied: If the token lacks task:read or the identity is inactive.
@@ -245,12 +260,7 @@ class TaskSubmissionService:
         if "task:read" not in principal.scopes:
             raise AuthorizationDenied("The service token lacks task:read")
         await self._require_active_service(session, principal)
-        task = await session.scalar(
-            select(TaskRecord).where(
-                TaskRecord.id == task_id,
-                TaskRecord.organization_id == principal.organization_id,
-            )
-        )
+        task = await self._private_task(session, principal, task_id)
         return self._state(task) if task is not None else None
 
     async def cancel_for_human(
@@ -276,6 +286,8 @@ class TaskSubmissionService:
             resource_type="task",
             resource_id=str(task_id),
         )
+        if await self._private_task(session, principal, task_id, lock=True) is None:
+            return None
         result = await self._queue.request_cancel(
             session, task_id=task_id, organization_id=principal.organization_id
         )
@@ -308,6 +320,8 @@ class TaskSubmissionService:
         if "task:cancel" not in principal.scopes:
             raise AuthorizationDenied("The service token lacks task:cancel")
         await self._require_active_service(session, principal)
+        if await self._private_task(session, principal, task_id, lock=True) is None:
+            return None
         result = await self._queue.request_cancel(
             session, task_id=task_id, organization_id=principal.organization_id
         )
