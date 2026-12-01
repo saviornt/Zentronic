@@ -144,3 +144,17 @@ and tables. Give process logins only the needed table and function grants,
 without inheritance from the schema owner. Apply the vault maintenance
 and audit reader grants only to their dedicated operational identities.
 Keep the PostgreSQL initialization identity outside the application.
+
+For the reference API, create the restricted login through the administrator
+and apply the explicit grants after upgrading the schema:
+
+```sh
+psql "$ZENTRONIC_MIGRATION_PSQL_DSN" -v runtime_role=zentronic_runtime \
+  -f deployment/postgres/grant_api_runtime.sql
+```
+
+`ZENTRONIC_MIGRATION_PSQL_DSN` is the operator's libpq connection string for
+the migration identity. Store it only in the operator environment. The API
+grant file covers HTTP services. Provision workers, dispatchers, full audit
+export and backup/restore under separately reviewed identities. Runtime and
+migration connections point to the same application database.
