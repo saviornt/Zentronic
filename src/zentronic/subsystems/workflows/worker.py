@@ -96,6 +96,9 @@ class WorkflowTaskQueueHandler:
         The coordinator owns durable Workflow state. This handler validates the queue
         claim, executes outside database transactions, and records outcomes through the
         coordinator rather than treating queue acknowledgement as workflow completion.
+        Coroutine cancellation does not establish Workflow cancellation: propagate
+        it without marking the logical attempt cancelled so a new lease owner
+        can recover it. Workflow-owned cancellation is handled separately.
 
         Args:
             worker_context: Queue-verified platform worker identity and delegated scopes.
@@ -272,7 +275,15 @@ class WorkflowTaskQueueHandler:
 def build_workflow_task_handlers(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> dict[str, TaskHandlerRegistration]:
-    """Build Workflow handlers on the worker process's existing engine and pool."""
+    """Build Workflow handlers on the worker process's existing engine and pool.
+
+    Args:
+        session_factory: Worker-owned asynchronous session factory; its engine
+            and connection pool remain owned by the worker process.
+
+    Returns:
+        Mapping of queue task types to registrations requiring workflow:execute.
+    """
     return {
         "workflow.task.execute": TaskHandlerRegistration(
             WorkflowTaskQueueHandler(session_factory),
