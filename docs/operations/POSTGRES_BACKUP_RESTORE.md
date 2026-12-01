@@ -107,3 +107,18 @@ setting in staging and production. A development or test database may
 continue to use its single disposable credential. Configure both URLs for
 the same application database and verify the selected role and database
 before executing migrations.
+
+Runtime connections in development, staging and production reject a database
+login with superuser or `BYPASSRLS` status, role/database administration
+privileges, broad PostgreSQL data roles, application schema CREATE privileges,
+or ownership of the database or its tables. Use a dedicated login with
+explicit grants before starting the API or workers. The disposable test
+environment permits the fixture administrator to seed and clean up data.
+
+For a new reference deployment, have the PostgreSQL administrator create
+restricted login roles for API, workers and maintenance and a separate
+schema migration login. Give the migration identity the application schema
+and tables. Give process logins only the needed table and function grants,
+without inheritance from the schema owner. Apply the vault maintenance
+and audit reader grants only to their dedicated operational identities.
+Keep the PostgreSQL initialization identity outside the application.
