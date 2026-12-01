@@ -9,7 +9,15 @@ from types import FrameType
 
 
 def main() -> None:
-    """Start the reference worker and return its final status after bounded restarts."""
+    """Supervise the reference worker until clean exit, shutdown or budget exhaustion.
+
+    Retry failed exits with bounded exponential backoff. Terminate the child
+    on shutdown and escalate to a kill if its wait times out.
+
+    Raises:
+        SystemExit: If arguments are invalid or the restart budget is exhausted.
+        OSError: If the worker process cannot be started.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-restarts", type=int, default=4)
     parser.add_argument("--initial-delay", type=float, default=1)
