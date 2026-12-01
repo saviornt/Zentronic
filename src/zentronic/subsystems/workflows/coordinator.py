@@ -12,6 +12,7 @@ from zentronic.infrastructure.database.models_workflows import (
     WorkflowExecutionEventRecord,
     WorkflowExecutionRecord,
     WorkflowRecord,
+    WorkflowShareRecord,
     WorkflowTaskAttemptRecord,
     WorkflowTaskExecutionRecord,
     WorkflowVersionRecord,
@@ -181,6 +182,37 @@ class WorkflowExecutionCoordinator:
         )
         await session.flush()
 
+    @staticmethod
+    async def _executable_workflow(
+        session: AsyncSession, principal: Principal, workflow_id: UUID
+    ) -> WorkflowRecord:
+        workflow = await session.scalar(
+            select(WorkflowRecord)
+            .where(
+                WorkflowRecord.id == workflow_id,
+                WorkflowRecord.organization_id == principal.organization_id,
+                WorkflowRecord.archived_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if workflow is None:
+            raise KeyError("Workflow not found")
+        if workflow.created_by_user_id != principal.user_id:
+            share = await session.scalar(
+                select(WorkflowShareRecord.id)
+                .where(
+                    WorkflowShareRecord.organization_id == principal.organization_id,
+                    WorkflowShareRecord.workflow_id == workflow_id,
+                    WorkflowShareRecord.recipient_id == principal.user_id,
+                    WorkflowShareRecord.expires_at > func.clock_timestamp(),
+                )
+                .limit(1)
+                .with_for_update(read=True, key_share=True)
+            )
+            if share is None:
+                raise KeyError("Workflow not found")
+        return workflow
+
     async def create_execution(
         self,
         session: AsyncSession,
@@ -210,7 +242,7 @@ class WorkflowExecutionCoordinator:
             context_data: Optional non-secret execution context.
             trigger_type: Supported source that initiated the execution.
             trigger_reference: Optional bounded reference to the triggering event or schedule.
-            idempotency_key: Optional tenant-scoped key for duplicate-safe invocation.
+            idempotency_key: Optional initiator-scoped key for duplicate-safe invocation.
             correlation_id: Optional external correlation identifier.
             deadline_at: Optional timezone-aware execution deadline.
 
@@ -243,16 +275,21 @@ class WorkflowExecutionCoordinator:
             resource_type="workflow",
             resource_id=str(workflow_id),
         )
+        workflow = await self._executable_workflow(session, principal, workflow_id)
         if idempotency_key is not None:
             if not idempotency_key or len(idempotency_key) > 255:
                 raise ValueError("Idempotency key must contain 1-255 characters")
-            lock_key = f"workflow-execution:{principal.organization_id}:{idempotency_key}"
+            lock_key = (
+                f"workflow-execution:{principal.organization_id}:{principal.user_id}:"
+                f"{idempotency_key}"
+            )
             await session.execute(
                 select(func.pg_advisory_xact_lock(func.hashtextextended(lock_key, 0)))
             )
             existing = await session.scalar(
                 select(WorkflowExecutionRecord).where(
                     WorkflowExecutionRecord.organization_id == principal.organization_id,
+                    WorkflowExecutionRecord.created_by_user_id == principal.user_id,
                     WorkflowExecutionRecord.idempotency_key == idempotency_key,
                 )
             )
@@ -272,17 +309,6 @@ class WorkflowExecutionCoordinator:
                     )
                 return self._projection(existing)
 
-        workflow = await session.scalar(
-            select(WorkflowRecord)
-            .where(
-                WorkflowRecord.id == workflow_id,
-                WorkflowRecord.organization_id == principal.organization_id,
-                WorkflowRecord.archived_at.is_(None),
-            )
-            .with_for_update()
-        )
-        if workflow is None:
-            raise KeyError("Workflow not found")
         version = await session.scalar(
             select(WorkflowVersionRecord).where(
                 WorkflowVersionRecord.id == workflow_version_id,
@@ -386,6 +412,7 @@ class WorkflowExecutionCoordinator:
             resource_type="workflow",
             resource_id=str(execution.workflow_id),
         )
+        await self._executable_workflow(session, principal, execution.workflow_id)
         current = WorkflowExecutionStatus(execution.status)
         if current in {WorkflowExecutionStatus.QUEUED, WorkflowExecutionStatus.RUNNING}:
             return self._projection(execution)
@@ -581,6 +608,18 @@ class WorkflowExecutionCoordinator:
                 task_execution_id=task_execution_id,
                 error_code="TASK_CANCELLED",
                 cancelled=True,
+            )
+            return WorkflowTaskStartResult(recovery_required=False, already_terminal=True)
+        try:
+            await self._executable_workflow(session, principal, execution.workflow_id)
+        except KeyError:
+            await self.fail_task_attempt(
+                session,
+                claim,
+                execution_id=execution_id,
+                task_execution_id=task_execution_id,
+                error_code="WORKFLOW_ACCESS_REVOKED",
+                cancelled=False,
             )
             return WorkflowTaskStartResult(recovery_required=False, already_terminal=True)
         if status == WorkflowExecutionStatus.QUEUED:
@@ -905,6 +944,7 @@ class WorkflowExecutionCoordinator:
             .where(
                 WorkflowExecutionRecord.id == execution_id,
                 WorkflowExecutionRecord.organization_id == principal.organization_id,
+                WorkflowExecutionRecord.created_by_user_id == principal.user_id,
             )
             .with_for_update()
         )
@@ -1053,6 +1093,7 @@ class WorkflowExecutionCoordinator:
             .where(
                 WorkflowExecutionRecord.id == execution_id,
                 WorkflowExecutionRecord.organization_id == principal.organization_id,
+                WorkflowExecutionRecord.created_by_user_id == principal.user_id,
             )
             .with_for_update()
         )
