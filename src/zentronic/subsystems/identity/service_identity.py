@@ -185,8 +185,8 @@ class ServiceIdentityService:
         """Revoke prior credentials and issue one replacement secret exactly once.
 
         Lock the active identity and unrevoked credentials, retaining the newest
-        credential's scopes. Commit the rotation and audit together. Previously
-        issued JWTs are not individually revoked by this operation.
+        credential's scopes. Commit the rotation and audit together. A token
+        bound to a revoked credential is rejected after rotation commits.
 
         Args:
             session: Active session in the caller's rotation transaction.
@@ -404,15 +404,19 @@ class ServiceIdentityService:
         session: AsyncSession,
         *,
         service_identity_id: UUID,
+        credential_id: UUID,
         scopes: frozenset[str],
     ) -> ServicePrincipal | None:
-        """Resolve a token subject only while its persisted service identity is active.
+        """Resolve a verified service token against its live identity and credential.
 
-        The caller verifies the JWT and its scopes before invoking this lookup.
+        Acquire the same identity lock used by rotation and revocation before
+        reading the credential. The caller keeps the lock through the protected
+        service operation.
 
         Args:
-            session: Caller-owned database session.
+            session: Transaction owning the protected operation.
             service_identity_id: Identity from the verified token subject.
+            credential_id: Exchange credential from the verified token claim.
             scopes: Scopes extracted from the verified token.
 
         Returns:
@@ -420,13 +424,25 @@ class ServiceIdentityService:
 
         """
         identity = await session.scalar(
-            select(ServiceIdentity).where(
+            select(ServiceIdentity)
+            .where(
                 ServiceIdentity.id == service_identity_id,
                 ServiceIdentity.is_active.is_(True),
                 ServiceIdentity.revoked_at.is_(None),
             )
+            .with_for_update()
         )
         if identity is None:
+            return None
+        credential_scopes = await session.scalar(
+            select(ServiceCredential.scopes).where(
+                ServiceCredential.id == credential_id,
+                ServiceCredential.service_identity_id == identity.id,
+                ServiceCredential.revoked_at.is_(None),
+                ServiceCredential.expires_at > datetime.now(UTC),
+            )
+        )
+        if credential_scopes is None or not scopes.issubset(credential_scopes):
             return None
         return ServicePrincipal(
             service_identity_id=identity.id,
@@ -490,6 +506,7 @@ class ServiceIdentityService:
             subject=f"service:{identity.id}",
             scopes=scopes,
             principal_type="service",
+            credential_id=credential.id,
         )
         await self._audit.record(
             session,

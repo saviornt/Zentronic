@@ -45,16 +45,21 @@ async def resolve_service_principal(
         if not subject.startswith("service:"):
             raise jwt.InvalidTokenError("Invalid service subject")
         service_identity_id = UUID(subject.removeprefix("service:"))
+        raw_credential_id = claims.get("credential_id")
+        if not isinstance(raw_credential_id, str) or len(raw_credential_id) != 36:
+            raise jwt.InvalidTokenError("Missing or invalid exchange credential")
+        credential_id = UUID(raw_credential_id)
         scopes = frozenset(claims["scope"].split())
     except (jwt.PyJWTError, KeyError, ValueError, TypeError) as exc:
         raise HTTPException(status_code=401, detail="Invalid service credentials") from exc
-    if required_scope not in scopes:
-        raise HTTPException(status_code=403, detail="Service scope is insufficient")
     principal = await container.service_identity.resolve_active_principal(
         session,
         service_identity_id=service_identity_id,
+        credential_id=credential_id,
         scopes=scopes,
     )
     if principal is None:
         raise HTTPException(status_code=401, detail="Invalid service credentials")
+    if required_scope not in principal.scopes:
+        raise HTTPException(status_code=403, detail="Service scope is insufficient")
     return principal
