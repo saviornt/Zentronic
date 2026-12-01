@@ -36,7 +36,26 @@ async def submit_task(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID | None = Header(default=None, alias="X-Organization-ID"),
 ) -> dict[str, str]:
-    """Submit a task under a human or service principal's explicit authority."""
+    """Submit a task under a human or service principal's explicit authority.
+
+    Select bearer authentication when Authorization is present, otherwise require browser
+    authentication, organization selection and CSRF. Commit submission and audit.
+
+    Args:
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Human organization header; bearer requests use persisted identity
+            scope.
+
+    Returns:
+        Stable task identifier and queue status.
+
+    Raises:
+        HTTPException: 400, 401, 403, 404 or 422 for missing scope, authentication,
+            authorization, unavailable target or invalid input.
+
+    """
     container = get_container(request)
     try:
         if request.headers.get("authorization"):
@@ -86,7 +105,26 @@ async def get_task(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID | None = Header(default=None, alias="X-Organization-ID"),
 ) -> dict[str, object]:
-    """Read task state through the owning subsystem application service."""
+    """Read task state through the owning subsystem application service.
+
+    Authorize bearer or browser access within the principal's organization; omit payload and
+    credentials.
+
+    Args:
+        task_id: Task identifier within the authenticated organization.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Human organization header; bearer requests use persisted identity
+            scope.
+
+    Returns:
+        Task state, attempts, target, delegation, cancellation flag and timestamps.
+
+    Raises:
+        HTTPException: 400, 401, 403 or 404 for missing scope, authentication, authorization
+            or unavailable task.
+
+    """
     container = get_container(request)
     try:
         if request.headers.get("authorization"):
@@ -132,7 +170,26 @@ async def cancel_task(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID | None = Header(default=None, alias="X-Organization-ID"),
 ) -> dict[str, str]:
-    """Cancel work through the task subsystem's authorized application service."""
+    """Cancel work through the task subsystem's authorized application service.
+
+    Authorize bearer or browser access with CSRF for browser requests; commit cancellation
+    and audit.
+
+    Args:
+        task_id: Task identifier within the authenticated organization.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Human organization header; bearer requests use persisted identity
+            scope.
+
+    Returns:
+        Task identifier and cancellation result.
+
+    Raises:
+        HTTPException: 400, 401, 403 or 404 for missing scope, authentication, authorization
+            or unavailable cancellation.
+
+    """
     container = get_container(request)
     try:
         if request.headers.get("authorization"):

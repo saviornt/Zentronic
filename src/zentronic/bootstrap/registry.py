@@ -74,7 +74,15 @@ class SubsystemRegistry:
             self.register(module)
 
     def register(self, module: Subsystem) -> None:
-        """Register one trusted module, rejecting duplicate names."""
+        """Register one trusted module, rejecting duplicate names.
+
+        Args:
+            module: Trusted subsystem to register before lifecycle startup.
+
+        Raises:
+            ValueError: If its name is empty or already registered.
+
+        """
 
         if not module.name or module.name in self._modules:
             raise ValueError(f"Invalid or duplicate subsystem name: {module.name!r}")
@@ -82,7 +90,15 @@ class SubsystemRegistry:
         self._states[module.name] = SubsystemState.REGISTERED
 
     def resolve_order(self) -> tuple[str, ...]:
-        """Return deterministic topological order or reject missing/cyclic edges."""
+        """Return deterministic topological order or reject missing/cyclic edges.
+
+        Returns:
+            Subsystem names in dependency-first order, also saved for lifecycle operations.
+
+        Raises:
+            ValueError: If a dependency is unknown or a cycle exists.
+
+        """
 
         temporary: set[str] = set()
         permanent: set[str] = set()
@@ -108,7 +124,20 @@ class SubsystemRegistry:
         return tuple(ordered)
 
     async def initialize_and_start(self, container: object) -> None:
-        """Initialize and start modules; roll back every acquired module on failure."""
+        """Initialize and start modules; roll back every acquired module on failure.
+
+        Initialize all modules before starting any, in dependency order. Include
+        partially initialized modules in rollback. The caller must serialize
+        lifecycle operations.
+
+        Args:
+            container: Application-owned dependencies passed to each subsystem.
+
+        Raises:
+            ValueError: If the dependency graph is invalid.
+            BaseExceptionGroup: If startup and rollback both fail.
+
+        """
 
         order = self.resolve_order()
         try:
@@ -132,7 +161,15 @@ class SubsystemRegistry:
             raise
 
     async def stop(self) -> None:
-        """Stop started/initialized modules in reverse dependency order."""
+        """Stop started/initialized modules in reverse dependency order.
+
+        Attempt every eligible cleanup, including partially initialized modules,
+        and reset their states even if cleanup fails.
+
+        Raises:
+            BaseExceptionGroup: If one or more subsystem cleanup operations fail.
+
+        """
 
         errors: list[BaseException] = []
         for name in reversed(self._order):
@@ -155,7 +192,15 @@ class SubsystemRegistry:
             raise BaseExceptionGroup("One or more subsystem shutdowns failed", errors)
 
     async def health(self) -> dict[str, dict[str, object]]:
-        """Return module lifecycle and health without leaking configuration."""
+        """Return module lifecycle and health without leaking configuration.
+
+        Convert ordinary health-check exceptions to unhealthy results and log only
+        subsystem names and exception classes.
+
+        Returns:
+            Readiness mappings keyed by subsystem name in resolved dependency order.
+
+        """
 
         result: dict[str, dict[str, object]] = {}
         for name in self._order:

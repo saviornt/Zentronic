@@ -16,11 +16,12 @@ from zentronic.infrastructure.database.models_workflows import (
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 from zentronic.infrastructure.tasks.worker import TaskExecutionContext, TaskHandlerRegistration
 from zentronic.subsystems.audit.service import AuditService
-from zentronic.subsystems.authorization.policy import Principal
+from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
 from zentronic.subsystems.tasks.service import TaskSubmissionService
 from zentronic.subsystems.workflows.coordinator import (
     WorkflowExecutionCoordinator,
+    WorkflowTaskCancellationNotRequested,
     WorkflowTaskWorkerClaim,
 )
 from zentronic.subsystems.workflows.definitions import WorkflowDefinitionDocument
@@ -96,6 +97,9 @@ class WorkflowTaskQueueHandler:
         The coordinator owns durable Workflow state. This handler validates the queue
         claim, executes outside database transactions, and records outcomes through the
         coordinator rather than treating queue acknowledgement as workflow completion.
+        Coroutine cancellation is propagated. A claimed attempt acknowledges
+        Workflow cancellation only with both durable requests and a valid lease;
+        lease loss or a queue-only signal cannot settle Workflow state.
 
         Args:
             worker_context: Queue-verified platform worker identity and delegated scopes.
@@ -232,10 +236,20 @@ class WorkflowTaskQueueHandler:
             if len(serialized_output.encode("utf-8")) > 1_048_576:
                 raise ValueError("Workflow task output exceeds the 1 MiB limit")
         except asyncio.CancelledError:
-            # The platform worker uses cancellation for both lease loss and queue
-            # cancellation. Neither proves that Workflow cancellation was requested;
-            # leave the logical attempt running so a new lease owner can recover it.
-            # Workflow-owned cancellation orchestration is implemented separately.
+            if attempt_claimed and worker_context.cancellation_requested.is_set():
+                try:
+                    async with self._session_factory() as session, session.begin():
+                        await self._coordinator.fail_task_attempt(
+                            session,
+                            claim,
+                            execution_id=execution_id,
+                            task_execution_id=task_execution_id,
+                            error_code="TASK_CANCELLED",
+                            cancelled=True,
+                        )
+                except AuthorizationDenied, WorkflowTaskCancellationNotRequested:
+                    # A lost lease or a queue-only signal cannot settle Workflow state.
+                    pass
             raise
         except Exception as exc:
             if not attempt_claimed:
@@ -272,7 +286,15 @@ class WorkflowTaskQueueHandler:
 def build_workflow_task_handlers(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> dict[str, TaskHandlerRegistration]:
-    """Build Workflow handlers on the worker process's existing engine and pool."""
+    """Build Workflow handlers on the worker process's existing engine and pool.
+
+    Args:
+        session_factory: Worker-owned asynchronous session factory; its engine
+            and connection pool remain owned by the worker process.
+
+    Returns:
+        Mapping of queue task types to registrations requiring workflow:execute.
+    """
     return {
         "workflow.task.execute": TaskHandlerRegistration(
             WorkflowTaskQueueHandler(session_factory),

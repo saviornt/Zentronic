@@ -22,7 +22,13 @@ from zentronic.subsystems.identity.service import IdentityService
 
 @dataclass(frozen=True, slots=True)
 class PasswordResetUserProjection:
-    """Safe password-reset completion identity projection."""
+    """Safe password-reset completion identity projection.
+
+    Attributes:
+        id: Identifier of the account whose password changed.
+        email: Registered email address of that account.
+
+    """
 
     id: UUID
     email: str
@@ -38,7 +44,17 @@ class PasswordResetService:
         token_lifetime: timedelta = timedelta(minutes=30),
         secrets: SecretEncryption | None = None,
     ) -> None:
-        """Configure password reset token expiry, identity lookup, and optional encryption."""
+        """Configure token expiry, session revocation, and delivery encryption.
+
+        Args:
+            identity: Identity service used to revoke sessions on successful reset.
+            token_lifetime: Validity interval of a newly issued token.
+            secrets: Encryption provider required for outbox delivery.
+
+        Raises:
+            ValueError: If the token lifetime is outside five minutes to two hours.
+
+        """
 
         if not timedelta(minutes=5) <= token_lifetime <= timedelta(hours=2):
             raise ValueError("Password reset lifetime must be between 5 minutes and 2 hours")
@@ -47,7 +63,20 @@ class PasswordResetService:
         self._secrets = secrets
 
     async def issue(self, session: AsyncSession, *, email: str) -> tuple[str, str] | None:
-        """Return (address, raw token) for delivery; persist only its SHA-256 digest."""
+        """Issue one password-reset credential for an active account.
+
+        In the caller's transaction, invalidate earlier unused tokens and store
+        only the new token's digest. Keep the raw token out of logs and responses.
+
+        Args:
+            session: Active session in the caller's issuance transaction.
+            email: Account address, normalized before lookup.
+
+        Returns:
+            The registered address and raw token for delivery, or None if no
+            active account matches.
+
+        """
         normalized = email.strip().casefold()
         user = await session.scalar(
             select(User).where(User.email == normalized, User.is_active.is_(True))
@@ -85,7 +114,18 @@ class PasswordResetService:
     ) -> None:
         """Encrypt and enqueue one password-reset notification.
 
-        The raw token is never persisted in plaintext.
+        The raw token is never persisted in plaintext. Use the same transaction
+        as issuance so rollback also discards the pending notification.
+
+        Args:
+            session: Active session in the caller's issuance transaction.
+            recipient: Registered recipient address.
+            raw_token: Newly issued URL-safe credential.
+            endpoint: Configured reset endpoint included in the notification.
+
+        Raises:
+            RuntimeError: If delivery encryption is unavailable.
+
         """
         if self._secrets is None:
             raise RuntimeError("Password reset delivery encryption is unavailable")
@@ -109,7 +149,26 @@ class PasswordResetService:
     async def consume(
         self, session: AsyncSession, *, token: str, new_password: str
     ) -> PasswordResetUserProjection | None:
-        """Atomically consume a valid token, replace the hash, and revoke all sessions."""
+        """Consume a valid token and revoke the account's existing sessions.
+
+        Lock the token record so competing consumers cannot both succeed. The
+        caller commits or rolls back consumption, password replacement, and
+        session revocation together.
+
+        Args:
+            session: Active session in the caller's reset transaction.
+            token: Raw reset credential returned by the user.
+            new_password: Replacement password to hash.
+
+        Returns:
+            The updated account identity, or None for an invalid, expired,
+            consumed, or inactive-account credential. An inactive account's matching
+            token is marked used.
+
+        Raises:
+            ValueError: If the replacement password violates the supported length.
+
+        """
         if not 32 <= len(token) <= 128:
             return None
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()

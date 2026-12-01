@@ -11,6 +11,7 @@ from zentronic.subsystems.workflows.planner import WorkflowExecutionPlanner
 
 
 def _definition() -> WorkflowDefinitionDocument:
+    """Build a dependency graph with a two-task concurrency limit."""
     return WorkflowDefinitionDocument(
         name="planner",
         max_concurrency=2,
@@ -32,6 +33,7 @@ def _definition() -> WorkflowDefinitionDocument:
 
 
 def test_planner_returns_stable_dependency_ready_tasks() -> None:
+    """Return stable eligible, blocked and dispatchable task identifiers."""
     plan = WorkflowExecutionPlanner().plan(
         _definition(),
         {
@@ -50,6 +52,7 @@ def test_planner_returns_stable_dependency_ready_tasks() -> None:
 
 
 def test_planner_respects_active_task_concurrency() -> None:
+    """Count running tasks against the available dispatch slots."""
     plan = WorkflowExecutionPlanner().plan(
         _definition(),
         {
@@ -66,6 +69,7 @@ def test_planner_respects_active_task_concurrency() -> None:
 
 
 def test_planner_rejects_incomplete_or_unknown_task_state_sets() -> None:
+    """Reject incomplete task state mappings and unknown state values."""
     planner = WorkflowExecutionPlanner()
     with pytest.raises(ValueError, match="does not match definition"):
         planner.plan(_definition(), {"start": "succeeded"})
@@ -82,6 +86,7 @@ def test_planner_rejects_incomplete_or_unknown_task_state_sets() -> None:
 
 
 def test_planner_never_dispatches_a_task_with_incomplete_dependencies() -> None:
+    """Keep dependents blocked when their predecessor has failed."""
     plan = WorkflowExecutionPlanner().plan(
         _definition(),
         {

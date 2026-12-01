@@ -32,7 +32,8 @@ async def test_password_reset_delivery_is_encrypted_one_time_and_revokes_session
         secrets_master_key=SecretStr(
             base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
         ),
-        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        # Isolate persisted throttle identifiers from other test applications.
+        auth_throttle_key=SecretStr(f"test-throttle-{uuid4().hex}"),
         metrics_enabled=False,
     )
     app = create_app(settings)

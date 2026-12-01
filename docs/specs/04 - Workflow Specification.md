@@ -550,6 +550,14 @@ Conditions should support predictable evaluation of:
 
 The initial expression engine SHOULD be deterministic and sandboxed.
 
+The first `condition` handler accepts exactly `source` and `equals`. The
+source must be a bounded `input.<path>` or
+`tasks.<direct-dependency>.output.<path>` reference. Both operands must be
+finite JSON scalars. Equality requires matching types and values, so a
+boolean is distinct from a number. The handler persists a boolean
+`matched` result. This increment evaluates the condition; graph routing
+and branch skipping require coordinator support.
+
 Arbitrary Python evaluation, unrestricted shell execution, or arbitrary code execution must not be implicit features of the expression language.
 
 ### 7.5 Loops
@@ -1003,6 +1011,13 @@ Workflow cancellation must:
 - Preserve execution history.
 
 Cancellation may not be instantaneous if an external provider or component cannot be interrupted.
+
+The Workflow coordinator owns the operator's cancellation transaction. It records
+the request and signals linked deliveries through Tasks. A live worker may
+acknowledge a cancellation only after the Workflow request and its queue signal
+are durable and its lease is current. Terminal cancellation history follows
+the settled task events. A repeated operator request may reconcile a queue
+delivery that settled after the first request.
 
 ### 15.2 Suspension
 

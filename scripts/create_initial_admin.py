@@ -1,4 +1,4 @@
-"""Create the first local organization administrator exactly once."""
+"""Bootstrap the first local organization administrator in an empty database."""
 
 import asyncio
 import getpass
@@ -19,7 +19,16 @@ from zentronic.infrastructure.security.passwords import hash_password
 
 
 async def main() -> None:
-    """Bootstrap a local admin after migrations have been applied."""
+    """Bootstrap a local admin after migrations have been applied.
+
+    Run only as a single operator-controlled bootstrap operation. Read the
+    email and organization from environment variables, prompt for the password,
+    and commit the account, membership and role in one transaction.
+
+    Raises:
+        SystemExit: If bootstrap input is invalid or an account already exists.
+        ValueError: If the password exceeds the supported hashing length.
+    """
 
     settings = get_settings()
     engine = create_database_engine(settings)

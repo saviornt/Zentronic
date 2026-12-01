@@ -23,6 +23,9 @@ def _load_handlers(
 ) -> dict[str, TaskHandlerRegistration]:
     """Load an operator-trusted handler factory from module:attribute configuration.
 
+    Import and invoke trusted deployment code; never use untrusted task input as
+    the factory target.
+
     Args:
         session_factory: Database session factory passed to the configured handler factory.
 
@@ -74,7 +77,7 @@ async def _run() -> None:
 
 
 def main() -> None:
-    """Console entrypoint."""
+    """Run the supervised platform task worker in a dedicated asyncio event loop."""
     asyncio.run(_run())
 
 

@@ -15,13 +15,33 @@ class SMTPOutboxTransport:
     """Decrypt one-time tokens only in the delivery process, never in the outbox row."""
 
     def __init__(self, sender: SMTPEmailSender, encryption: LocalEncryptedSecrets) -> None:
-        """Bind the SMTP sender and encryption provider used to deliver reset messages."""
+        """Bind the SMTP sender and encryption provider used to deliver reset messages.
+
+        Args:
+            sender: TLS-protected sender used to deliver the decrypted message.
+            encryption: Provider with the keys needed to decrypt queued credentials.
+
+        """
 
         self._sender = sender
         self._encryption = encryption
 
     async def publish(self, *, event_id: UUID, event_type: str, payload: dict[str, object]) -> None:
-        """Deliver supported event types; unsupported types fail closed."""
+        """Deliver supported event types; unsupported types fail closed.
+
+        Decrypt the credential in memory using the event identity as context. Return
+        after SMTP acknowledgement. With at-least-once delivery, recovery may send
+        the same one-time credential again.
+
+        Args:
+            event_id: Stable identifier used as the ciphertext context.
+            event_type: Password-reset delivery event discriminator.
+            payload: Recipient, endpoint, and encrypted reset credential.
+
+        Raises:
+            ValueError: If the event type, payload, or encrypted credential is invalid.
+
+        """
         if event_type != PASSWORD_RESET_EVENT:
             raise ValueError("No SMTP handler is registered for this event type")
         recipient = payload.get("recipient")
@@ -62,7 +82,16 @@ class SMTPOutboxTransport:
 
 
 def build_transport() -> SMTPOutboxTransport:
-    """Build the configured SMTP transport for the standalone outbox process."""
+    """Build the configured SMTP transport for the standalone outbox process.
+
+    Returns:
+        The SMTP adapter configured with the active and historical encryption keys.
+
+    Raises:
+        RuntimeError: If required SMTP or secrets configuration is unavailable.
+        ValueError: If SMTP options or encryption keys are invalid.
+
+    """
     settings = get_settings()
     if settings.smtp_host is None or settings.smtp_sender is None:
         raise RuntimeError("SMTP delivery is not configured")

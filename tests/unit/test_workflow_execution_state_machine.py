@@ -10,6 +10,7 @@ from zentronic.subsystems.workflows.execution import (
 
 
 def test_state_machine_accepts_normal_execution_path() -> None:
+    """Accept the normal lifecycle from creation through successful completion."""
     WorkflowExecutionStateMachine.transition(
         WorkflowExecutionStatus.CREATED,
         WorkflowExecutionStatus.VALIDATING,
@@ -29,6 +30,7 @@ def test_state_machine_accepts_normal_execution_path() -> None:
 
 
 def test_state_machine_rejects_terminal_state_reentry() -> None:
+    """Reject a transition from completed back to running."""
     with pytest.raises(WorkflowExecutionTransitionError, match="cannot transition"):
         WorkflowExecutionStateMachine.transition(
             WorkflowExecutionStatus.COMPLETED,
@@ -37,6 +39,7 @@ def test_state_machine_rejects_terminal_state_reentry() -> None:
 
 
 def test_state_machine_supports_wait_suspend_and_cancel_paths() -> None:
+    """Accept waiting, suspension and cancellation transitions in sequence."""
     WorkflowExecutionStateMachine.transition(
         WorkflowExecutionStatus.RUNNING,
         WorkflowExecutionStatus.WAITING,

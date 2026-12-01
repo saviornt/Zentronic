@@ -22,7 +22,13 @@ from zentronic.subsystems.identity.service_identity import ServiceIdentityServic
 
 @dataclass(frozen=True, slots=True)
 class TaskSubmissionResult:
-    """Stable task submission response independent of persistence models."""
+    """Stable task submission response independent of persistence models.
+
+    Attributes:
+        task_id: Durable task identifier, including on an idempotent replay.
+        status: Current queue state.
+
+    """
 
     task_id: UUID
     status: str
@@ -30,7 +36,21 @@ class TaskSubmissionResult:
 
 @dataclass(frozen=True, slots=True)
 class TaskStateResult:
-    """Authorized task state projection returned to API adapters."""
+    """Authorized task state projection returned to API adapters.
+
+    Attributes:
+        task_id: Durable task identifier.
+        task_type: Handler selection key.
+        status: Current durable queue state.
+        attempts: Recorded claim count.
+        max_attempts: Configured attempt limit.
+        execution_target: Platform or harness execution boundary.
+        delegated_scopes: Explicit delegated permissions.
+        cancel_requested: Whether cancellation intent is recorded.
+        created_at: Task creation timestamp.
+        available_at: Earliest eligible delivery time.
+
+    """
 
     task_id: UUID
     task_type: str
@@ -299,6 +319,51 @@ class TaskSubmissionService:
                 organization_id=principal.organization_id,
                 principal_id=principal.service_identity_id,
             )
+        return result
+
+    async def cancel_workflow_delivery(
+        self,
+        session: AsyncSession,
+        *,
+        organization_id: UUID,
+        task_id: UUID,
+        expected_payload: dict[str, object],
+    ) -> str:
+        """Cancel one platform delivery after verifying its exact Workflow linkage.
+
+        The Workflow coordinator authorizes the operator and owns the transaction.
+
+        Args:
+            session: Active session shared by the Workflow cancellation transaction.
+            organization_id: Organization owning the Workflow execution.
+            task_id: Platform queue identifier linked to the Workflow attempt.
+            expected_payload: Exact execution, task and attempt identifiers.
+
+        Returns:
+            The durable queue cancellation outcome.
+
+        Raises:
+            RuntimeError: If the linked Workflow queue delivery cannot be verified.
+
+        """
+        verified = await session.scalar(
+            select(TaskRecord.id)
+            .where(
+                TaskRecord.id == task_id,
+                TaskRecord.organization_id == organization_id,
+                TaskRecord.task_type == "workflow.task.execute",
+                TaskRecord.execution_target == "platform",
+                TaskRecord.payload == expected_payload,
+            )
+            .with_for_update()
+        )
+        if verified is None:
+            raise RuntimeError("Workflow queue cancellation could not verify the delivery")
+        result = await self._queue.request_cancel(
+            session, task_id=verified, organization_id=organization_id
+        )
+        if result is None:
+            raise RuntimeError("Workflow queue delivery disappeared during cancellation")
         return result
 
     async def require_workflow_worker_claim(

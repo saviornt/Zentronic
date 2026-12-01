@@ -59,7 +59,31 @@ class PostgresTaskQueue:
         execution_target: str = "platform",
         delegated_scopes: list[str] | None = None,
     ) -> TaskRecord:
-        """Insert a durable task; caller owns transaction commit."""
+        """Insert a durable task or reuse an identical submission.
+
+        The caller owns authorization and transaction commit. Idempotency is
+        scoped to the organization; conflicting requests are rejected.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            organization_id: Organization owning the task.
+            task_type: Handler identifier.
+            payload: Bounded JSON input without embedded credentials.
+            idempotency_key: Optional key for replaying the same request.
+            max_attempts: Maximum permitted attempts, from 1 to 20.
+            submitted_by_user_id: Optional initiating user identifier.
+            submitted_by_service_identity_id: Optional initiating service identity.
+            execution_target: Platform or harness UUID target.
+            delegated_scopes: Bounded permissions already delegated by the caller.
+
+        Returns:
+            The inserted or matching existing task.
+
+        Raises:
+            ValueError: If input is invalid or idempotency conflicts.
+            RuntimeError: If an inserted or conflicting record cannot be loaded.
+
+        """
 
         if not task_type or len(task_type) > 160:
             raise ValueError("Invalid task type")
@@ -167,7 +191,20 @@ class PostgresTaskQueue:
         task_id: UUID,
         organization_id: UUID,
     ) -> str | None:
-        """Request cancellation only within the owning organization."""
+        """Request cancellation within the owning organization.
+
+        Pending tasks become cancelled; leased tasks receive cancellation intent.
+        The caller owns authorization and transaction commit.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            organization_id: Organization owning the task.
+
+        Returns:
+            The outcome or existing state; None if not found in scope.
+
+        """
         task = await session.scalar(
             select(TaskRecord)
             .where(
@@ -197,7 +234,19 @@ class PostgresTaskQueue:
         task_id: UUID,
         worker_id: str,
     ) -> bool:
-        """Confirm the leased task's external harness registration remains active."""
+        """Check the execution target of a matching leased task.
+
+        This lookup does not verify lease expiry or grant delegated authority.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+
+        Returns:
+            True for a platform target or active, unrevoked harness in scope.
+
+        """
         row = await session.execute(
             select(
                 TaskRecord.organization_id,
@@ -240,7 +289,19 @@ class PostgresTaskQueue:
         task_id: UUID,
         worker_id: str,
     ) -> bool:
-        """Check cancellation intent for the currently leased task owner."""
+        """Check cancellation intent for a leased task.
+
+        This check does not establish that the lease is unexpired.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+
+        Returns:
+            True if the matching leased task has a cancellation request.
+
+        """
         value = await session.scalar(
             select(TaskRecord.cancel_requested_at).where(
                 TaskRecord.id == task_id,
@@ -259,10 +320,24 @@ class PostgresTaskQueue:
         organization_id: UUID | None = None,
         task_types: tuple[str, ...] | None = None,
     ) -> TaskRecord | None:
-        """Atomically claim one due task using SKIP LOCKED semantics.
+        """Atomically claim one due platform task using SKIP LOCKED.
 
-        When supplied, task_types limits a worker to handlers it has registered.
-        None preserves the generic platform-queue behavior; an empty tuple claims nothing.
+        The claim increments attempts and remains subject to caller commit.
+        An empty task-type filter claims nothing.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            worker_id: Identity of the worker acquiring the lease.
+            lease_seconds: Lease duration, from 5 to 3600 seconds.
+            organization_id: Optional organization filter; None spans organizations.
+            task_types: Optional filter for supported task types.
+
+        Returns:
+            The leased task, or None if no eligible task is available.
+
+        Raises:
+            ValueError: If worker, duration, or task-type filters are invalid.
+
         """
 
         if not worker_id or len(worker_id) > 128 or not 5 <= lease_seconds <= 3600:
@@ -299,7 +374,19 @@ class PostgresTaskQueue:
     async def recover_expired(
         self, session: AsyncSession, *, organization_id: UUID | None = None
     ) -> int:
-        """Requeue expired platform leases and mark unfinished attempts abandoned."""
+        """Recover up to 500 expired platform leases.
+
+        Cancel requested tasks first, fail exhausted tasks, and requeue others.
+        Settle running attempts as cancelled or abandoned and clear leases.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            organization_id: Optional organization filter; None spans organizations.
+
+        Returns:
+            Number of tasks recovered.
+
+        """
         now = datetime.now(UTC)
         statement = select(TaskRecord.id).where(
             TaskRecord.status == "leased",
@@ -365,7 +452,23 @@ class PostgresTaskQueue:
         worker_id: str,
         lease_seconds: int = 60,
     ) -> bool:
-        """Extend only a currently owned, non-expired lease."""
+        """Extend a currently owned, unexpired lease.
+
+        Cancellation prevents renewal.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+            lease_seconds: Requested lease duration in seconds.
+
+        Returns:
+            True if the lease was renewed.
+
+        Raises:
+            ValueError: If the requested lease duration is invalid.
+
+        """
 
         if not 5 <= lease_seconds <= 3600:
             raise ValueError("lease_seconds must be between 5 and 3600")
@@ -385,7 +488,19 @@ class PostgresTaskQueue:
         return result.scalar_one_or_none() is not None
 
     async def complete(self, session: AsyncSession, *, task_id: UUID, worker_id: str) -> bool:
-        """Complete only a task with a live lease owned by the calling worker."""
+        """Settle a task under a live worker lease.
+
+        A pending cancellation takes precedence over successful completion.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+
+        Returns:
+            True if the task was settled; False if the lease was lost.
+
+        """
 
         now = datetime.now(UTC)
         result = await session.execute(
@@ -417,7 +532,25 @@ class PostgresTaskQueue:
         error_code: str,
         retry_delay_seconds: int = 30,
     ) -> bool:
-        """Record bounded failure metadata and schedule a retry or terminal failure."""
+        """Record failure under a live worker lease.
+
+        Cancellation takes precedence. Permanent target or delegation errors
+        and exhausted attempts fail terminally; otherwise the task is requeued.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+            error_code: Short non-sensitive failure code.
+            retry_delay_seconds: Delay before another attempt, from 1 to 86400.
+
+        Returns:
+            True if the task was updated; False if the lease was lost.
+
+        Raises:
+            ValueError: If the error code or retry delay is invalid.
+
+        """
 
         if not error_code or len(error_code) > 120:
             raise ValueError("error_code must be a short non-sensitive code")

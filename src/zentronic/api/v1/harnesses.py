@@ -31,7 +31,25 @@ async def register_harness(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str]:
-    """Register an external harness boundary through the owning application service."""
+    """Register an external harness boundary through the owning application service.
+
+    Require browser authentication, CSRF and creation permission. Commit registration and
+    audit without provisioning a runtime.
+
+    Args:
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        New harness identifier and name.
+
+    Raises:
+        HTTPException: 401, 403 or 409 for authentication, authorization or invalid
+            registration.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -58,7 +76,22 @@ async def list_harnesses(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> list[dict[str, str | bool]]:
-    """List tenant-scoped harness registrations through the owning application service."""
+    """List tenant-scoped harness registrations through the owning application service.
+
+    Require browser authentication and organization read permission.
+
+    Args:
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Unrevoked harness registration projections.
+
+    Raises:
+        HTTPException: 401 or 403 for authentication or authorization failure.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     principal = Principal(context.user.id, organization_id)
@@ -85,7 +118,21 @@ async def revoke_harness(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> None:
-    """Revoke a registration through the owning application service."""
+    """Revoke a registration through the owning application service.
+
+    Require browser authentication, CSRF and revoke permission; commit revocation and audit.
+
+    Args:
+        harness_id: Harness registration identifier.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Raises:
+        HTTPException: 401, 403 or 404 for authentication, authorization or missing
+            registration.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)

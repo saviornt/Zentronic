@@ -6,7 +6,13 @@ from typing import Protocol, runtime_checkable
 
 @runtime_checkable
 class ArtifactStorage(Protocol):
-    """Storage operations required by the artifact subsystem and lifecycle."""
+    """Storage operations required by the artifact subsystem and lifecycle.
+
+    Callers authorize access and manage metadata transactions. Storage operations
+    are external to those transactions; callers must compensate or reconcile
+    failures across the two systems.
+
+    """
 
     async def put_stream(self, key: str, chunks: AsyncIterable[bytes]) -> tuple[str, int]:
         """Write streamed bytes and return the content digest and byte count.
@@ -17,6 +23,11 @@ class ArtifactStorage(Protocol):
 
         Returns:
             The SHA-256 digest and size in bytes of the stored object.
+
+        Raises:
+            ValueError: If the adapter rejects the key or object size.
+            TypeError: If the adapter rejects non-byte chunks.
+            OSError: If the adapter cannot persist the object.
 
         """
 
@@ -30,13 +41,21 @@ class ArtifactStorage(Protocol):
         Yields:
             Consecutive chunks of the stored object.
 
+        Raises:
+            ValueError: If the adapter rejects the key or requested chunk size.
+            OSError: If the adapter cannot open or read the object.
+
         """
 
     async def delete(self, key: str) -> None:
-        """Delete the object identified by the storage key.
+        """Delete the object identified by the storage key, if present.
 
         Args:
             key: Backend-relative identifier of the object to delete.
+
+        Raises:
+            ValueError: If the adapter rejects the key.
+            OSError: If object removal fails.
 
         """
 

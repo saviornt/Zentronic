@@ -58,7 +58,22 @@ async def require_organization_admin(
     *,
     organization_id: UUID,
 ) -> SessionContext:
-    """Require an active admin membership through the authorization service."""
+    """Require an active admin membership through the authorization service.
+
+    Resolve browser authentication and commit the denial audit before raising.
+
+    Args:
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Authenticated session context.
+
+    Raises:
+        HTTPException: 401 or 403 for authentication or administrator authority failure.
+
+    """
     context = await resolve_session(request, session)
     container = get_container(request)
     principal = Principal(context.user.id, organization_id)
@@ -87,7 +102,22 @@ async def list_roles(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> list[dict[str, object]]:
-    """List organization roles and registered permissions."""
+    """List organization roles and registered permissions.
+
+    Require organization administrator authority.
+
+    Args:
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Role metadata and canonical permission keys.
+
+    Raises:
+        HTTPException: 401 or 403 for authentication or authorization failure.
+
+    """
     context = await require_organization_admin(request, session, organization_id=organization_id)
     container = get_container(request)
     try:
@@ -116,7 +146,24 @@ async def create_role(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str]:
-    """Create an organization role through the authorization application service."""
+    """Create an organization role through the authorization application service.
+
+    Require administrator authority and CSRF; commit role and success audit together.
+
+    Args:
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        New role identifier and name.
+
+    Raises:
+        HTTPException: 401, 403, 409 or 422 for authentication, authorization, duplicate or
+            invalid permissions.
+
+    """
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     container = get_container(request)
@@ -154,7 +201,24 @@ async def assign_role(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, bool]:
-    """Assign a role only when both membership and role belong to the organization."""
+    """Assign a role only when both membership and role belong to the organization.
+
+    Require administrator authority and CSRF; commit assignment and audit.
+
+    Args:
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Assignment success flag.
+
+    Raises:
+        HTTPException: 401, 403 or 404 for authentication, authorization or unavailable
+            membership or role.
+
+    """
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     container = get_container(request)
@@ -192,7 +256,22 @@ async def revoke_role_assignment(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> None:
-    """Revoke a role assignment through the authorization application service."""
+    """Revoke a role assignment through the authorization application service.
+
+    Require administrator authority and CSRF; commit removal and audit.
+
+    Args:
+        membership_id: Organization membership identifier.
+        role_id: Organization role identifier.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Raises:
+        HTTPException: 401, 403 or 404 for authentication, authorization or missing
+            assignment.
+
+    """
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     container = get_container(request)
@@ -224,7 +303,22 @@ async def list_grants(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> list[dict[str, object]]:
-    """List direct-grant history for the selected organization."""
+    """List direct-grant history for the selected organization.
+
+    Require administrator authority; include revoked grants in the bounded history.
+
+    Args:
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Up to 1000 grant projections, newest first.
+
+    Raises:
+        HTTPException: 401 or 403 for authentication or authorization failure.
+
+    """
     context = await require_organization_admin(request, session, organization_id=organization_id)
     container = get_container(request)
     try:
@@ -255,7 +349,24 @@ async def create_grant(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str]:
-    """Create a bounded direct grant through the authorization application service."""
+    """Create a bounded direct grant through the authorization application service.
+
+    Require administrator authority and CSRF; commit grant and audit.
+
+    Args:
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        New grant identifier.
+
+    Raises:
+        HTTPException: 401, 403, 404 or 422 for authentication, authorization, missing
+            member or invalid grant.
+
+    """
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     container = get_container(request)
@@ -294,7 +405,20 @@ async def revoke_grant(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> None:
-    """Revoke a direct grant through the authorization application service."""
+    """Revoke a direct grant through the authorization application service.
+
+    Require administrator authority and CSRF; commit revocation and audit.
+
+    Args:
+        grant_id: Direct grant identifier.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Raises:
+        HTTPException: 401, 403 or 404 for authentication, authorization or missing grant.
+
+    """
     context = await require_organization_admin(request, session, organization_id=organization_id)
     require_csrf(request, context)
     container = get_container(request)
@@ -326,7 +450,24 @@ async def check_authorization(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, bool]:
-    """Evaluate a policy decision using the authenticated human and selected organization."""
+    """Evaluate a policy decision using the authenticated human and selected organization.
+
+    Require browser authentication and CSRF; evaluate and audit a decision without
+    performing the operation.
+
+    Args:
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Boolean authorization decision.
+
+    Raises:
+        HTTPException: 401 or 403 for authentication or CSRF failure.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)

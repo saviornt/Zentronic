@@ -26,7 +26,16 @@ _PERMISSION_KEY = re.compile(r"^[a-z][a-z0-9_-]{0,79}:[a-z][a-z0-9_-]{0,79}$")
 
 @dataclass(frozen=True, slots=True)
 class RoleProjection:
-    """Organization-scoped role response without exposing ORM entities."""
+    """Organization-scoped role response without exposing ORM entities.
+
+    Attributes:
+        role_id: Role identifier.
+        name: Role name.
+        description: Human-readable role purpose.
+        is_system: Whether the role is system-managed.
+        permissions: Canonical permission keys assigned to the role.
+
+    """
 
     role_id: UUID
     name: str
@@ -37,7 +46,18 @@ class RoleProjection:
 
 @dataclass(frozen=True, slots=True)
 class GrantProjection:
-    """Direct-grant response without exposing persistence models."""
+    """Direct-grant response without exposing persistence models.
+
+    Attributes:
+        grant_id: Direct-grant identifier.
+        subject_id: Account receiving the grant.
+        action: Permitted action.
+        resource_type: Permitted resource category.
+        resource_id: Optional resource restriction.
+        expires_at: Optional expiry timestamp.
+        revoked_at: Revocation timestamp, if revoked.
+
+    """
 
     grant_id: UUID
     subject_id: UUID
@@ -49,10 +69,21 @@ class GrantProjection:
 
 
 class PersistentAuthorizationService:
-    """Evaluate role permissions and grants through explicit identity contracts."""
+    """Evaluate role permissions and grants through explicit identity contracts.
+
+    Callers authenticate the principal, own transaction boundaries, and record
+    audit events as appropriate. Decisions do not replace checks of resource
+    ownership at the application-service boundary.
+
+    """
 
     def __init__(self, identity: IdentityService | None = None) -> None:
-        """Use the supplied identity service or create the default implementation."""
+        """Use the supplied identity service or create the default implementation.
+
+        Args:
+            identity: Membership lookup service, or None to construct the default.
+
+        """
 
         self._identity = identity or IdentityService()
 
@@ -82,6 +113,9 @@ class PersistentAuthorizationService:
 
         Returns:
             Role projections ordered by role name, with canonical permission keys.
+
+        Raises:
+            AuthorizationDenied: If the principal is not an organization administrator.
         """
         await self.require_organization_admin(session, principal)
         roles = list(
@@ -193,6 +227,8 @@ class PersistentAuthorizationService:
     ) -> None:
         """Assign a non-system role only within the selected organization.
 
+        An existing assignment is a no-op. The caller commits the assignment.
+
         Args:
             session: Active database session.
             principal: Authenticated organization administrator.
@@ -283,7 +319,10 @@ class PersistentAuthorizationService:
             principal: Authenticated organization administrator.
 
         Returns:
-            Up to 1,000 grant projections, newest first.
+            Up to 1,000 grant projections, newest first, including revoked grants.
+
+        Raises:
+            AuthorizationDenied: If the principal is not an organization administrator.
         """
         await self.require_organization_admin(session, principal)
         grants = list(
@@ -375,7 +414,7 @@ class PersistentAuthorizationService:
         *,
         grant_id: UUID,
     ) -> None:
-        """Revoke an active grant within the selected organization.
+        """Revoke an unrevoked grant within the selected organization.
 
         Args:
             session: Active database session.
@@ -384,7 +423,7 @@ class PersistentAuthorizationService:
 
         Raises:
             AuthorizationDenied: If the principal is not an organization administrator.
-            KeyError: If the grant is not active or is outside the organization.
+            KeyError: If the grant is missing, already revoked, or outside the organization.
         """
         await self.require_organization_admin(session, principal)
         grant = await session.scalar(
@@ -407,7 +446,10 @@ class PersistentAuthorizationService:
         resource_type: str,
         resource_id: str | None = None,
     ) -> None:
-        """Raise unless an active organization membership and matching grant exist.
+        """Require organization membership and an applicable direct grant or role permission.
+
+        Accept unrevoked, unexpired direct grants with a matching resource scope,
+        or matching permissions from assigned organization or global roles.
 
         Args:
             session: Active database session.
@@ -417,7 +459,7 @@ class PersistentAuthorizationService:
             resource_id: Optional resource identifier for a resource-scoped grant.
 
         Raises:
-            AuthorizationDenied: If membership, direct grant, or role permission is absent.
+            AuthorizationDenied: If membership is absent or neither permission path matches.
         """
         if not action or not resource_type:
             raise AuthorizationDenied("The requested operation is not authorized")

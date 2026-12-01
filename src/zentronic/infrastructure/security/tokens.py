@@ -20,7 +20,20 @@ _ALLOWED_ALGORITHMS = frozenset(
 
 @dataclass(frozen=True, slots=True)
 class TokenPolicy:
-    """Pinned signing policy and verification key ring for one token issuer."""
+    """Pinned signing policy and verification key ring for one token issuer.
+
+    Attributes:
+        issuer: Required issuer claim.
+        audience: Required recipient claim.
+        algorithm: Single permitted signing and verification algorithm.
+        signing_key: Active signing material. Keep it private.
+        verification_key: Default verification material for a single-key policy.
+        access_ttl: Lifetime assigned to newly issued access tokens.
+        key_id: Identifier of the active signing key.
+        verification_keys: Optional key ring for verifying active and rotated keys.
+        max_access_ttl: Upper bound on the lifetime accepted during verification.
+
+    """
 
     issuer: str
     audience: str
@@ -78,7 +91,24 @@ def issue_access_token(
     principal_type: str = "service",
     now: datetime | None = None,
 ) -> str:
-    """Issue a short-lived access token with explicit identity and scope claims."""
+    """Issue a short-lived access token for an authorized service identity.
+
+    The caller authorizes the subject and scopes before issuing the token.
+
+    Args:
+        policy: Signing configuration and claim constraints.
+        subject: Service identifier in service-prefixed UUID form.
+        scopes: Scopes to deduplicate and encode in the token.
+        principal_type: Principal class, which must be service.
+        now: Optional timezone-aware issuance time for deterministic callers.
+
+    Returns:
+        A signed bearer token.
+
+    Raises:
+        ValueError: If the subject, principal class, scopes, or time are invalid.
+
+    """
     if not subject or len(subject) > 255 or not subject.startswith("service:"):
         raise ValueError("Token subject must identify a service principal")
     try:
@@ -118,7 +148,21 @@ def issue_access_token(
 
 
 def verify_access_token(policy: TokenPolicy, token: str) -> dict[str, Any]:
-    """Verify key id, pinned algorithm, issuer, audience, lifetime, and claim contract."""
+    """Verify the signature and required access-token claims.
+
+    Callers still resolve the active service identity and enforce its authority.
+
+    Args:
+        policy: Verification keys, pinned algorithm, and claim constraints.
+        token: Encoded bearer token to verify.
+
+    Returns:
+        The verified claim mapping.
+
+    Raises:
+        jwt.InvalidTokenError: If signature, key, timing, or claim validation fails.
+
+    """
     header = jwt.get_unverified_header(token)
     key_id = header.get("kid")
     keys = policy.verification_keys or {policy.key_id: policy.verification_key}
