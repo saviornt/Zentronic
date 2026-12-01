@@ -100,6 +100,9 @@ Persistence and delivery
 .. automodule:: zentronic.infrastructure.database.session
    :members:
 
+.. automodule:: zentronic.infrastructure.database.tenant_scope
+   :members:
+
 .. automodule:: zentronic.infrastructure.tasks.postgres
    :members:
 

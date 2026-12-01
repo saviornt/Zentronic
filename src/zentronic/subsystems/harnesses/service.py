@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models_security import HarnessIdentity
+from zentronic.infrastructure.database.tenant_scope import bind_tenant_scope
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
@@ -62,13 +63,14 @@ class HarnessRegistryService:
 
         Args:
             session: Active session in the caller's transaction.
-            organization_id: Organization that must own the registration.
+            organization_id: Tenant obtained from an authorized request or current lease.
             harness_id: Registered harness identifier.
 
         Raises:
             KeyError: If no active, unrevoked registration matches the organization.
 
         """
+        await bind_tenant_scope(session, organization_id)
         harness = await session.scalar(
             select(HarnessIdentity.id)
             .where(
@@ -119,6 +121,7 @@ class HarnessRegistryService:
         await self._authorization.authorize(
             session, principal, action="create", resource_type="harness"
         )
+        await bind_tenant_scope(session, principal.organization_id)
         duplicate = await session.scalar(
             select(HarnessIdentity.id).where(
                 HarnessIdentity.organization_id == principal.organization_id,
@@ -171,6 +174,7 @@ class HarnessRegistryService:
         await self._authorization.authorize(
             session, principal, action="read", resource_type="harness"
         )
+        await bind_tenant_scope(session, principal.organization_id)
         harnesses = list(
             (
                 await session.scalars(
@@ -217,6 +221,14 @@ class HarnessRegistryService:
             AuthorizationDenied: If harness revocation is unauthorized.
 
         """
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="revoke",
+            resource_type="harness",
+            resource_id=str(harness_id),
+        )
+        await bind_tenant_scope(session, principal.organization_id)
         harness = await session.scalar(
             select(HarnessIdentity)
             .where(
@@ -228,13 +240,6 @@ class HarnessRegistryService:
         )
         if harness is None:
             raise KeyError("Harness not found")
-        await self._authorization.authorize(
-            session,
-            principal,
-            action="revoke",
-            resource_type="harness",
-            resource_id=str(harness_id),
-        )
         harness.is_active = False
         harness.revoked_at = datetime.now(UTC)
         await self._audit.record(
