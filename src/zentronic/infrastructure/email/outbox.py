@@ -15,7 +15,13 @@ class SMTPOutboxTransport:
     """Decrypt one-time tokens only in the delivery process, never in the outbox row."""
 
     def __init__(self, sender: SMTPEmailSender, encryption: LocalEncryptedSecrets) -> None:
-        """Bind the SMTP sender and encryption provider used to deliver reset messages."""
+        """Bind the SMTP sender and encryption provider used to deliver reset messages.
+
+        Args:
+            sender: TLS-protected sender used to deliver the decrypted message.
+            encryption: Provider with the keys needed to decrypt queued credentials.
+
+        """
 
         self._sender = sender
         self._encryption = encryption

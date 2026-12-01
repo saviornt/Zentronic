@@ -126,7 +126,8 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(
         secrets_master_key=SecretStr(
             base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
         ),
-        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        # Isolate persisted throttle identifiers from other test applications.
+        auth_throttle_key=SecretStr(f"test-throttle-{uuid4().hex}"),
         auth_failure_limit=8,
         metrics_enabled=False,
     )
@@ -144,7 +145,7 @@ async def test_password_reset_http_delivery_consumption_and_session_revocation(
                 password=old_password,
             )
 
-        client_ip = f"198.51.100.{(uuid4().int % 254) + 1}"
+        client_ip = "198.51.100.42"
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, client=(client_ip, 12345)),
             base_url="http://zentronic.test",

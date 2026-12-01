@@ -1,4 +1,4 @@
-"""Rotate all persisted secret-bearing ciphertext to the configured active key."""
+"""Re-encrypt supported persisted ciphertext with the configured active key."""
 
 import asyncio
 
@@ -15,7 +15,17 @@ from zentronic.subsystems.secrets.service import SecretService
 
 
 async def _run() -> None:
-    """Re-encrypt secret records, MFA factors, and queued recovery tokens in batches."""
+    """Re-encrypt secret records, MFA factors, and queued recovery tokens in batches.
+
+    Retain historical decryption keys while rotating. Commit each batch with its
+    audit event and print aggregate counts only. Skipped locked rows may require a
+    subsequent scan; completing this command alone does not prove key retirement
+    is safe.
+
+    Raises:
+        RuntimeError: If the active master key is not configured.
+
+    """
     settings = get_settings()
     if settings.secrets_master_key is None:
         raise RuntimeError("ZENTRONIC_SECRETS_MASTER_KEY is required")
@@ -78,7 +88,7 @@ async def _run() -> None:
 
 
 def main() -> None:
-    """Console entrypoint."""
+    """Run the encryption rotation scan in a dedicated asyncio event loop."""
     asyncio.run(_run())
 
 

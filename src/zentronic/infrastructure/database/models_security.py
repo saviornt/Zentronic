@@ -20,7 +20,16 @@ from zentronic.infrastructure.database.base import Base
 
 
 class SecurityRole(Base):
-    """Organization-scoped role; null organization denotes a platform role."""
+    """Organization-scoped role; null organization denotes a platform role.
+
+    Attributes:
+        id: Role identifier.
+        organization_id: Owning tenant, or None for a platform role.
+        name: Role name.
+        description: Human-readable role purpose.
+        is_system: Whether this is a system-managed role.
+
+    """
 
     __tablename__ = "security_roles"
     __table_args__ = (
@@ -37,7 +46,14 @@ class SecurityRole(Base):
 
 
 class SecurityPermission(Base):
-    """Canonical permission key, such as workflow:execute."""
+    """Canonical permission key, such as workflow:execute.
+
+    Attributes:
+        id: Permission identifier.
+        permission_key: Unique resource:action permission key.
+        description: Human-readable permission purpose.
+
+    """
 
     __tablename__ = "security_permissions"
 
@@ -47,7 +63,14 @@ class SecurityPermission(Base):
 
 
 class SecurityRolePermission(Base):
-    """Many-to-many role permission assignment."""
+    """Many-to-many role permission assignment.
+
+    Attributes:
+        id: Assignment identifier.
+        role_id: Assigned role.
+        permission_id: Permission granted by the role.
+
+    """
 
     __tablename__ = "security_role_permissions"
     __table_args__ = (
@@ -70,7 +93,14 @@ class SecurityRolePermission(Base):
 
 
 class MembershipRole(Base):
-    """Role assignment to a membership, scoped through its organization."""
+    """Role assignment to a membership, scoped through its organization.
+
+    Attributes:
+        id: Assignment identifier.
+        membership_id: Organization membership receiving the role.
+        role_id: Assigned role identifier.
+
+    """
 
     __tablename__ = "security_membership_roles"
     __table_args__ = (
@@ -93,7 +123,20 @@ class MembershipRole(Base):
 
 
 class SubjectGrant(Base):
-    """Explicit resource/action grant; application services evaluate contextual attributes."""
+    """Explicit resource/action grant; application services evaluate contextual attributes.
+
+    Attributes:
+        id: Direct grant identifier.
+        organization_id: Tenant in which the grant applies.
+        subject_id: Human account receiving the grant.
+        action: Permitted action.
+        resource_type: Permitted resource category.
+        resource_id: Optional restriction to one resource.
+        expires_at: Optional expiry timestamp.
+        revoked_at: Revocation timestamp, if revoked.
+        created_at: Grant creation timestamp.
+
+    """
 
     __tablename__ = "security_subject_grants"
 
@@ -115,7 +158,18 @@ class SubjectGrant(Base):
 
 
 class MFAFactor(Base):
-    """Encrypted TOTP material and replay-prevention watermark for a human user."""
+    """Encrypted TOTP material and replay-prevention watermark for a human user.
+
+    Attributes:
+        id: Factor identifier.
+        user_id: Account owning the factor.
+        factor_type: Factor type, normally totp.
+        secret_ciphertext: Encrypted authenticator seed.
+        confirmed_at: Confirmation timestamp, if confirmed.
+        last_accepted_step: Latest accepted TOTP step for replay prevention.
+        created_at: Factor creation timestamp.
+
+    """
 
     __tablename__ = "identity_mfa_factors"
     __table_args__ = (
@@ -138,7 +192,16 @@ class MFAFactor(Base):
 
 
 class MFARecoveryCode(Base):
-    """Single-use recovery-code digest."""
+    """Single-use recovery-code digest.
+
+    Attributes:
+        id: Recovery-code record identifier.
+        user_id: Account owning the code.
+        code_digest: Unique digest, not the plaintext recovery code.
+        used_at: Consumption timestamp, if used.
+        created_at: Record creation timestamp.
+
+    """
 
     __tablename__ = "identity_mfa_recovery_codes"
 
@@ -154,7 +217,16 @@ class MFARecoveryCode(Base):
 
 
 class AuthenticationThrottle(Base):
-    """Shared per-identifier throttle state; identifier is a keyed digest, never raw email."""
+    """Shared per-identifier throttle state; identifier is a keyed digest, never raw email.
+
+    Attributes:
+        identifier_digest: Keyed digest of the normalized throttle identifier.
+        failures: Recorded failure count in the current window.
+        window_started_at: Counting window start.
+        locked_until: Lock expiration, if set.
+        updated_at: Most recent recorded update.
+
+    """
 
     __tablename__ = "identity_authentication_throttles"
 
@@ -168,7 +240,17 @@ class AuthenticationThrottle(Base):
 
 
 class PasswordResetToken(Base):
-    """Single-use, expiring password-reset credential stored only as a digest."""
+    """Single-use, expiring password-reset credential stored only as a digest.
+
+    Attributes:
+        id: Reset record identifier.
+        user_id: Account owning the reset credential.
+        token_digest: Unique digest of the reset token.
+        expires_at: Reset token expiration.
+        used_at: Consumption or invalidation timestamp.
+        created_at: Record creation timestamp.
+
+    """
 
     __tablename__ = "identity_password_reset_tokens"
 
@@ -185,7 +267,20 @@ class PasswordResetToken(Base):
 
 
 class SecretRecord(Base):
-    """Organization-owned encrypted secret metadata; plaintext is never persisted."""
+    """Organization-owned encrypted secret metadata; plaintext is never persisted.
+
+    Attributes:
+        id: Secret identifier.
+        organization_id: Owning tenant.
+        name: Name unique within the organization.
+        ciphertext: Encrypted secret material.
+        version: Record version advanced by updates or rotation.
+        created_by: Creating account.
+        created_at: Creation timestamp.
+        updated_at: Most recent update timestamp.
+        deleted_at: Soft-deletion timestamp, if deleted.
+
+    """
 
     __tablename__ = "platform_secrets"
     __table_args__ = (
@@ -212,7 +307,17 @@ class SecretRecord(Base):
 
 
 class ArtifactRecord(Base):
-    """Organization-owned artifact identity and lifecycle metadata."""
+    """Organization-owned artifact identity and lifecycle metadata.
+
+    Attributes:
+        id: Artifact identifier.
+        organization_id: Owning tenant.
+        owner_id: Owning account.
+        name: Artifact display name.
+        created_at: Creation timestamp.
+        deleted_at: Soft-deletion timestamp, if deleted.
+
+    """
 
     __tablename__ = "platform_artifacts"
 
@@ -231,7 +336,19 @@ class ArtifactRecord(Base):
 
 
 class ArtifactVersion(Base):
-    """Immutable content metadata for one stored artifact version."""
+    """Immutable content metadata for one stored artifact version.
+
+    Attributes:
+        id: Version record identifier.
+        artifact_id: Owning artifact.
+        version_number: Sequence number unique within the artifact.
+        storage_key: Unique physical storage identifier.
+        sha256: Content digest.
+        size_bytes: Stored content length in bytes.
+        media_type: Recorded content type.
+        created_at: Version creation timestamp.
+
+    """
 
     __tablename__ = "platform_artifact_versions"
     __table_args__ = (
@@ -259,7 +376,18 @@ class ArtifactVersion(Base):
 
 
 class ServiceIdentity(Base):
-    """Organization-owned non-human principal with an independent lifecycle."""
+    """Organization-owned non-human principal with an independent lifecycle.
+
+    Attributes:
+        id: Service identity identifier.
+        organization_id: Owning tenant.
+        name: Name unique within the organization.
+        created_by: Creating account.
+        is_active: Whether the identity is enabled.
+        created_at: Creation timestamp.
+        revoked_at: Revocation timestamp, if revoked.
+
+    """
 
     __tablename__ = "platform_service_identities"
     __table_args__ = (
@@ -282,7 +410,20 @@ class ServiceIdentity(Base):
 
 
 class ServiceCredential(Base):
-    """Digest-only client credential with an explicit scope set and expiry."""
+    """Digest-only client credential with an explicit scope set and expiry.
+
+    Attributes:
+        id: Credential record identifier.
+        service_identity_id: Owning service identity.
+        client_id: Unique client identifier.
+        secret_digest: Digest of the confidential client secret.
+        scopes: Delegated permission keys.
+        expires_at: Credential expiration.
+        revoked_at: Revocation timestamp, if revoked.
+        last_used_at: Most recent successful exchange timestamp.
+        created_at: Creation timestamp.
+
+    """
 
     __tablename__ = "platform_service_credentials"
 
@@ -304,7 +445,19 @@ class ServiceCredential(Base):
 
 
 class HarnessIdentity(Base):
-    """Registered harness boundary; internal harness orchestration remains external."""
+    """Registered harness boundary; internal harness orchestration remains external.
+
+    Attributes:
+        id: Harness registration identifier.
+        organization_id: Owning tenant.
+        name: Name unique within the organization.
+        adapter_type: Registered adapter type identifier.
+        created_by: Creating account.
+        is_active: Whether the registration is enabled.
+        created_at: Creation timestamp.
+        revoked_at: Revocation timestamp, if revoked.
+
+    """
 
     __tablename__ = "platform_harness_identities"
     __table_args__ = (

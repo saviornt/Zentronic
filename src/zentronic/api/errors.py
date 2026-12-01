@@ -52,7 +52,16 @@ def _error(
 
 
 async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-    """Translate expected HTTP failures into the platform error contract."""
+    """Translate expected HTTP failures into the platform error contract.
+
+    Args:
+        request: Request providing the server-generated correlation identifier.
+        exc: HTTP failure whose string detail is safe for client disclosure.
+
+    Returns:
+        Error envelope with the original status and mapped platform error code.
+
+    """
     detail = exc.detail if isinstance(exc.detail, str) else "The request could not be completed."
     return _error(
         request,
@@ -66,7 +75,16 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
-    """Return field locations and validation types without echoing submitted values."""
+    """Return field locations and validation types without echoing submitted values.
+
+    Args:
+        request: Request providing the correlation identifier.
+        exc: Validation failure containing field locations and error types.
+
+    Returns:
+        HTTP 422 response with sanitized validation diagnostics.
+
+    """
     issues = [
         {
             "location": [str(part) for part in error.get("loc", ())],
@@ -84,7 +102,16 @@ async def validation_exception_handler(
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Hide internal exception details and log only non-sensitive diagnostic metadata."""
+    """Hide internal exception details and log only non-sensitive diagnostic metadata.
+
+    Args:
+        request: Request providing the correlation identifier.
+        exc: Unexpected exception; only its class name is logged.
+
+    Returns:
+        Generic HTTP 500 error envelope without exception details.
+
+    """
     logger.error(
         "Unhandled API exception request_id=%s exception_type=%s",
         _request_id(request),

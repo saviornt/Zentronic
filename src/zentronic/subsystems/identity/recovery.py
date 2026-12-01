@@ -162,7 +162,11 @@ class PasswordResetService:
 
         Returns:
             The updated account identity, or None for an invalid, expired,
-            consumed, or inactive-account credential.
+            consumed, or inactive-account credential. An inactive account's matching
+            token is marked used.
+
+        Raises:
+            ValueError: If the replacement password violates the supported length.
 
         """
         if not 32 <= len(token) <= 128:

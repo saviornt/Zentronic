@@ -5,7 +5,13 @@ import secrets
 
 
 def main() -> None:
-    """Print fresh values for a local .env file; never write secret material to disk."""
+    """Print fresh values for a local .env file; never write secret material to disk.
+
+    Generate independent encryption, JWT signing and authentication throttle keys.
+    Output contains plaintext credentials; capture it only in a trusted environment
+    and never commit or retain it in logs.
+
+    """
     encryption_key = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
     signing_key = secrets.token_urlsafe(48)
     throttle_key = secrets.token_urlsafe(48)

@@ -22,7 +22,33 @@ from zentronic.infrastructure.database.base import Base
 
 
 class TaskRecord(Base):
-    """Authoritative durable task state; delivery is at-least-once."""
+    """Authoritative durable task state; delivery is at-least-once.
+
+    The task subsystem owns transitions. Tenant and idempotency key are unique
+    together. The lease identifies a current claim, not an exactly-once guarantee.
+
+    Attributes:
+        id: Durable task identifier.
+        organization_id: Tenant owning the task.
+        submitted_by_user_id: Optional human initiator.
+        submitted_by_service_identity_id: Optional service initiator.
+        execution_target: Platform or registered harness target.
+        delegated_scopes: Explicit execution permissions.
+        task_type: Handler selection key.
+        payload: JSON task input.
+        status: Current durable queue state.
+        idempotency_key: Optional tenant-scoped submission key.
+        attempts: Number of claims recorded.
+        max_attempts: Configured attempt limit.
+        available_at: Earliest eligible delivery time.
+        worker_id: Current claimant, if any.
+        lease_expires_at: Current claim expiration, if any.
+        cancel_requested_at: Cooperative cancellation request timestamp.
+        last_error: Recorded failure detail, if any.
+        created_at: Record creation timestamp.
+        updated_at: Most recent update timestamp.
+
+    """
 
     __tablename__ = "platform_tasks"
     __table_args__ = (
@@ -81,7 +107,22 @@ class TaskRecord(Base):
 
 
 class TaskAttempt(Base):
-    """Immutable per-attempt execution history."""
+    """Per-attempt execution history, updated when execution settles.
+
+    The task and attempt number identify one execution attempt. The worker records
+    its final status, error and finish time after attempting a queue transition.
+
+    Attributes:
+        id: Attempt identifier.
+        task_id: Owning durable task.
+        worker_id: Worker that claimed the attempt.
+        attempt_number: Attempt sequence number within the task.
+        status: Running or settled attempt state.
+        error: Recorded failure or cancellation detail.
+        started_at: Attempt creation timestamp.
+        finished_at: Settlement timestamp, if recorded.
+
+    """
 
     __tablename__ = "platform_task_attempts"
     __table_args__ = (
@@ -105,7 +146,27 @@ class TaskAttempt(Base):
 
 
 class OutboxEvent(Base):
-    """Durable event committed atomically with the originating domain change."""
+    """Durable event committed atomically with the originating domain change.
+
+    The eventing subsystem owns claim and delivery state. Publication is
+    at-least-once; consumers must tolerate duplicate delivery.
+
+    Attributes:
+        id: Event identifier.
+        organization_id: Optional owning tenant for a scoped event.
+        event_type: Event contract identifier.
+        payload: JSON event envelope content.
+        correlation_id: Optional correlation identifier.
+        status: Current delivery state.
+        attempts: Recorded delivery claim count.
+        available_at: Earliest eligible delivery time.
+        lease_expires_at: Current dispatch claim expiration.
+        lease_token: Claim token used to fence settlement.
+        delivered_at: Successful delivery timestamp.
+        last_error: Recorded dispatch failure detail.
+        created_at: Event creation timestamp.
+
+    """
 
     __tablename__ = "platform_outbox_events"
     __table_args__ = (Index("ix_platform_outbox_pending", "status", "available_at"),)
@@ -132,7 +193,18 @@ class OutboxEvent(Base):
 
 
 class ProcessedEvent(Base):
-    """Durable inbox deduplication record scoped to one logical consumer."""
+    """Durable inbox deduplication record scoped to one logical consumer.
+
+    The consumer name and event identifier form the unique deduplication key.
+    Retention cleanup may remove old records.
+
+    Attributes:
+        id: Deduplication record identifier.
+        consumer_name: Logical consumer namespace.
+        event_id: Event recognized by that consumer.
+        processed_at: Deduplication record creation timestamp.
+
+    """
 
     __tablename__ = "platform_processed_events"
     __table_args__ = (

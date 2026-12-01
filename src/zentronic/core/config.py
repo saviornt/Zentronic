@@ -10,7 +10,59 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Settings loaded from environment variables and an optional local env file."""
+    """Settings loaded from environment variables and an optional local env file.
+
+    The ``ZENTRONIC_`` prefix applies to environment settings. Staging and production
+    require explicit credentials, secure cookies, trusted hosts and recovery
+    delivery. Secret values must not be included in diagnostic output.
+
+    Attributes:
+        environment: Deployment profile controlling additional validation.
+        log_level: Process logging threshold.
+        database_url: Confidential async PostgreSQL connection URL.
+        database_pool_size: Persistent connection pool capacity.
+        database_max_overflow: Additional connections permitted above pool capacity.
+        storage_root: Filesystem root for artifact bytes.
+        secrets_master_key: Active encryption key, if configured.
+        secrets_master_key_id: Identifier of the active encryption key.
+        secrets_legacy_key_id: Key identifier for legacy ciphertext, if configured.
+        secrets_decryption_keys: Historical encryption keys indexed by identifier.
+        api_host: API listener host setting.
+        api_port: API listener port setting.
+        session_cookie_name: Browser session cookie name.
+        session_cookie_secure: Whether cookies require HTTPS.
+        session_cookie_samesite: Browser cross-site cookie policy.
+        session_idle_timeout_seconds: Session inactivity limit in seconds.
+        session_absolute_timeout_seconds: Session lifetime limit in seconds.
+        auth_throttle_key: Confidential shared identifier-digest key.
+        auth_failure_limit: Failure threshold for authentication throttling.
+        auth_throttle_window_seconds: Counting window in seconds.
+        auth_throttle_lock_seconds: Lock duration in seconds.
+        public_base_url: Public URL used to construct recovery links.
+        smtp_host: Optional recovery email server.
+        smtp_port: Email server port.
+        smtp_sender: Recovery message sender address.
+        smtp_username: Optional email server account.
+        smtp_password: Confidential email server credential.
+        smtp_starttls: Enable explicit SMTP TLS upgrade.
+        smtp_implicit_tls: Enable TLS from the start of the SMTP connection.
+        cors_allowed_origins: Explicit permitted browser origins.
+        trusted_hosts: Accepted HTTP host patterns.
+        metrics_enabled: Whether to register the metrics endpoint.
+        metrics_auth_token: Optional confidential metrics bearer token.
+        outbox_retention_days: Delivered and failed event retention interval.
+        inbox_retention_days: Processed-event deduplication retention interval.
+        otlp_endpoint: Optional trace exporter HTTP endpoint.
+        otlp_headers: Confidential exporter header configuration.
+        jwt_issuer: Expected and issued JWT issuer.
+        jwt_audience: Expected and issued JWT audience.
+        jwt_algorithm: Configured JWT signature algorithm.
+        jwt_active_key_id: Current signing key identifier.
+        jwt_signing_key: Confidential active JWT signing material.
+        jwt_verification_keys: Verification keyring indexed by key identifier.
+        jwt_access_ttl_seconds: Service access-token lifetime in seconds.
+
+    """
 
     model_config = SettingsConfigDict(
         env_prefix="ZENTRONIC_",
@@ -80,7 +132,15 @@ class Settings(BaseSettings):
     )
     @classmethod
     def empty_secrets_are_unset(cls, value: object) -> object:
-        """Treat blank optional secret settings as absent rather than empty credentials."""
+        """Treat blank optional secret settings as absent rather than empty credentials.
+
+        Args:
+            value: Unvalidated input from the settings source.
+
+        Returns:
+            None for an empty string; otherwise the original value.
+
+        """
         return None if value == "" else value
 
     @field_validator(
@@ -93,12 +153,33 @@ class Settings(BaseSettings):
     )
     @classmethod
     def empty_optional_strings_are_unset(cls, value: object) -> object:
-        """Treat blank optional endpoint and identity settings as absent."""
+        """Treat blank optional endpoint and identity settings as absent.
+
+        Args:
+            value: Unvalidated input from the settings source.
+
+        Returns:
+            None for an empty string; otherwise the original value.
+
+        """
         return None if value == "" else value
 
     @model_validator(mode="after")
     def validate_database(self) -> Self:
-        """Require PostgreSQL and production-safe session and key configuration."""
+        """Require PostgreSQL and enforce cross-field deployment constraints.
+
+        Validate cookie, keyring, origin, host, telemetry, SMTP and public URL
+        settings, including stricter staging and production requirements. This
+        validation does not establish database connectivity or prove that external
+        services are operational.
+
+        Returns:
+            The validated settings instance.
+
+        Raises:
+            ValueError: If the configured values violate a cross-field constraint.
+
+        """
 
         parsed = urlsplit(self.database_url.get_secret_value())
         if parsed.scheme != "postgresql+asyncpg":
@@ -259,6 +340,14 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Return the process settings snapshot."""
+    """Return the cached process settings snapshot.
+
+    Environment changes are not automatically reflected after the first successful
+    load. Callers requiring different settings should construct them explicitly.
+
+    Returns:
+        Validated process settings.
+
+    """
 
     return Settings()

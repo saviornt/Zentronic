@@ -371,7 +371,9 @@ class OutboxDispatcher:
         Claim events and settle results in separate transactions. A settlement
         requires the current lease token and an unexpired lease. Transport failures
         are recorded by exception class and scheduled for retry up to the attempt
-        limit. Acknowledged events can be redelivered when settlement is interrupted.
+        limit when a failure is settled. Expired claims are eligible for recovery
+        even after the configured attempt limit; interrupted settlements may cause
+        redelivery.
 
         Args:
             limit: Maximum number of eligible events to lease in this batch.

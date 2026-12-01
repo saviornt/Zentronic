@@ -27,7 +27,13 @@ from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 
 
 async def _run() -> None:
-    """Run bounded maintenance batches until SIGINT/SIGTERM."""
+    """Run bounded maintenance batches until SIGINT/SIGTERM.
+
+    Recover task leases and purge eligible retained records in a transaction per
+    iteration. Artifact byte deletion is external to PostgreSQL and cannot be
+    rolled back. Log aggregate counts and wait up to an hour between iterations.
+
+    """
     settings = get_settings()
     logging.basicConfig(level=settings.log_level)
     engine = create_database_engine(settings)
@@ -179,7 +185,7 @@ async def _run() -> None:
 
 
 def main() -> None:
-    """Console entrypoint."""
+    """Run the supervised maintenance process in a dedicated asyncio event loop."""
     asyncio.run(_run())
 
 

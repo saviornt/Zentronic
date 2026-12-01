@@ -32,7 +32,14 @@ class ArtifactService:
         authorization: PersistentAuthorizationService,
         audit: AuditService,
     ) -> None:
-        """Bind artifact storage, authorization, and auditing for artifact operations."""
+        """Bind artifact storage, authorization, and auditing for artifact operations.
+
+        Args:
+            storage: Adapter owning physical artifact bytes.
+            authorization: Service enforcing organization-scoped artifact permissions.
+            audit: Audit writer participating in metadata transactions.
+
+        """
 
         self._storage = storage
         self._authorization = authorization
