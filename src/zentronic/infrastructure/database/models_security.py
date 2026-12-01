@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -269,6 +270,31 @@ class PasswordResetToken(Base):
     )
 
 
+class TenantSecretKey(Base):
+    """Wrapped tenant data-encryption key with retained historical identity."""
+
+    __tablename__ = "platform_tenant_secret_keys"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_tenant_secret_key_id"),
+        Index(
+            "uq_tenant_secret_active_key",
+            "organization_id",
+            unique=True,
+            postgresql_where=text("retired_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    wrapped_key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class SecretRecord(Base):
     """Account-private encrypted secret metadata; plaintext is never persisted.
 
@@ -277,6 +303,7 @@ class SecretRecord(Base):
         organization_id: Owning tenant.
         name: Name unique within the owning account and organization.
         ciphertext: Encrypted secret material.
+        tenant_key_id: Tenant data key ID, absent on historical legacy ciphertext.
         version: Record version advanced by updates or rotation.
         created_by: Creating account and current owner.
         created_at: Creation timestamp.
@@ -287,6 +314,11 @@ class SecretRecord(Base):
 
     __tablename__ = "platform_secrets"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "tenant_key_id"],
+            ["platform_tenant_secret_keys.organization_id", "platform_tenant_secret_keys.id"],
+            name="fk_secret_tenant_key",
+        ),
         UniqueConstraint(
             "organization_id", "created_by", "name", name="uq_platform_secrets_account_name"
         ),
@@ -298,6 +330,7 @@ class SecretRecord(Base):
     )
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     ciphertext: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    tenant_key_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_by: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id"), nullable=False

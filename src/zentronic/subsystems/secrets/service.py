@@ -14,6 +14,7 @@ from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import AuthorizationDenied, Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.secrets.tenant_keys import TenantSecretKeys
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +61,7 @@ class SecretService:
         """
 
         self._encryption = encryption
+        self._tenant_keys = TenantSecretKeys(encryption)
         self._authorization = authorization
         self._audit = audit
 
@@ -67,6 +69,49 @@ class SecretService:
     def _context(organization_id: UUID, secret_id: UUID) -> bytes:
         """Bind ciphertext to the exact tenant and secret record."""
         return f"zentronic:secret:{organization_id}:{secret_id}".encode("ascii")
+
+    async def _encrypt_vault_secret(
+        self, session: AsyncSession, organization_id: UUID, secret_id: UUID, value: bytes
+    ) -> tuple[bytes, UUID]:
+        key = await self._tenant_keys.active(session, organization_id)
+        self._tenant_keys.rewrap(key)
+        ciphertext = self._tenant_keys.cipher(key).encrypt(
+            value, context=self._tenant_keys.secret_context(organization_id, secret_id, key.id)
+        )
+        return ciphertext, key.id
+
+    async def _decrypt_vault_secret(self, session: AsyncSession, record: SecretRecord) -> bytes:
+        if record.tenant_key_id is None:
+            return self._encryption.decrypt(
+                record.ciphertext, context=self._context(record.organization_id, record.id)
+            )
+        key = await self._tenant_keys.get(session, record.organization_id, record.tenant_key_id)
+        return self._tenant_keys.cipher(key).decrypt(
+            record.ciphertext,
+            context=self._tenant_keys.secret_context(record.organization_id, record.id, key.id),
+        )
+
+    async def activate_tenant_secret_key(
+        self, session: AsyncSession, *, organization_id: UUID
+    ) -> UUID:
+        """Activate a new data key under a privileged caller's tenant rotation workflow.
+
+        Args:
+            session: Operator transaction for activation and audit.
+            organization_id: Tenant explicitly selected by the privileged operator.
+
+        Returns:
+            New key identifier. Historical keys remain available for reads.
+
+        """
+        key_id = await self._tenant_keys.rotate(session, organization_id)
+        await self._audit.record(
+            session,
+            action="secret.tenant_key_activated",
+            outcome="success",
+            organization_id=organization_id,
+        )
+        return key_id
 
     async def _record_denial(
         self,
@@ -140,15 +185,17 @@ class SecretService:
             raise ValueError("Secret value must contain between 1 byte and 1 MiB")
         await self._authorize(session, principal, action="create", request_id=request_id)
         secret_id = uuid4()
+        ciphertext, key_id = await self._encrypt_vault_secret(
+            session, principal.organization_id, secret_id, value
+        )
         record = await session.scalar(
             insert(SecretRecord)
             .values(
                 id=secret_id,
                 organization_id=principal.organization_id,
                 name=name,
-                ciphertext=self._encryption.encrypt(
-                    value, context=self._context(principal.organization_id, secret_id)
-                ),
+                ciphertext=ciphertext,
+                tenant_key_id=key_id,
                 version=1,
                 created_by=principal.user_id,
             )
@@ -211,10 +258,7 @@ class SecretService:
             request_id=request_id,
         )
         try:
-            value = self._encryption.decrypt(
-                record.ciphertext,
-                context=self._context(principal.organization_id, secret_id),
-            )
+            value = await self._decrypt_vault_secret(session, record)
         except ValueError:
             await self._audit.record(
                 session,
@@ -286,8 +330,8 @@ class SecretService:
             resource_id=str(secret_id),
             request_id=request_id,
         )
-        record.ciphertext = self._encryption.encrypt(
-            value, context=self._context(principal.organization_id, secret_id)
+        record.ciphertext, record.tenant_key_id = await self._encrypt_vault_secret(
+            session, principal.organization_id, secret_id, value
         )
         record.version += 1
         record.updated_at = datetime.now(UTC)
@@ -347,6 +391,7 @@ class SecretService:
         )
         record.deleted_at = datetime.now(UTC)
         record.ciphertext = b""
+        record.tenant_key_id = None
         record.version += 1
         await self._audit.record(
             session,
@@ -362,9 +407,10 @@ class SecretService:
         session: AsyncSession,
         *,
         after_id: UUID | None = None,
+        organization_id: UUID | None = None,
         limit: int = 100,
     ) -> tuple[int, UUID | None]:
-        """Re-encrypt a bounded batch with the active key; old keys must remain loaded.
+        """Rewrap or re-encrypt a bounded secret batch under the active keys.
 
         Call from trusted maintenance. Locks are held until the caller commits or
         rolls back. Rows locked by another transaction are skipped.
@@ -372,6 +418,7 @@ class SecretService:
         Args:
             session: Active session in the caller's rotation transaction.
             after_id: Exclusive cursor for the next batch, or None to start a scan.
+            organization_id: Optional target tenant for a scoped rotation.
             limit: Maximum number of active records to examine.
 
         Returns:
@@ -384,6 +431,8 @@ class SecretService:
         if not 1 <= limit <= 1000:
             raise ValueError("Rotation batch size must be between 1 and 1000")
         query = select(SecretRecord).where(SecretRecord.deleted_at.is_(None))
+        if organization_id is not None:
+            query = query.where(SecretRecord.organization_id == organization_id)
         if after_id is not None:
             query = query.where(SecretRecord.id > after_id)
         records = list(
@@ -395,13 +444,19 @@ class SecretService:
         )
         rotated = 0
         for record in records:
-            key_id = self._encryption.ciphertext_key_id(record.ciphertext)
-            if key_id == self._encryption.active_key_id:
+            active = await self._tenant_keys.active(session, record.organization_id)
+            rewrapped = self._tenant_keys.rewrap(active)
+            if record.tenant_key_id != active.id:
+                value = await self._decrypt_vault_secret(session, record)
+                record.ciphertext = self._tenant_keys.cipher(active).encrypt(
+                    value,
+                    context=self._tenant_keys.secret_context(
+                        record.organization_id, record.id, active.id
+                    ),
+                )
+                record.tenant_key_id = active.id
+            elif not rewrapped:
                 continue
-            record.ciphertext = self._encryption.reencrypt(
-                record.ciphertext,
-                context=self._context(record.organization_id, record.id),
-            )
             record.version += 1
             record.updated_at = datetime.now(UTC)
             rotated += 1
@@ -410,6 +465,7 @@ class SecretService:
                 session,
                 action="secret.encryption_key_rotated",
                 outcome="success",
+                organization_id=organization_id,
                 detail=f"rotated_records={rotated}",
             )
         return rotated, (records[-1].id if records else None)
