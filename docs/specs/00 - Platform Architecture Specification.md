@@ -1581,3 +1581,8 @@ The commercial platform will be considered successful when the same architecture
 - Distributed execution.
 
 **The ultimate objective is to create an extensible AI infrastructure ecosystem in which users can assemble and operate complete AI-powered systems from independently developed components, without having to build the underlying infrastructure themselves.**
+
+
+## Security ratification alignment
+
+Security is native and mandatory; optional security integrations augment detection and response through Security-owned interfaces. See Architecture Baseline §29 and Security §30.

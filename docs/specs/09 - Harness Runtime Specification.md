@@ -1481,3 +1481,8 @@ containment. Preserve harness ownership of internal agent coordination.
 Apply Security section 30.5 to any oversight access: require explicit scoped
 policy authorization, preserve ownership and tenant boundaries, audit privileged
 access and deny implicit delegation. Unsupported oversight paths fail closed.
+
+
+## Security ratification alignment
+
+Runtime owns observed quarantine and termination state, enforces Security-authorized deny-all containment outside the harness, and reports failure or incomplete isolation. See Security §30.6.

@@ -1377,3 +1377,8 @@ The following distinctions should remain fixed as we develop the remaining speci
 4. Profile ≠ model: A profile expresses a functional requirement; routing resolves it to a compatible model.
 5. Capability ≠ permission: A model capable of tool calling is not authorized to execute tools.
 6. BYOM ≠ managed inference: Registering an existing model should not create an artificial platform model charge.
+
+
+## Security ratification alignment
+
+Inference and provider fallback preserve tenant/account scope, disclosure policy and delegated authority. Model outputs and anomaly scores are untrusted evidence, not authorization. See Security §30.

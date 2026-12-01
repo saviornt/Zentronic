@@ -61,3 +61,9 @@ and negative access for each supported role and relationship, and verify that
 unsupported oversight is denied. Include custody-policy compatibility and
 independent review of privileged evidence access. Do not mark future governance
 features implemented merely because their semantics are ratified.
+
+| Additional gate | Evidence | Stage |
+| --- | --- | --- |
+| SV-10 plugins | Forged detector events, scoped telemetry, false positives, outage, quarantine enforcement, revocation, restart and recovery | Future integration/runtime |
+
+See [threat model](SECURITY_THREAT_MODEL.md), [traceability](SECURITY_TRACEABILITY_MATRIX.md) and [plugin research](SECURITY_PLUGIN_RESEARCH.md).

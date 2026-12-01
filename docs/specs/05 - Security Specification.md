@@ -1312,6 +1312,8 @@ Break-glass access must:
 
 ## 19. Deployment Security Profiles
 
+Deployment hardening profiles are independent of Standard/PQC-[beta] cryptographic policy. Neither permits disabling mandatory isolation. See TADR-038 and section 30.
+
 Zentronic must support security profiles appropriate to deployment size and risk.
 
 ### 19.1 Development profile
@@ -1936,3 +1938,30 @@ SV-09; unsupported oversight is denied. Full case management, guardian lifecycle
 governance templates and optional custody providers are staged capabilities,
 not prerequisites to claim basic isolation if absent and explicitly documented.
 Their owning implementation milestones require separate approval and verification.
+
+### 30.6 Optional security integrations and automated containment
+
+Native Security owns mandatory authorization, isolation, audit and emergency
+controls. Optional security plugins may integrate SIEM, SOAR, DLP, anomaly
+detection or incident response. Personal and family deployments need no plugin.
+Plugins are untrusted components with explicit tenant scope, minimal telemetry
+access, authenticated identities, signed/versioned packages and revocable grants.
+No plugin receives raw vault keys, arbitrary database access or host control.
+Installation and updates require capability review; telemetry export requires
+explicit policy, redaction, retention and destination restrictions.
+
+A detector emits evidence and a scoped response request; Security independently
+evaluates policy and authorizes action. Native Runtime and Workflow enforce
+containment, revoke execution authority and fence pending effects. A deny-all
+quarantine blocks workload ingress, egress, tools, secrets and new work;
+a separately isolated control channel may report status and terminate the
+workload, never carry ordinary workload traffic. Verify observed enforcement,
+not just desired state. Unmanaged harnesses can lose platform access but host
+shutdown cannot be guaranteed. No automatic release based solely on detector
+silence; authorized recovery requires fresh credentials and explicit review.
+Preserve evidence, avoid cross-tenant blast radius, and reconcile in-flight
+external effects. Detector failure cannot disable mandatory native controls.
+
+Research automatic anomaly-triggered quarantine and termination before
+selecting a detector or adapter. See [research plan](../development/SECURITY_PLUGIN_RESEARCH.md).
+This is staged runtime/integration scope, not an implemented capability.

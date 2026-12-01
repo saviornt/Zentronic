@@ -76,3 +76,7 @@ plan and Milestones Task List. Revise this document through reviewed PRs when
 checkpoint scope or sequencing changes. Do not mark progress here or duplicate
 the roadmap checklist. Preserve the historical rationale in Git history and
 record execution transitions in the journal.
+
+## Security gates between A and B
+
+S1: reconcile all specifications and research, threat model, traceability, external references and exact-head CI; maintainer approval and merge required. S2: audit #172 against approved contracts, remediate current #114/#115 requirements, verify adversarial and combined CI, then obtain merge authorization and post-merge acceptance. Future plugin research is not a prerequisite for current isolation acceptance.

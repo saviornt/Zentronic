@@ -2480,3 +2480,8 @@ authorization, enumeration, replay and downgrade cases.
 Apply Security section 30.5 to any oversight access: require explicit scoped
 policy authorization, preserve ownership and tenant boundaries, audit privileged
 access and deny implicit delegation. Unsupported oversight paths fail closed.
+
+
+## Security ratification alignment
+
+Future security integration interfaces must authenticate scoped detector identities, validate evidence and response requests, and expose authorized desired/observed containment status; no endpoint is claimed implemented. See Security §30.6.

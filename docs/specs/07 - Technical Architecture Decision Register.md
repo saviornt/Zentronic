@@ -1417,6 +1417,22 @@ The initial deployment target is a single self-hosted machine.
 
 The architecture must preserve the ability to evolve toward distributed execution, managed cloud, alternative storage backends, and external infrastructure adapters without changing its fundamental resource and security contracts.
 
+## 21. Cryptographic Security Profile
+
+### TADR-038: Standard and bounded PQC-[beta] profiles
+
+**Status:** Ratification candidate; runtime acceptance separate.
+
+Standard is the secure compatible default. Initial opt-in beta requires TLS
+1.3 X25519MLKEM768 at designated reference ingress and versioned ML-DSA-65
+offline platform audit export. TLS certificate authentication remains classical;
+existing service tokens retain pinned algorithm policy. Separate audit signing,
+tenant vault and TLS custody. Reject classical-only negotiation on required
+hybrid paths and Ed25519 evidence under ML-DSA-required policy. Preserve
+historical readers, trust, rollback and recovery. Require provider, deployment,
+interoperability and recovery evidence. See #114 and the preserved PQC research
+and runtime evidence in docs/development.
+
 ## 22. Foundational security ratification
 
 ### TADR-039: Universal isolation and bounded execution authority
@@ -1437,9 +1453,7 @@ boundaries are required where that threat must be contained.
 Retain local-first provider interfaces. OPA, Cedar, OpenFGA, SPIFFE/SPIRE,
 external KMS and stronger sandbox adapters are evaluation candidates, not
 selected dependencies. Require threat-model, interoperability, operational
-cost and negative-test evidence before selection. TADR-038 is reserved for
-the separate PQC amendment in PR #159; reconcile its scope with Security
-section 30 before integration. Do not infer its acceptance from this decision.
+cost and negative-test evidence before selection. TADR-038 defines the bounded cryptographic profile; implementation acceptance remains separate.
 
 Validation: [security engineering and verification register](../development/SECURITY_VERIFICATION.md);
 issues #114 and #115; runtime and distributed controls in their owning phases.
