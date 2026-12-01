@@ -37,7 +37,25 @@ async def create_secret(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str | int]:
-    """Create a secret after an explicit organization-scoped permission check."""
+    """Create a secret after an explicit organization-scoped permission check.
+
+    Require browser authentication, CSRF and creation permission. Commit encrypted value and
+    audit; preserve denial audit.
+
+    Args:
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Secret identifier, name and version without secret material.
+
+    Raises:
+        HTTPException: 401, 403, 409, 500 or 503 for authentication, authorization, invalid
+            input, internal failure or unavailable encryption.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -73,7 +91,25 @@ async def read_secret(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str | int]:
-    """Return a secret value only after explicit authorization and CSRF validation."""
+    """Return a secret value only after explicit authorization and CSRF validation.
+
+    Require browser authentication, CSRF and read permission; commit read or denial audit.
+    Protect returned plaintext from logging.
+
+    Args:
+        secret_id: Organization secret identifier.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Secret metadata and plaintext UTF-8 value.
+
+    Raises:
+        HTTPException: 401, 403, 404, 500 or 503 for authentication, authorization, missing
+            secret, integrity failure or unavailable encryption.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -123,7 +159,26 @@ async def update_secret(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str | int]:
-    """Replace encrypted secret material after authorization."""
+    """Replace encrypted secret material after authorization.
+
+    Require browser authentication, CSRF and update permission; commit replacement and
+    audit.
+
+    Args:
+        secret_id: Organization secret identifier.
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Secret identifier, name and new version.
+
+    Raises:
+        HTTPException: 401, 403, 404, 422, 500 or 503 for authentication, authorization,
+            missing secret, invalid value, internal failure or unavailable encryption.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -164,7 +219,22 @@ async def delete_secret(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> None:
-    """Soft-delete a secret after authorization."""
+    """Soft-delete a secret after authorization.
+
+    Require browser authentication, CSRF and delete permission; commit soft deletion and
+    audit.
+
+    Args:
+        secret_id: Organization secret identifier.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Raises:
+        HTTPException: 401, 403, 404 or 503 for authentication, authorization, missing
+            secret or unavailable encryption.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)

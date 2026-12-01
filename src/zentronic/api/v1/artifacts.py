@@ -24,7 +24,24 @@ async def create_artifact(
     organization_id: UUID = Header(alias="X-Organization-ID"),
     artifact_name: str = Header(alias="X-Artifact-Name"),
 ) -> dict[str, str | int]:
-    """Stream an artifact body into private storage and persist its version metadata."""
+    """Stream an artifact body into private storage and persist its version metadata.
+
+    Require browser authentication, CSRF and creation permission. Stream the body and
+    attempt storage compensation if metadata commit fails.
+
+    Args:
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+        artifact_name: Display name from X-Artifact-Name.
+
+    Returns:
+        Artifact identifier, version, SHA-256 digest and byte count.
+
+    Raises:
+        HTTPException: 401, 403 or 413 for authentication, authorization or invalid input.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -67,7 +84,25 @@ async def add_artifact_version(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str | int]:
-    """Append a new immutable artifact version from the streamed request body."""
+    """Append a new immutable artifact version from the streamed request body.
+
+    Require browser authentication, CSRF and update permission. Append immutable content and
+    compensate for metadata commit failure.
+
+    Args:
+        artifact_id: Artifact identifier within the organization.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Artifact identifier, new version, digest and byte count.
+
+    Raises:
+        HTTPException: 401, 403, 404 or 413 for authentication, authorization, missing
+            artifact or invalid input.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -112,7 +147,24 @@ async def download_artifact(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> Response:
-    """Stream the latest artifact version after tenant and permission checks."""
+    """Stream the latest artifact version after tenant and permission checks.
+
+    Commit authorized metadata lookup and audit before streaming bytes.
+
+    Args:
+        artifact_id: Artifact identifier within the organization.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Streaming attachment with length, digest ETag and private no-store headers.
+
+    Raises:
+        HTTPException: 401, 403 or 404 for authentication, authorization or missing
+            artifact.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     principal = Principal(context.user.id, organization_id)
@@ -146,7 +198,22 @@ async def delete_artifact(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> None:
-    """Soft-delete an artifact after explicit authorization."""
+    """Soft-delete an artifact after explicit authorization.
+
+    Require browser authentication, CSRF and delete permission. Commit soft deletion without
+    removing bytes.
+
+    Args:
+        artifact_id: Artifact identifier within the organization.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Raises:
+        HTTPException: 401, 403 or 404 for authentication, authorization or missing
+            artifact.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
