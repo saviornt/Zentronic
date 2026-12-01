@@ -75,3 +75,46 @@ Verification fails on signature, event, ordering, or checkpoint metadata tamperi
 - The signature authenticates the checkpoint metadata and the event chain head. The exported event list is independently rehashed during verification.
 - A checkpoint proves the exported chain state as of its signed time. It cannot prove that an attacker did not remove events before the first independently stored checkpoint.
 - External storage durability, immutability/WORM controls, key custody, scheduling, alerting, and retention enforcement remain deployment responsibilities.
+
+## Version 2 ML-DSA-65 checkpoints
+
+The default signing and verification policy remains Ed25519 version 1. For
+version 2, generate a separate ML-DSA-65 key with a provider that supports
+[FIPS 204](https://csrc.nist.gov/pubs/fips/204/final). OpenSSL 3.5 and later can
+generate a seed-only PKCS#8 PEM key using the same custody procedure above.
+
+```sh
+umask 077
+openssl genpkey -algorithm ML-DSA-65 -provparam ml-dsa.output_formats=seed-only \
+  -out audit-mldsa65-private.pem
+openssl pkey -in audit-mldsa65-private.pem -pubout -out audit-mldsa65-public.pem
+```
+
+The pinned Python provider rejected the combined seed-and-expanded key emitted
+by the tested OpenSSL version's default format. Verify serialization and provider
+support before switching an operational export job.
+
+Run both `zentronic-audit export` and `zentronic-audit verify` with
+`--algorithm ml-dsa-65` and the appropriate independently held key. The
+invoking job selects the verification policy. A version 1 document fails
+under the ML-DSA-65 policy. Historical Ed25519 files remain verifiable with
+their original trust records and the version 1 policy. Retain the new reader
+for version 2 exports even if new signing reverts to version 1.
+
+Version 2 signs the format, algorithm, ledger scope, SHA-384 fingerprint of
+the DER SubjectPublicKeyInfo, original checkpoint fields, and SHA-512 digest
+of the entire canonical event array. Both canonical encodings use compact
+UTF-8 JSON with sorted keys, no ASCII escaping, and no trailing newline.
+Verification checks the original SHA-256 event links and the signed SHA-512
+manifest. The original event hashes and existing exports are preserved.
+
+Record key algorithm, purpose, fingerprint, activation and retirement
+alongside offline trust evidence before rotating a signing key. Withhold a
+compromised key from verification policy and preserve its revocation date and
+the independently timestamped evidence used for any historical adjudication.
+Keep version 1 and version 2 trust records separately and test both readers
+after restoring the audit database or evidence archive.
+
+This command covers platform audit exports. Ingress TLS, application service
+credentials, provider interoperability and performance remain separate
+PQC-[beta] acceptance criteria.
