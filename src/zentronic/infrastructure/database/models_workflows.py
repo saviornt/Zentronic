@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -25,10 +26,14 @@ class WorkflowRecord(Base):
 
     __tablename__ = "workflow_definitions"
     __table_args__ = (
-        UniqueConstraint(
+        Index(
+            "uq_workflow_owner_slug",
             "organization_id",
+            "created_by_user_id",
+            "created_by_service_identity_id",
             "slug",
-            name="uq_workflow_definitions_organization_slug",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
         ),
         UniqueConstraint("organization_id", "id", name="uq_workflow_definitions_organization_id"),
         CheckConstraint(
@@ -68,6 +73,34 @@ class WorkflowRecord(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+class WorkflowShareRecord(Base):
+    """Private workflow execution granted by the owner to one tenant member."""
+
+    __tablename__ = "workflow_execution_shares"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "workflow_id"],
+            ["workflow_definitions.organization_id", "workflow_definitions.id"],
+            name="fk_workflow_share_tenant_workflow",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "recipient_id"],
+            ["organization_memberships.organization_id", "organization_memberships.user_id"],
+            name="fk_workflow_share_tenant_recipient",
+            ondelete="CASCADE",
+        ),
+        Index("ix_workflow_share_scope", "organization_id", "workflow_id", "recipient_id"),
+        Index("ix_workflow_share_recipient", "organization_id", "recipient_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    workflow_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    recipient_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class WorkflowVersionRecord(Base):
@@ -160,8 +193,15 @@ class WorkflowExecutionRecord(Base):
             "output_data IS NULL OR jsonb_typeof(output_data) = 'object'",
             name="output_object",
         ),
-        UniqueConstraint(
-            "organization_id", "idempotency_key", name="uq_workflow_executions_org_idempotency"
+        Index(
+            "uq_workflow_invoker_idempotency",
+            "organization_id",
+            "created_by_user_id",
+            "created_by_service_identity_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
         ),
         Index(
             "ix_workflow_executions_org_status_created",

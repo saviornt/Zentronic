@@ -1588,3 +1588,19 @@ These are the important decisions to preserve as we move into the security speci
 6. Workflow identity ≠ initiating user identity. Executions need scoped identities and delegated permissions.
 7. Workflow state ≠ artifact storage. Durable execution metadata belongs in workflow persistence; large outputs belong in the Data Plane.
 8. Native workflow contracts ≠ execution backend. Zentronic retains control of its workflow definitions and public interfaces regardless of the underlying worker or orchestration implementation.
+
+## Account-private Workflow ownership
+
+Workflow definitions default to their recorded creator within the tenant.
+Only the owner can create or publish versions. The owner may grant a current
+tenant member an expiring share for a specific Workflow. Invocation requires
+both the share and the recipient's applicable execute permission. The share
+does not carry update, publish, worker impersonation or execution management
+authority. Revocation or membership removal ends the share.
+
+Each invocation and its replay key belong to its initiating account within
+the tenant. Scheduling and worker claims preserve that identity. A share
+never permits acting as the initiator of someone else's execution. Workers
+recheck current access before running newly claimed or recovered work and
+can settle an already admitted attempt through its existing lease. Historical
+definitions and executions retain their IDs and creator metadata.
