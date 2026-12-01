@@ -270,15 +270,15 @@ class PasswordResetToken(Base):
 
 
 class SecretRecord(Base):
-    """Organization-owned encrypted secret metadata; plaintext is never persisted.
+    """Account-private encrypted secret metadata; plaintext is never persisted.
 
     Attributes:
         id: Secret identifier.
         organization_id: Owning tenant.
-        name: Name unique within the organization.
+        name: Name unique within the owning account and organization.
         ciphertext: Encrypted secret material.
         version: Record version advanced by updates or rotation.
-        created_by: Creating account.
+        created_by: Creating account and current owner.
         created_at: Creation timestamp.
         updated_at: Most recent update timestamp.
         deleted_at: Soft-deletion timestamp, if deleted.
@@ -287,7 +287,9 @@ class SecretRecord(Base):
 
     __tablename__ = "platform_secrets"
     __table_args__ = (
-        UniqueConstraint("organization_id", "name", name="uq_platform_secrets_organization_name"),
+        UniqueConstraint(
+            "organization_id", "created_by", "name", name="uq_platform_secrets_account_name"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
