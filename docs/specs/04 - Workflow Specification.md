@@ -1552,3 +1552,18 @@ These are the important decisions to preserve as we move into the security speci
 6. Workflow identity ≠ initiating user identity. Executions need scoped identities and delegated permissions.
 7. Workflow state ≠ artifact storage. Durable execution metadata belongs in workflow persistence; large outputs belong in the Data Plane.
 8. Native workflow contracts ≠ execution backend. Zentronic retains control of its workflow definitions and public interfaces regardless of the underlying worker or orchestration implementation.
+
+## 28. Foundational execution security obligations
+
+Apply SEC-P01–P19 and Security section 30 upon ratification. Definitions,
+versions, executions, attempts, signals, approvals, events and idempotency
+records MUST inherit verified ownership and visibility. Workers use distinct
+restricted identities and bounded delegation; recheck authority and lease
+fencing at effect boundaries, retries and recovery. Platform dispatch requires
+principal-bound authority. Deny unauthorized lateral invocation and
+cross-tenant references. Preserve cancellation versus compensation semantics.
+Harness-internal orchestration remains harness-owned.
+
+Apply Security section 30.5 to any oversight access: require explicit scoped
+policy authorization, preserve ownership and tenant boundaries, audit privileged
+access and deny implicit delegation. Unsupported oversight paths fail closed.

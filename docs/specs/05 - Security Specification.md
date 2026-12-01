@@ -1312,6 +1312,13 @@ Break-glass access must:
 
 ## 19. Deployment Security Profiles
 
+Deployment hardening profiles are independent of Standard/PQC-[beta] cryptographic policy. Neither permits disabling mandatory isolation. See TADR-038 and section 30.
+Standard is default; beta is bounded to validated hybrid reference ingress and
+versioned offline ML-DSA-65 audit evidence. Certificate authentication and
+existing service JWTs retain classical or symmetric policy. Backups and
+operator rollback MUST preserve historical data, keys and readers needed for
+verification and decryption. Apply the [tenant isolation design](../development/TENANT_ACCOUNT_ISOLATION.md) to both profiles.
+
 Zentronic must support security profiles appropriate to deployment size and risk.
 
 ### 19.1 Development profile
@@ -1644,7 +1651,7 @@ The Security Specification is considered implemented when:
 - [ ] Credentials and permissions can be revoked.
 - [ ] Security incidents can trigger isolation and containment actions.
 - [ ] Self-hosted operation does not require Zentronic cloud connectivity.
-- [ ] Managed cloud deployments enforce tenant isolation.
+- [ ] Every deployment enforces tenant and account isolation; managed cloud additionally validates its infrastructure boundaries.
 
 ## 27. Cross-Specification Contracts
 
@@ -1757,3 +1764,213 @@ This section resolves the initial implementation choices for the platform founda
 ### 16.6 Phase 1 acceptance evidence
 
 The Phase 1 implementation is not considered to have delivered authentication merely because password hashing or session primitives exist. Acceptance requires tested end-to-end flows for login, MFA challenge/enrollment/recovery, logout/revocation, rate limiting, protected API access, organization isolation, authorization denial, and audit persistence. Unsupported protocols or factors must be documented as not implemented.
+
+## 30. Foundational security contracts (ratification candidate)
+
+The four pillars and SEC-P01–P19 in the Architecture Baseline govern all
+deployment sizes and cryptographic profiles. The following requirements become
+normative upon approval and merge of this architecture amendment; they are not
+claims of implemented capability.
+
+### 30.1 Ownership and authorization
+
+A tenant is the organization security boundary. A global human account may
+hold independently revocable memberships in multiple tenants. A personal
+installation provisions one tenant and account without bypassing authorization.
+Resources MUST be classified as platform-owned, tenant-managed, account-private
+(default for ordinary user content), or explicitly shared. Workspace/project
+sharing is an explicit collaboration scope, not implicit tenant membership.
+Organization administration alone does not grant private-content access.
+Explicit oversight authority under section 30.5 may authorize such access. Sharing
+requires owner-approved, scoped, expiring, revocable object grants for ordinary sharing; separately authorized oversight is governed by section 30.5. Cross-tenant sharing is denied
+unless a separately ratified governed mechanism exists. Ambiguous legacy
+ownership MUST be resolved without exposing or destroying data.
+
+Security owns policy decisions; owning services and gateways enforce them.
+Authenticate principals and resolve live membership, ownership, grants and
+delegation from trusted state. Treat client tenant selectors as untrusted.
+Deny missing, ambiguous, expired or revoked authority. Evaluate action,
+resource, subject, tenant, execution, policy and relevant environmental
+constraints; explicit denial wins. Enforce on reads, writes, lists, counts,
+search, streams, nested references, bulk operations and background effects.
+Prevent existence disclosure through errors and metadata.
+
+### 30.2 Execution authority and containment
+
+Human, service, worker, harness and execution principals MUST remain distinct.
+Effective delegated authority is the intersection of tenant policy, initiating
+principal authority, harness capabilities, task scope and execution constraints.
+Delegation MUST NOT amplify authority; bind it to audience, tenant, resource,
+purpose, expiry and execution identity. Enforce budgets and delegation depth
+server-side. Recheck revocation and lease fencing before committing effects,
+including retries, recovery and queued work. Use standard credential formats
+and validated issuers; do not invent a token protocol.
+
+Treat model outputs, tool results, agent messages and retrieved content as
+untrusted data, never authority. Enforce tool access, secret brokerage, network
+egress, filesystem access, resource limits and approvals outside the protected
+workload. Deny lateral discovery and invocation absent explicit grants.
+Support quarantine and revocation at platform, tenant, account, harness,
+workflow and execution scope; terminate managed runtimes where applicable.
+Cancellation cannot undo completed external effects. Unmanaged harnesses
+receive only bounded platform access; do not claim containment of their hosts
+or internal agents. Individual agent identity is required only where that
+boundary is exposed and enforceable; otherwise enforce at harness/execution
+scope and disclose the limitation.
+
+### 30.3 Persistence and cryptographic boundaries
+
+Use tenant-aware referential constraints and forced RLS where applicable,
+with separate non-owner, non-superuser, non-BYPASSRLS runtime identities.
+Deny unneeded table-level privileges, including TRUNCATE and REFERENCES,
+which are outside ordinary row policy enforcement.
+Separate migration, pre-authentication, API, worker, consumer, vault, audit
+and maintenance privileges by function. Bind verified context transaction-locally
+and test pool reuse, rollback and missing context. Custom SQL session settings
+are not authenticated identities against arbitrary SQL execution; agents never
+receive application database credentials. Privileged platform operations require
+principal-bound grants, not a mutable scope flag alone.
+
+Use independent tenant key custody and account/resource-scoped data keys or
+an explicitly reviewed equivalent. Authenticated encryption MUST bind tenant,
+resource, applicable account, purpose and version. Preserve historical readers,
+rotation, recovery and backup isolation; broker secret use where practical.
+Standard and PQC-[beta] are independent of tenancy and infrastructure isolation.
+Standard is secure and compatible by default; remote transport requires
+authenticated TLS with approved protocol versions; reject TLS 1.0 and 1.1.
+Validate provider behavior against RFC 9846, including key-share freshness and
+key-update limits. Beta is explicit opt-in and fails closed on designated
+PQC-required paths. Hybrid key establishment is not PQ authentication.
+The initial candidate scope is hybrid reference ingress and versioned ML-DSA-65
+offline audit evidence; validate provider, format, interoperability, downgrade,
+historical verification and recovery before acceptance. Do not claim blanket
+PQC protection or FIPS validation. Inventory all transport hops and residual
+classical dependencies.
+
+### 30.4 Verification
+
+Apply the [security engineering and verification register](../development/SECURITY_VERIFICATION.md).
+Current implementation gaps remain tracked by #114 and #115; future subsystem
+controls are mandatory gates in their owning phases, not implemented features.
+
+### 30.5 Canonical identity, tenancy, ownership and governance
+
+Ownership, ordinary visibility, custody, administrative authority and oversight
+are independent attributes. Account-private means protected against unauthorized
+access, not immunity from legitimate governance. Authorized oversight does not
+transfer ownership or create an ordinary sharing grant. Tenant membership,
+tenant ownership, infrastructure administration and supervisory status alone
+MUST NOT authorize private-content access.
+
+Use RBAC for role permissions, ABAC for resource, purpose and environmental
+constraints, and ReBAC for verified membership, ownership and supervisory
+relationships. Security owns the combined decision; explicit denial wins.
+Relationships MUST be tenant-scoped, verified, revocable and lifecycle-managed.
+Global account identity MUST NOT expose resources in another membership.
+
+#### Role templates and authority
+
+Role templates are configurable within mandatory platform constraints, not
+a privilege inheritance hierarchy. Separate role assignment, policy editing,
+content inspection, evidence export, containment, retention and key custody.
+
+| Template | Default authority boundary |
+| --- | --- |
+| Platform administrator | Infrastructure and availability; no implicit content access |
+| Platform security administrator | Explicit platform security operations; no blanket tenant content access |
+| Tenant owner / administrator | Tenant governance or membership management; separately granted oversight |
+| Tenant security administrator | Scoped security monitoring and containment; content inspection requires explicit policy |
+| Investigator / compliance officer | Authorized case or standing scope, evidence access and retention as granted |
+| Auditor | Read-only authorized evidence; export is separate |
+| Workspace administrator | Explicit workspace membership and shared-resource management |
+| Parent / guardian | Verified dependent-account relationship and permitted supervision |
+| Standard / restricted user | Own and explicitly shared resources subject to policy |
+| Service / harness / execution | Distinct non-human identities with bounded operational authority |
+
+#### Oversight modes
+
+Standing oversight permits explicitly granted monitoring or content access
+without per-request human approval when policy allows. Investigation-scoped
+access binds authority to a case, purpose, target, actions and expiry.
+Relationship-based oversight binds authority to verified supervisory targets.
+Emergency break-glass requires explicit invocation, enhanced authentication,
+narrow scope, expiry and independent review. No mode bypasses tenant boundaries;
+any platform-level cross-tenant operation requires separate explicit authority.
+
+Classify oversight access independently: L0 operational metadata; L1 activity
+metadata; L2 security evidence; L3 ordinary content; L4 sensitive content;
+L5 credential material. These are access categories, not inherited clearance
+levels or replacements for existing data classification. Map existing resource
+classifications to applicable oversight permissions. Raw passwords, private
+keys and vault secrets are not ordinary oversight evidence; use metadata,
+revocation, rotation and brokered operations instead.
+
+Require purpose limitation, least privilege, applicable disclosure and privacy
+policy, step-up authentication for sensitive operations, and separation of
+duties for high-risk grants. Prevent self-approval and unauthorized self-grants.
+Record actor, target, purpose, policy version, case where applicable, scope,
+decision, accesses, exports and revocation in protected audit evidence without
+copying sensitive payloads into logs. Review standing grants and expire
+temporary grants; recheck authority before each protected effect. Preserve
+legal holds only under explicit authorized policy.
+
+Personal, family, team and enterprise governance templates configure the same
+policy engine; none disables isolation or auditing. Guardian access requires
+a verified relationship, applicable age and legal constraints, appropriate
+notice, and a defined transition/revocation lifecycle. Do not infer authority
+over other adults, unrelated dependents or other tenants. Do not enable
+unrestricted content monitoring by default. Organizational oversight applies
+only to authorized organizational resources, not independent personal tenants.
+
+Oversight permissions are non-delegable to autonomous executions by default.
+A separately authorized evidence-analysis execution may receive only bounded
+case-specific evidence access, never the investigator's general authority.
+Enforce redaction, egress and export constraints independently of model behavior.
+
+#### Governance-compatible custody
+
+Platform-managed envelope encryption is the initial custody model. Tenant-managed
+KMS is an optional future provider capability. Account-exclusive custody is a
+future option only where declared policy permits loss of administrative
+decryption and defines recovery limitations. Never silently escrow or weaken
+account-exclusive keys. Tenant policy may require recoverable custody for
+tenant-governed business records. Key unwrap and decryption require the same
+explicit resource and purpose authorization as content access; audit them.
+Infrastructure owners with root, database and key control remain a documented
+trust boundary; stronger protection requires independent custody or infrastructure.
+
+#### Implementation staging
+
+The current #115 increment MUST preserve private-by-default access and prevent
+implicit administrative bypass. Any implemented oversight path MUST satisfy
+SV-09; unsupported oversight is denied. Full case management, guardian lifecycle,
+governance templates and optional custody providers are staged capabilities,
+not prerequisites to claim basic isolation if absent and explicitly documented.
+Their owning implementation milestones require separate approval and verification.
+
+### 30.6 Optional security integrations and automated containment
+
+Native Security owns mandatory authorization, isolation, audit and emergency
+controls. Optional security plugins may integrate SIEM, SOAR, DLP, anomaly
+detection or incident response. Personal and family deployments need no plugin.
+Plugins are untrusted components with explicit tenant scope, minimal telemetry
+access, authenticated identities, signed/versioned packages and revocable grants.
+No plugin receives raw vault keys, arbitrary database access or host control.
+Installation and updates require capability review; telemetry export requires
+explicit policy, redaction, retention and destination restrictions.
+
+A detector emits evidence and a scoped response request; Security independently
+evaluates policy and authorizes action. Native Runtime and Workflow enforce
+containment, revoke execution authority and fence pending effects. A deny-all
+quarantine blocks workload ingress, egress, tools, secrets and new work;
+a separately isolated control channel may report status and terminate the
+workload, never carry ordinary workload traffic. Verify observed enforcement,
+not just desired state. Unmanaged harnesses can lose platform access but host
+shutdown cannot be guaranteed. No automatic release based solely on detector
+silence; authorized recovery requires fresh credentials and explicit review.
+Preserve evidence, avoid cross-tenant blast radius, and reconcile in-flight
+external effects. Detector failure cannot disable mandatory native controls.
+
+Research automatic anomaly-triggered quarantine and termination before
+selecting a detector or adapter. See [research plan](../development/SECURITY_PLUGIN_RESEARCH.md).
+This is staged runtime/integration scope, not an implemented capability.

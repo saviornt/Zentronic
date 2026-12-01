@@ -488,3 +488,8 @@ Cross-specification contracts we should preserve:
 4. Artifacts are not deployments. This is especially important for models, but applies to other components too.
 5. The marketplace is not the runtime. A marketplace distributes packages; the local installation controls what gets installed and executed.
 These boundaries will prevent several classes of architectural coupling.
+
+
+## Security ratification alignment
+
+Security integration plugins follow the component trust, manifest, installation and revocation contracts. Detection capability grants no containment authority; Security mediates scoped response requests. See Security §30.6.

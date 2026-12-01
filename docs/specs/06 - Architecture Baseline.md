@@ -1667,7 +1667,7 @@ The following table distinguishes directions already selected in Document 07 fro
 | ZAB-O06 | Identity integration | Native local identity selected; OIDC optional P1 (TADR-015–016) | Authentication details, provider compatibility and rollout |
 | ZAB-O07 | Runtime abstraction | OCI-compatible interface and Docker/Compose initial implementation selected (TADR-024–026) | Adapter methods, capability discovery and failure mapping |
 | ZAB-O08 | Distributed scheduling | Distributed node manager and placement scheduler deferred to P2 (TADR-033) | Node registration, placement policy and capacity reconciliation |
-| ZAB-O09 | Tenant model | Organization-scoped logical isolation selected (TADR-032) | Validate resource ownership, cross-organization sharing and isolation tests |
+| ZAB-O09 | Tenant model | Organization and account-private isolation selected (TADR-032/039/040) | Verify restricted roles, scoped access, explicit sharing and recovery before acceptance |
 | ZAB-O10 | Data retention | No single platform-wide retention policy selected | Define defaults by data class, deletion and backup interaction |
 | ZAB-O11 | Artifact trust | Security requirements defined; implementation profile requires validation | Signing, publisher trust roots, scanning, quarantine and revocation |
 | ZAB-O12 | Metering | Native usage event ledger selected at P1 (TADR-035) | Event dimensions, aggregation, attribution and reconciliation |
@@ -1807,3 +1807,55 @@ All protected operations are authenticated and authorized. Data access is mediat
 The initial implementation is a modular monolith with isolated execution processes and replaceable infrastructure adapters. It begins with a self-hosted single-node deployment and evolves toward distributed and managed-cloud deployments without changing its foundational contracts.
 
 This document is the authoritative cross-specification architecture baseline for Zentronic. Its version identifies its revision; its authority follows from the scope and precedence defined in Section 2, not from comparing version numbers with other specifications.
+
+## 29. Foundational security architecture (ratification candidate)
+
+Upon approval and merge, the following shared contracts govern every subsystem.
+They supersede conflicting lower-level security defaults, not existing stronger
+controls. Implementation acceptance remains separate.
+
+| Pillar | Contract |
+| --- | --- |
+| Zero-trust architecture | Verify identity and authority for every protected operation; no implicit trust from location or membership. |
+| Hierarchical isolation | Enforce tenant, account, resource and execution boundaries with explicit sharing and authorized oversight. |
+| Cryptographic agility | Version algorithms and keys, preserve recovery, and separate crypto policy from isolation topology. |
+| Adversarial agent containment | Externally enforce bounded, non-escalating execution authority; assume workloads can be compromised. |
+
+| ID | Architectural principle |
+| --- | --- |
+| SEC-P01 | Deny by default and fail securely. |
+| SEC-P02 | No implicit trust or inherited authority. |
+| SEC-P03 | Mandatory tenant and account isolation with explicitly authorized sharing and oversight. |
+| SEC-P04 | Least privilege and non-escalating delegation. |
+| SEC-P05 | Complete mediation of protected operations. |
+| SEC-P06 | Defense in depth and separation of duties. |
+| SEC-P07 | External enforcement of agent security boundaries. |
+| SEC-P08 | Cryptographic agility and independent key separation. |
+| SEC-P09 | Continuous authorization and revocation at effect boundaries. |
+| SEC-P10 | Accountable, tamper-evident security auditing. |
+| SEC-P11 | Secure defaults across all deployment sizes. |
+| SEC-P12 | Explicit trust boundaries and documented residual risks. |
+| SEC-P13 | Security verification before acceptance. |
+| SEC-P14 | Preserve platform and harness ownership boundaries. |
+| SEC-P15 | Separate administrative authority, ownership, visibility and custody. |
+| SEC-P16 | Scope oversight by role, relationship, resource and policy. |
+| SEC-P17 | Independently audit privileged oversight. |
+| SEC-P18 | Never implicitly delegate oversight to autonomous executions. |
+| SEC-P19 | Preserve declared governance policy through cryptographic custody. |
+
+A single-user deployment uses the same logical tenancy model as an enterprise.
+Pooled infrastructure is the initial strategy; bridged (dedicated components)
+and siloed (dedicated infrastructure) are evolutionary strategies, not current
+capability claims. No strategy may disable logical isolation. Standard and
+PQC-[beta] are independent cryptographic policies. Security owns policy and
+delegation; owning subsystems enforce them. Harnesses retain internal agent
+strategy and coordination. Managed runtime containment is distinct from
+unmanaged integration trust. See the Security Specification section 30 and
+the [verification register](../development/SECURITY_VERIFICATION.md).
+
+Account privacy permits explicitly authorized oversight under Security section
+30.5, never implicit administrator access. Personal, family, team and enterprise
+policies share one authorization architecture. Governance does not override
+mandatory tenant boundaries or workload containment.
+
+Optional security integrations augment native enforcement; no plugin may replace mandatory controls or acquire implicit administrative authority. See Security §30.6.

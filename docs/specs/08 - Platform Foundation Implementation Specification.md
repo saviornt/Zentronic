@@ -1311,3 +1311,16 @@ Phase 1 must implement and test:
 
 A complete OAuth authorization server, OIDC provider, external identity-provider federation, SAML, SCIM, enterprise directory synchronization, and production WebAuthn relying-party implementation are not prerequisites for local-first Phase 1 unless separately scheduled and fully tested. The architecture must not block them.
 
+## 25. Foundational security implementation obligations
+
+Apply SEC-P01–P19 and Security section 30 upon ratification. Bootstrap one
+tenant/account for personal use without bypasses. Validate restricted runtime
+roles, separate migration and privileged identities, tenant-aware constraints,
+forced RLS where applicable, transaction-local context and pool cleanup.
+Require secure transport configuration and explicit profile capability checks.
+Maintain an inventory of tables, grants, trust boundaries and cryptographic
+paths; test real restricted logins, recovery and negative cases before acceptance.
+
+Apply Security section 30.5 to any oversight access: require explicit scoped
+policy authorization, preserve ownership and tenant boundaries, audit privileged
+access and deny implicit delegation. Unsupported oversight paths fail closed.

@@ -974,6 +974,27 @@ Resource-level authorization remains mandatory.
 
 Tenant isolation must be tested independently of self-hosted single-organization assumptions.
 
+**Account-private ownership and rollout**
+
+Ordinary user content defaults to account-private within the organization.
+Organization-scoped category permissions cannot share a private object. Require
+owner-approved, expiring, revocable object grants for ordinary sharing within
+one organization. Separately authorized oversight under TADR-040 is not ordinary
+sharing and does not require owner approval where governing policy permits it.
+Treat ambiguous historical records as private to the verified owner until an
+audited classification establishes another disposition. Preserve prior data and
+evidence; deny access where ownership cannot be verified. Tenant-managed
+resources retain their explicit policy.
+
+Authenticate and authorize scope before binding it to a caller-owned database
+transaction. Apply restricted database roles, row policies and tenant-aware
+constraints on supported resources. Keep pre-authentication and operator
+privileges separate. Preserve global audit append atomicity through a narrow
+writer while restricting ledger export and verification. Use tenant-specific
+vault keys wrapped by separately managed material, with historical readability
+and tested restoration, plus account/resource data keys or reviewed equivalent
+under Security §30.3. See [isolation design and acceptance matrix](../development/TENANT_ACCOUNT_ISOLATION.md).
+
 ---
 
 ## 13. Distributed Execution Decisions
@@ -1416,3 +1437,58 @@ The initial Zentronic implementation will use:
 The initial deployment target is a single self-hosted machine.
 
 The architecture must preserve the ability to evolve toward distributed execution, managed cloud, alternative storage backends, and external infrastructure adapters without changing its fundamental resource and security contracts.
+
+## 21. Cryptographic Security Profile
+
+### TADR-038: Standard and bounded PQC-[beta] profiles
+
+**Status:** Ratification candidate; runtime acceptance separate.
+
+Standard is the secure compatible default. Initial opt-in beta requires TLS
+1.3 X25519MLKEM768 at designated reference ingress and versioned ML-DSA-65
+offline platform audit export. TLS certificate authentication remains classical;
+existing service tokens retain pinned algorithm policy. Separate audit signing,
+tenant vault and TLS custody. Reject classical-only negotiation on required
+hybrid paths and Ed25519 evidence under ML-DSA-required policy. Preserve
+historical readers, trust, rollback and recovery. Require provider, deployment,
+interoperability and recovery evidence. See #114 and the preserved PQC research
+and runtime evidence in docs/development.
+
+## 22. Foundational security ratification
+
+### TADR-039: Universal isolation and bounded execution authority
+
+**Status:** Proposed for maintainer ratification; accepted with validation only
+after approval and merge. **Priority:** P0 for current foundation and Workflow
+surfaces; later-phase runtime and infrastructure capabilities remain staged.
+
+Extend TADR-032 and TADR-037 with mandatory account privacy, explicit sharing and authorized oversight,
+tenant-aware constraints, restricted database roles and externally enforced
+non-escalating delegation. Retain pooled PostgreSQL initially; support future
+bridged and siloed routing without changing logical ownership. Reject implicit
+organization-wide private access, agent-held database credentials and
+security-by-prompt. Session-context RLS is defense in depth, not containment
+against arbitrary SQL by a compromised shared principal. Dedicated data
+boundaries are required where that threat must be contained.
+
+Retain local-first provider interfaces. OPA, Cedar, OpenFGA, SPIFFE/SPIRE,
+external KMS and stronger sandbox adapters are evaluation candidates, not
+selected dependencies. Require threat-model, interoperability, operational
+cost and negative-test evidence before selection. TADR-038 defines the bounded cryptographic profile; implementation acceptance remains separate.
+
+Validation: [security engineering and verification register](../development/SECURITY_VERIFICATION.md);
+issues #114 and #115; runtime and distributed controls in their owning phases.
+
+### TADR-040: Governance-aware account privacy
+
+**Status:** Proposed for ratification through this PR. **Priority:** P0 semantics;
+implementation staged by owning capability.
+
+Compose native RBAC/ABAC with verified relationship predicates (ReBAC).
+Reject both unrestricted administrator inheritance and absolute prohibition
+of authorized oversight. Use standing, case-scoped, relationship-based and
+emergency grants with independent audit and non-delegability by default.
+Platform-managed envelope custody is initial; optional tenant-managed and
+account-exclusive custody require separate validation. Preserve local-first
+operation without mandatory external relationship or policy engines.
+See Security section 30.5 and SV-09. No new provider dependency is selected.
