@@ -92,20 +92,71 @@ class TaskQueue(Protocol):
     async def recover_expired(
         self, session: AsyncSession, *, organization_id: UUID | None = None
     ) -> int:
-        """Recover expired leases and return the number of tasks processed."""
+        """Recover expired leases and return the number processed.
+
+        The caller commits or rolls back the recovery transaction.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            organization_id: Optional organization filter; None spans organizations.
+
+        Returns:
+            Number of recovered tasks.
+
+        """
 
     async def cancellation_requested(
         self, session: AsyncSession, *, task_id: UUID, worker_id: str
     ) -> bool:
-        """Check whether cancellation was requested for the worker's leased task."""
+        """Check cancellation intent for a leased task.
+
+        This check does not establish that the lease is unexpired.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+
+        Returns:
+            True if the matching leased task has a cancellation request.
+
+        """
 
     async def renew(
         self, session: AsyncSession, *, task_id: UUID, worker_id: str, lease_seconds: int = 60
     ) -> bool:
-        """Extend a live lease and return whether the worker still owned it."""
+        """Extend a currently owned, unexpired lease.
+
+        Cancellation prevents renewal.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+            lease_seconds: Requested lease duration in seconds.
+
+        Returns:
+            True if the lease was renewed.
+
+        Raises:
+            ValueError: If the requested lease duration is invalid.
+
+        """
 
     async def complete(self, session: AsyncSession, *, task_id: UUID, worker_id: str) -> bool:
-        """Complete the task and return whether the worker still held a live lease."""
+        """Settle a task under a live worker lease.
+
+        A pending cancellation takes precedence over successful completion.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+
+        Returns:
+            True if the task was settled; False if the lease was lost.
+
+        """
 
     async def fail(
         self,
