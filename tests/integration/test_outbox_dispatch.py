@@ -282,13 +282,16 @@ async def test_concurrent_tenant_dispatchers_do_not_receive_peer_payloads() -> N
             second = Organization(name=f"outbox-scope-{uuid4()}")
             session.add_all((first, second))
             await session.flush()
-            outbox = Outbox()
+        outbox = Outbox()
+        async with factory.begin() as session:
             first_event = await outbox.append(
                 session, organization_id=first.id, event_type="test.first", payload={"value": 1}
             )
+        async with factory.begin() as session:
             second_event = await outbox.append(
                 session, organization_id=second.id, event_type="test.second", payload={"value": 2}
             )
+        async with factory.begin() as session:
             platform_event = await outbox.append(
                 session, organization_id=None, event_type="test.platform", payload={}
             )

@@ -9,13 +9,22 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol, runtime_checkable
 from uuid import UUID
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from zentronic.infrastructure.database.models import OutboxEvent, ProcessedEvent
+from zentronic.infrastructure.database.tenant_scope import bind_tenant_scope
 from zentronic.infrastructure.secrets.interfaces import SecretEncryption
 from zentronic.observability.metrics import OUTBOX_DELIVERIES
+
+
+async def _bind_platform_outbox(session: AsyncSession) -> None:
+    if not session.in_transaction() or session.in_nested_transaction():
+        raise RuntimeError("Platform outbox scope requires a top-level transaction")
+    await session.execute(
+        text("SELECT pg_catalog.set_config('zentronic.platform_outbox', 'on', true)")
+    )
 
 
 @runtime_checkable
@@ -71,6 +80,10 @@ class Outbox:
         """
         if not event_type or len(event_type) > 160:
             raise ValueError("Invalid event type")
+        if organization_id is None:
+            await _bind_platform_outbox(session)
+        else:
+            await bind_tenant_scope(session, organization_id)
         event = OutboxEvent(
             organization_id=organization_id,
             event_type=event_type,
@@ -373,6 +386,12 @@ class OutboxDispatcher:
         self._organization_id = organization_id
         self._platform_only = platform_only
 
+    async def _bind_scope(self, session: AsyncSession) -> None:
+        if self._platform_only:
+            await _bind_platform_outbox(session)
+        elif self._organization_id is not None:
+            await bind_tenant_scope(session, self._organization_id)
+
     async def dispatch_once(self, *, limit: int = 50) -> int:
         """Claim a bounded batch and attempt delivery without holding DB locks.
 
@@ -404,6 +423,7 @@ class OutboxDispatcher:
                 OutboxEvent.organization_id == self._organization_id
             )
         async with self._factory() as session, session.begin():
+            await self._bind_scope(session)
             events = list(
                 (
                     await session.scalars(
@@ -442,6 +462,7 @@ class OutboxDispatcher:
             except Exception as exc:
                 error_code = type(exc).__name__
             async with self._factory() as session, session.begin():
+                await self._bind_scope(session)
                 leased_event = await session.scalar(
                     scoped_events.where(
                         OutboxEvent.id == event_id,
