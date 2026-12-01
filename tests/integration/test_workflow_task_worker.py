@@ -61,7 +61,11 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 email=f"workflow-worker-{uuid4()}@example.test",
                 password_hash="test-only-password-hash",
             )
-            session.add_all([organization, user])
+            other_user = User(
+                email=f"workflow-other-{uuid4()}@example.test",
+                password_hash="test-only-password-hash",
+            )
+            session.add_all([organization, user, other_user])
             await session.flush()
             session.add(Membership(organization_id=organization.id, user_id=user.id, role="member"))
             session.add(
@@ -73,10 +77,13 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 )
             )
             session.add(
+                Membership(organization_id=organization.id, user_id=other_user.id, role="member")
+            )
+            session.add(
                 SubjectGrant(
                     organization_id=organization.id,
-                    subject_id=user.id,
-                    action="manage_execution",
+                    subject_id=other_user.id,
+                    action="execute",
                     resource_type="workflow",
                 )
             )
@@ -136,6 +143,13 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             coordinator = WorkflowExecutionCoordinator(
                 authorization, audit, handler_registry=registry, task_submission_service=tasks
             )
+            assert not await authorization.is_authorized(
+                session,
+                Principal(user.id, organization.id),
+                action="manage_execution",
+                resource_type="workflow",
+                resource_id=str(workflow.id),
+            )
             execution = await coordinator.create_execution(
                 session,
                 Principal(user.id, organization.id),
@@ -157,6 +171,7 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             execution_id = execution.execution_id
             organization_id = organization.id
             user_id = user.id
+            other_user_id = other_user.id
 
         worker = TaskWorker(
             factory,
@@ -321,10 +336,51 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
             )
             assert failed_event_types[-2:] == ["task.failed", "execution.failed"]
             assert failed_event_types.count("execution.failed") == 1
+            failed_queue_task_id = failed_task.queue_task_id
+            assert failed_queue_task_id is not None
+            failed_completed_at = failed_execution.completed_at
+            assert failed_completed_at is not None
+
+        # Re-deliver a failed logical attempt without changing its terminal history.
+        async with factory() as session, session.begin():
+            queue_task = await session.get(TaskRecord, failed_queue_task_id)
+            assert queue_task is not None
+            queue_task.status = "pending"
+            queue_task.worker_id = None
+            queue_task.lease_expires_at = None
+            queue_task.available_at = datetime.now(UTC)
+
+        assert await worker.run_once() is True
+        async with factory() as session:
+            replayed_failure = await session.get(WorkflowExecutionRecord, failing_execution_id)
+            assert replayed_failure is not None
+            assert replayed_failure.status == "failed"
+            assert replayed_failure.failure_code == "ValueError"
+            assert replayed_failure.completed_at == failed_completed_at
+            replayed_failure_events = list(
+                (
+                    await session.scalars(
+                        select(WorkflowExecutionEventRecord.event_type)
+                        .where(WorkflowExecutionEventRecord.execution_id == failing_execution_id)
+                        .order_by(WorkflowExecutionEventRecord.sequence_number)
+                    )
+                ).all()
+            )
+            assert replayed_failure_events == failed_event_types
 
         principal = Principal(user_id, organization_id)
         worker_id = f"workflow-cancel-{uuid4()}"
         async with factory() as session, session.begin():
+            # Management authority is needed only for the explicit cancellation below.
+            session.add(
+                SubjectGrant(
+                    organization_id=organization_id,
+                    subject_id=user_id,
+                    action="manage_execution",
+                    resource_type="workflow",
+                )
+            )
+            await session.flush()
             cancellation = await coordinator.create_execution(
                 session,
                 principal,
@@ -352,6 +408,20 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 delegated_scopes=tuple(queued.delegated_scopes),
                 attempt_number=1,
             )
+            await authorization.authorize(
+                session,
+                Principal(other_user_id, organization_id),
+                action="execute",
+                resource_type="workflow",
+                resource_id=str(workflow.id),
+            )
+            with pytest.raises(AuthorizationDenied, match="initiating user"):
+                await coordinator.start_task_attempt(
+                    session,
+                    replace(claim, submitted_by_user_id=other_user_id),
+                    execution_id=cancellation_id,
+                    task_execution_id=task_execution_id,
+                )
             with pytest.raises(AuthorizationDenied, match="initiating user"):
                 await coordinator.start_task_attempt(
                     session,
