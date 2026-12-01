@@ -105,6 +105,7 @@ def test_registry_rejects_incomplete_handler_contract() -> None:
 
     class IncompleteHandler:
         """Represent a deliberately incomplete handler contract."""
+
         async def validate(
             self,
             task_definition: WorkflowTaskDefinition,
