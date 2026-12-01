@@ -22,6 +22,7 @@ from zentronic.infrastructure.security.tokens import (
 
 
 def test_totp_round_trip_and_replay_watermark() -> None:
+    """A valid TOTP returns its matching step; an incorrect code is rejected."""
     secret = new_totp_secret()
     timestamp = 1_700_000_000
     code = totp_code(secret, timestamp=timestamp)
@@ -30,6 +31,7 @@ def test_totp_round_trip_and_replay_watermark() -> None:
 
 
 def test_recovery_codes_are_one_way_verifiable() -> None:
+    """Recovery code digests match their original codes but not other codes."""
     codes = generate_recovery_codes()
     assert len(codes) == 10
     digest = recovery_code_digest(codes[0])
@@ -38,6 +40,7 @@ def test_recovery_codes_are_one_way_verifiable() -> None:
 
 
 def test_jwt_policy_validates_issuer_audience_and_type() -> None:
+    """A service token verifies under its policy but fails for another audience."""
     policy = TokenPolicy(
         issuer="https://zentronic.local",
         audience="zentronic-api",
@@ -135,6 +138,7 @@ def _signed_claims_token(
 
 
 def test_jwt_verification_rejects_wrong_issuer() -> None:
+    """Reject a signed token when its issuer differs from the configured issuer."""
     policy = _jwt_test_policy()
     token = _signed_claims_token(policy)
     wrong_issuer = _jwt_test_policy(issuer="https://attacker.invalid")
@@ -144,6 +148,7 @@ def test_jwt_verification_rejects_wrong_issuer() -> None:
 
 
 def test_jwt_verification_rejects_wrong_token_type() -> None:
+    """Reject a refresh token presented as an access token."""
     policy = _jwt_test_policy()
     token = _signed_claims_token(policy, claims={"typ": "refresh"})
 
@@ -152,6 +157,7 @@ def test_jwt_verification_rejects_wrong_token_type() -> None:
 
 
 def test_jwt_verification_rejects_expired_and_not_yet_valid_tokens() -> None:
+    """Reject expired tokens and tokens with future issuance or validity times."""
     from datetime import timedelta
 
     policy = _jwt_test_policy()
@@ -181,6 +187,7 @@ def test_jwt_verification_rejects_expired_and_not_yet_valid_tokens() -> None:
 
 
 def test_jwt_verification_rejects_unknown_key_ids_and_algorithm_mismatch() -> None:
+    """Reject unknown signing keys and algorithms outside the configured policy."""
     policy = _jwt_test_policy()
     unknown_key = _signed_claims_token(policy, key_id="untrusted-key")
     mismatched_algorithm = jwt.encode(
@@ -208,6 +215,7 @@ def test_jwt_verification_rejects_unknown_key_ids_and_algorithm_mismatch() -> No
 
 
 def test_jwt_verification_enforces_maximum_token_lifetime() -> None:
+    """Reject signed tokens whose lifetime exceeds the configured maximum."""
     from datetime import timedelta
 
     policy = _jwt_test_policy()
@@ -221,6 +229,7 @@ def test_jwt_verification_enforces_maximum_token_lifetime() -> None:
 
 
 def test_jwt_verification_supports_a_controlled_key_rotation_window() -> None:
+    """Verify a token signed with a retained historical verification key."""
     old_key = "previous-test-signing-key-with-sufficient-entropy"
     new_key = "current-test-signing-key-with-sufficient-entropy"
     old_policy = _jwt_test_policy(key_id="previous", signing_key=old_key)
