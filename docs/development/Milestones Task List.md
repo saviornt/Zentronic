@@ -55,8 +55,10 @@ These responsibilities apply continuously and must be completed for each affecte
 - [ ] Keep README, architecture baseline, subsystem specifications, API contracts, TADR, phase plans, and operational documentation consistent.
 - [ ] Maintain a record of deferred work, discovered gaps, risks, and follow-up actions.
 - [ ] Review this rolling task list after each meaningful implementation increment and update task status/evidence.
-- [ ] Standardize Google-style Python docstrings across application code and active PRs; configure Ruff enforcement and Sphinx/Napoleon API documentation (tracking: [#85](https://github.com/saviornt/Zentronic/issues/85)).
-- [ ] Correct stale repository status and document the verified source, test, and documentation build workflows (tracking: [#85](https://github.com/saviornt/Zentronic/issues/85)).
+- [x] Standardize Google-style Python docstrings across application code and active PRs; configure Ruff enforcement and Sphinx/Napoleon API documentation (tracking: [#85](https://github.com/saviornt/Zentronic/issues/85)).
+- [x] Correct stale repository status and document the verified source, test, and documentation build workflows (tracking: [#85](https://github.com/saviornt/Zentronic/issues/85)).
+
+**Checkpoint A acceptance evidence:** #55 and #85 are closed. Reference deployment acceptance is recorded in [the reference deployment evidence](../operations/REFERENCE_DEPLOYMENT_ACCEPTANCE.md), including [merged main CI](https://github.com/saviornt/Zentronic/actions/runs/46538329257). The documentation stack #139–#146 is incorporated into `main` at `2cf82d41f9eac353e793de2a9742526e8b41e9f4` ([CI](https://github.com/saviornt/Zentronic/actions/runs/46560466709)). Consolidated [#152](https://github.com/saviornt/Zentronic/pull/152) merged into `phase-2/workflow-foundation` at `a65a8adfd7a55a40750861e3291ac69b8f4056ea` ([post-merge CI](https://github.com/saviornt/Zentronic/actions/runs/46563868549)). Target-environment acceptance remains #105. Next security increment: #115 before dependent #114 implementation; neither Phase 2 acceptance nor security completion is implied.
 
 ---
 
@@ -179,7 +181,7 @@ These responsibilities apply continuously and must be completed for each affecte
 
 **Entry dependencies:** Phase 1 repository implementation acceptance; PostgreSQL/session and migration contracts; identity, authorization, audit, durable task/worker/lease, outbox/event, API, and observability foundations. The Phase 2 Workflow specification and implementation plan define the staged scope. Production integrations must wait for the owning subsystem contracts.
 
-**Current progress note:** Phase 2 implementation is underway in a stacked PR sequence (currently observed through PR #53). Re-check live PR and CI state before updating this note. Work on unmerged branches is not checked off as complete.
+**Current progress note:** Consolidated PR #152 merged into `phase-2/workflow-foundation` and post-merge CI passed. Preserve that integration baseline while completing the approved #115 and #114 security increments before resuming Phase 2 checkpoint acceptance. Phase 2 milestone checkboxes remain subject to their own acceptance audits.
 
 ### Milestone 2.1 — Workflow domain model, schema, and registry
 
