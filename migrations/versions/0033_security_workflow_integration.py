@@ -1,6 +1,6 @@
 """Join the security increment and validated Workflow migration histories."""
 
-revision = "0033_security_workflow_integration"
+revision = "0033_security_workflow"
 down_revision = ("0026_task_tenant_workflow", "0032_task_submitter_scope")
 branch_labels = None
 depends_on = None
