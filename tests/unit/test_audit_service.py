@@ -1,7 +1,7 @@
 """Unit tests for safe audit metadata validation."""
 
 from typing import cast
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,7 +57,9 @@ async def test_audit_rejects_invalid_action_or_outcome(action: str, outcome: str
 async def test_audit_accepts_allowlisted_aggregate_metadata() -> None:
     """Approved numeric lifecycle counts can be recorded without raw identifiers."""
     mock_session = AsyncMock(spec=AsyncSession)
-    mock_session.scalar.return_value = None
+    result = Mock()
+    result.one_or_none.return_value = None
+    mock_session.execute.return_value = result
     session = cast(AsyncSession, mock_session)
     event = await AuditService().record(
         session,
