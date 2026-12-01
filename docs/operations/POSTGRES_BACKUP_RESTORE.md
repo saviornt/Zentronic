@@ -114,3 +114,18 @@ fails without removing or reassigning any secret. Resolve naming collisions
 through an authorized data-preserving migration or restore the prior
 matched database and application snapshot. Keep both backups if records
 changed after the upgrade.
+
+### Separate operation credentials
+
+Use `ZENTRONIC_DATABASE_URL` for the ordinary application login. Grant this
+login only required application DML and function access. It must have no
+schema ownership, superuser, role-administration or `BYPASSRLS` privileges.
+
+Set `ZENTRONIC_MIGRATION_DATABASE_URL` only in the Alembic operator
+process. Use a separate login with ownership of the managed schemas and
+objects, or the documented equivalent DDL authority. Keep this credential
+outside API, worker and outbox processes. Alembic requires the separate
+setting in staging and production. A development or test database may
+continue to use its single disposable credential. Configure both URLs for
+the same application database and verify the selected role and database
+before executing migrations.
