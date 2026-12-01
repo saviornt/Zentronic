@@ -269,3 +269,44 @@ async def test_inbox_handler_failure_rolls_back_marker_and_side_effects() -> Non
             assert organization is None
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_tenant_dispatchers_do_not_receive_peer_payloads() -> None:
+    """Tenant dispatchers claim their own events and leave platform events untouched."""
+    engine = create_database_engine(get_settings())
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        async with factory.begin() as session:
+            first = Organization(name=f"outbox-scope-{uuid4()}")
+            second = Organization(name=f"outbox-scope-{uuid4()}")
+            session.add_all((first, second))
+            await session.flush()
+        outbox = Outbox()
+        async with factory.begin() as session:
+            first_event = await outbox.append(
+                session, organization_id=first.id, event_type="test.first", payload={"value": 1}
+            )
+        async with factory.begin() as session:
+            second_event = await outbox.append(
+                session, organization_id=second.id, event_type="test.second", payload={"value": 2}
+            )
+        async with factory.begin() as session:
+            platform_event = await outbox.append(
+                session, organization_id=None, event_type="test.platform", payload={}
+            )
+
+        first_transport, second_transport = BlockingTransport(uuid4()), BlockingTransport(uuid4())
+        first_dispatcher = OutboxDispatcher(factory, first_transport, organization_id=first.id)
+        second_dispatcher = OutboxDispatcher(factory, second_transport, organization_id=second.id)
+        assert await asyncio.gather(
+            first_dispatcher.dispatch_once(), second_dispatcher.dispatch_once()
+        ) == [1, 1]
+        assert first_transport.published_event_ids == [first_event.id]
+        assert second_transport.published_event_ids == [second_event.id]
+        async with factory.begin() as session:
+            pending = await session.get(OutboxEvent, platform_event.id)
+            assert pending is not None and pending.status == "pending"
+            await session.delete(pending)
+    finally:
+        await engine.dispose()

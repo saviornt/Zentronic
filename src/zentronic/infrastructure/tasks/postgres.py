@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 from zentronic.infrastructure.database.models_security import HarnessIdentity
+from zentronic.infrastructure.database.tenant_scope import bind_tenant_scope
 
 _SENSITIVE_KEYS = {
     "password",
@@ -150,8 +151,11 @@ class PostgresTaskQueue:
             .on_conflict_do_nothing(
                 index_elements=[
                     TaskRecord.organization_id,
+                    TaskRecord.submitted_by_user_id,
+                    TaskRecord.submitted_by_service_identity_id,
                     TaskRecord.idempotency_key,
-                ]
+                ],
+                index_where=TaskRecord.idempotency_key.is_not(None),
             )
             .returning(TaskRecord.id)
         )
@@ -166,6 +170,8 @@ class PostgresTaskQueue:
             .where(
                 TaskRecord.organization_id == organization_id,
                 TaskRecord.idempotency_key == idempotency_key,
+                TaskRecord.submitted_by_user_id == submitted_by_user_id,
+                TaskRecord.submitted_by_service_identity_id == submitted_by_service_identity_id,
             )
             .with_for_update()
         )
@@ -270,6 +276,7 @@ class PostgresTaskQueue:
             harness_id = UUID(raw_id)
         except ValueError:
             return False
+        await bind_tenant_scope(session, organization_id)
         return (
             await session.scalar(
                 select(HarnessIdentity.id).where(

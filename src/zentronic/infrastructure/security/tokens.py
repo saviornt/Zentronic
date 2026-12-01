@@ -89,6 +89,7 @@ def issue_access_token(
     subject: str,
     scopes: tuple[str, ...],
     principal_type: str = "service",
+    credential_id: UUID | None = None,
     now: datetime | None = None,
 ) -> str:
     """Issue a short-lived access token for an authorized service identity.
@@ -100,6 +101,7 @@ def issue_access_token(
         subject: Service identifier in service-prefixed UUID form.
         scopes: Scopes to deduplicate and encode in the token.
         principal_type: Principal class, which must be service.
+        credential_id: Persisted credential that authorized the token, if supplied.
         now: Optional timezone-aware issuance time for deterministic callers.
 
     Returns:
@@ -139,6 +141,8 @@ def issue_access_token(
         "principal_type": principal_type,
         "scope": " ".join(normalized_scopes),
     }
+    if credential_id is not None:
+        claims["credential_id"] = str(credential_id)
     return jwt.encode(
         claims,
         policy.signing_key,

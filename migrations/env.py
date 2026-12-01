@@ -23,11 +23,20 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def _migration_url() -> str:
+    settings = get_settings()
+    if settings.migration_database_url is not None:
+        return settings.migration_database_url.get_secret_value()
+    if settings.environment in {"staging", "production"}:
+        raise RuntimeError("ZENTRONIC_MIGRATION_DATABASE_URL is required for deployment migrations")
+    return settings.database_url.get_secret_value()
+
+
 def run_migrations_offline() -> None:
     """Render migrations without opening a database connection."""
 
     context.configure(
-        url=get_settings().database_url.get_secret_value(),
+        url=_migration_url(),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -53,7 +62,7 @@ async def run_migrations_online() -> None:
     """Run migrations with an async engine and a non-pooling connection."""
 
     section = config.get_section(config.config_ini_section) or {}
-    section["sqlalchemy.url"] = get_settings().database_url.get_secret_value()
+    section["sqlalchemy.url"] = _migration_url()
     engine = async_engine_from_config(section, prefix="sqlalchemy.", poolclass=pool.NullPool)
     try:
         async with engine.connect() as connection:

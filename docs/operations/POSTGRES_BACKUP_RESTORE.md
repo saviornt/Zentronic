@@ -92,3 +92,69 @@ The restore script rechecks the checksum and archive structure, then runs `pg_re
 ## 7. Validation boundary
 
 CI demonstrates a PostgreSQL custom-format dump, restore into a separate database, and verification of a restored marker record. That validates the script path and database round trip in CI; it is not evidence of a production recovery-time objective, full-scale restore performance, coordinated artifact recovery, or a tested key-management disaster-recovery process. Operators must rehearse those procedures in an environment representative of their deployment.
+
+
+### Task service initiator migration
+
+Revision `0025_task_service_tenant` validates the existing service-initiated
+tasks before replacing the foreign key. If a task references a service
+identity in a different organization, PostgreSQL aborts the migration and
+preserves the prior revision and data. Review any such records with the Tasks
+and Identity owners before retrying. Preserve the original history in the
+backup and record the authorized disposition of affected tasks. The migration
+does not infer tenant ownership from a mismatched reference. Allow a migration
+window for the constraint validation scan and DDL locks on both tables.
+
+### Account-private secret names
+
+Revision `0029_secret_account_names` preserves existing secret IDs, creators,
+versions and ciphertext. Names are unique per account within the tenant.
+If accounts subsequently choose the same name, downgrading the revision
+fails without removing or reassigning any secret. Resolve naming collisions
+through an authorized data-preserving migration or restore the prior
+matched database and application snapshot. Keep both backups if records
+changed after the upgrade.
+
+### Separate operation credentials
+
+Use `ZENTRONIC_DATABASE_URL` for the ordinary application login. Grant this
+login only required application DML and function access. It must have no
+schema ownership, superuser, role-administration or `BYPASSRLS` privileges.
+
+Set `ZENTRONIC_MIGRATION_DATABASE_URL` only in the Alembic operator
+process. Use a separate login with ownership of the managed schemas and
+objects, or the documented equivalent DDL authority. Keep this credential
+outside API, worker and outbox processes. Alembic requires the separate
+setting in staging and production. A development or test database may
+continue to use its single disposable credential. Configure both URLs for
+the same application database and verify the selected role and database
+before executing migrations.
+
+Runtime connections in development, staging and production reject a database
+login with superuser or `BYPASSRLS` status, role/database administration
+privileges, broad PostgreSQL data roles, application schema CREATE privileges,
+or ownership of the database or its tables. Use a dedicated login with
+explicit grants before starting the API or workers. The disposable test
+environment permits the fixture administrator to seed and clean up data.
+
+For a new reference deployment, have the PostgreSQL administrator create
+restricted login roles for API, workers and maintenance and a separate
+schema migration login. Give the migration identity the application schema
+and tables. Give process logins only the needed table and function grants,
+without inheritance from the schema owner. Apply the vault maintenance
+and audit reader grants only to their dedicated operational identities.
+Keep the PostgreSQL initialization identity outside the application.
+
+For the reference API, create the restricted login through the administrator
+and apply the explicit grants after upgrading the schema:
+
+```sh
+psql "$ZENTRONIC_MIGRATION_PSQL_DSN" -v runtime_role=zentronic_runtime \
+  -f deployment/postgres/grant_api_runtime.sql
+```
+
+`ZENTRONIC_MIGRATION_PSQL_DSN` is the operator's libpq connection string for
+the migration identity. Store it only in the operator environment. The API
+grant file covers HTTP services. Provision workers, dispatchers, full audit
+export and backup/restore under separately reviewed identities. Runtime and
+migration connections point to the same application database.

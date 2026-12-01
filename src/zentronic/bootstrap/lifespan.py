@@ -144,7 +144,7 @@ async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterato
             authorization=authorization,
             audit=audit,
             secret_service=SecretService(secrets, authorization, audit) if secrets else None,
-            artifact_service=ArtifactService(storage, authorization, audit),
+            artifact_service=ArtifactService(storage, authorization, audit, identity),
             task_submission=task_submission,
             harness_registry=harness_registry,
             registry=registry,

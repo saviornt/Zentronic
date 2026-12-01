@@ -5,13 +5,17 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     Integer,
     LargeBinary,
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -266,16 +270,42 @@ class PasswordResetToken(Base):
     )
 
 
+class TenantSecretKey(Base):
+    """Wrapped tenant data-encryption key with retained historical identity."""
+
+    __tablename__ = "platform_tenant_secret_keys"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_tenant_secret_key_id"),
+        Index(
+            "uq_tenant_secret_active_key",
+            "organization_id",
+            unique=True,
+            postgresql_where=text("retired_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    wrapped_key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class SecretRecord(Base):
-    """Organization-owned encrypted secret metadata; plaintext is never persisted.
+    """Account-private encrypted secret metadata; plaintext is never persisted.
 
     Attributes:
         id: Secret identifier.
         organization_id: Owning tenant.
-        name: Name unique within the organization.
+        name: Name unique within the owning account and organization.
         ciphertext: Encrypted secret material.
+        tenant_key_id: Tenant data key ID, absent on historical legacy ciphertext.
         version: Record version advanced by updates or rotation.
-        created_by: Creating account.
+        created_by: Creating account and current owner.
         created_at: Creation timestamp.
         updated_at: Most recent update timestamp.
         deleted_at: Soft-deletion timestamp, if deleted.
@@ -284,7 +314,14 @@ class SecretRecord(Base):
 
     __tablename__ = "platform_secrets"
     __table_args__ = (
-        UniqueConstraint("organization_id", "name", name="uq_platform_secrets_organization_name"),
+        ForeignKeyConstraint(
+            ["organization_id", "tenant_key_id"],
+            ["platform_tenant_secret_keys.organization_id", "platform_tenant_secret_keys.id"],
+            name="fk_secret_tenant_key",
+        ),
+        UniqueConstraint(
+            "organization_id", "created_by", "name", name="uq_platform_secrets_account_name"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -293,6 +330,7 @@ class SecretRecord(Base):
     )
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     ciphertext: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    tenant_key_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_by: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id"), nullable=False
@@ -320,6 +358,9 @@ class ArtifactRecord(Base):
     """
 
     __tablename__ = "platform_artifacts"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_platform_artifact_tenant_id"),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     organization_id: Mapped[UUID] = mapped_column(
@@ -375,6 +416,36 @@ class ArtifactVersion(Base):
     )
 
 
+class ArtifactShare(Base):
+    """Owner-approved, expiring access to a private artifact."""
+
+    __tablename__ = "platform_artifact_shares"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "artifact_id"],
+            ["platform_artifacts.organization_id", "platform_artifacts.id"],
+            name="fk_artifact_share_tenant_artifact",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "recipient_id"],
+            ["organization_memberships.organization_id", "organization_memberships.user_id"],
+            name="fk_artifact_share_tenant_member",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("action IN ('read', 'update')", name="ck_artifact_share_action"),
+        Index("ix_artifact_share_lookup", "organization_id", "artifact_id", "recipient_id"),
+        Index("ix_artifact_share_recipient", "organization_id", "recipient_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    artifact_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    recipient_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    action: Mapped[str] = mapped_column(String(6), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class ServiceIdentity(Base):
     """Organization-owned non-human principal with an independent lifecycle.
 
@@ -392,6 +463,7 @@ class ServiceIdentity(Base):
     __tablename__ = "platform_service_identities"
     __table_args__ = (
         UniqueConstraint("organization_id", "name", name="uq_platform_service_org_name"),
+        UniqueConstraint("organization_id", "id", name="uq_platform_service_org_id"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)

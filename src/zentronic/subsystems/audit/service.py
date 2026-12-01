@@ -67,7 +67,8 @@ class AuditService:
         The caller retains transaction ownership. The event is flushed in the same
         transaction as the business operation so audit and business state commit or
         roll back together. A transaction-scoped PostgreSQL advisory lock serializes
-        audit writers until the caller commits or rolls back.
+        audit writers until the caller commits or rolls back. The application
+        needs INSERT and access to the head reader; full ledger reads are privileged.
 
         Args:
             session: Active database session owned by the caller.
@@ -106,9 +107,10 @@ class AuditService:
             text("SELECT pg_advisory_xact_lock(:lock_key)"),
             {"lock_key": _AUDIT_ADVISORY_LOCK_KEY},
         )
-        latest = await session.scalar(
-            select(AuditEvent).order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc()).limit(1)
+        head = await session.execute(
+            text("SELECT event_hash, created_at FROM public.zentronic_audit_chain_head()")
         )
+        latest = head.one_or_none()
         previous_hash = latest.event_hash if latest is not None else _GENESIS_HASH
         created_at = datetime.now(UTC)
         if latest is not None and created_at <= latest.created_at:

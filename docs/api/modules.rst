@@ -40,6 +40,9 @@ Audit, secrets, and artifacts
 .. automodule:: zentronic.subsystems.secrets.service
    :members:
 
+.. automodule:: zentronic.subsystems.secrets.tenant_keys
+   :members:
+
 .. automodule:: zentronic.infrastructure.secrets.interfaces
    :members:
 
@@ -98,6 +101,9 @@ Persistence and delivery
    :members:
 
 .. automodule:: zentronic.infrastructure.database.session
+   :members:
+
+.. automodule:: zentronic.infrastructure.database.tenant_scope
    :members:
 
 .. automodule:: zentronic.infrastructure.tasks.postgres
@@ -195,6 +201,9 @@ Process entry points
 --------------------
 
 .. automodule:: zentronic.audit_checkpoint_main
+   :members:
+
+.. automodule:: zentronic.serve_main
    :members:
 
 .. automodule:: zentronic.generate_keys_main

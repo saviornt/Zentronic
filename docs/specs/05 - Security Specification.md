@@ -1312,6 +1312,20 @@ Break-glass access must:
 
 ## 19. Deployment Security Profiles
 
+Cryptographic policy selection is independent of self-hosted or managed
+deployment. Standard is the default. The initial PQC-[beta] contract is
+defined by TADR-038 and scoped to validated hybrid reference ingress and
+versioned offline ML-DSA-65 audit evidence. Certificate authentication and
+existing service JWTs retain their classical or symmetric policy. Backups and
+operator rollback must preserve historical data and the keys and readers
+needed to verify or decrypt it.
+
+Tenant and account isolation apply to both profiles. Enforce resource
+ownership, scoped grants, database boundaries and vault key custody
+according to TADR-032 and the [tenant and account isolation
+design](../development/TENANT_ACCOUNT_ISOLATION.md).
+
+
 Zentronic must support security profiles appropriate to deployment size and risk.
 
 ### 19.1 Development profile

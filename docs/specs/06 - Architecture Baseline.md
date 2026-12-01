@@ -1667,7 +1667,7 @@ The following table distinguishes directions already selected in Document 07 fro
 | ZAB-O06 | Identity integration | Native local identity selected; OIDC optional P1 (TADR-015–016) | Authentication details, provider compatibility and rollout |
 | ZAB-O07 | Runtime abstraction | OCI-compatible interface and Docker/Compose initial implementation selected (TADR-024–026) | Adapter methods, capability discovery and failure mapping |
 | ZAB-O08 | Distributed scheduling | Distributed node manager and placement scheduler deferred to P2 (TADR-033) | Node registration, placement policy and capacity reconciliation |
-| ZAB-O09 | Tenant model | Organization-scoped logical isolation selected (TADR-032) | Validate resource ownership, cross-organization sharing and isolation tests |
+| ZAB-O09 | Tenant model | Organization and account-private isolation selected (TADR-032) | Verify restricted roles, scoped access, explicit sharing and recovery before acceptance |
 | ZAB-O10 | Data retention | No single platform-wide retention policy selected | Define defaults by data class, deletion and backup interaction |
 | ZAB-O11 | Artifact trust | Security requirements defined; implementation profile requires validation | Signing, publisher trust roots, scanning, quarantine and revocation |
 | ZAB-O12 | Metering | Native usage event ledger selected at P1 (TADR-035) | Event dimensions, aggregation, attribution and reconciliation |

@@ -4,6 +4,7 @@ from functools import lru_cache
 import re
 from typing import Literal, Self
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,7 +20,8 @@ class Settings(BaseSettings):
     Attributes:
         environment: Deployment profile controlling additional validation.
         log_level: Process logging threshold.
-        database_url: Confidential async PostgreSQL connection URL.
+        database_url: Confidential async PostgreSQL runtime connection URL.
+        migration_database_url: Separate confidential URL for schema migrations.
         database_pool_size: Persistent connection pool capacity.
         database_max_overflow: Additional connections permitted above pool capacity.
         storage_root: Filesystem root for artifact bytes.
@@ -27,6 +29,8 @@ class Settings(BaseSettings):
         secrets_master_key_id: Identifier of the active encryption key.
         secrets_legacy_key_id: Key identifier for legacy ciphertext, if configured.
         secrets_decryption_keys: Historical encryption keys indexed by identifier.
+        crypto_profile: Deployment cryptographic policy.
+        api_socket_path: Private Unix socket for reference PQC ingress.
         api_host: API listener host setting.
         api_port: API listener port setting.
         session_cookie_name: Browser session cookie name.
@@ -50,6 +54,9 @@ class Settings(BaseSettings):
         trusted_hosts: Accepted HTTP host patterns.
         metrics_enabled: Whether to register the metrics endpoint.
         metrics_auth_token: Optional confidential metrics bearer token.
+        worker_organization_id: Tenant owned by this task worker process.
+        worker_cross_tenant_dispatch: Explicit platform authority for global task claims.
+        outbox_organization_id: Tenant owned by this outbox process, or None for platform events.
         outbox_retention_days: Delivered and failed event retention interval.
         inbox_retention_days: Processed-event deduplication retention interval.
         otlp_endpoint: Optional trace exporter HTTP endpoint.
@@ -74,8 +81,9 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "staging", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     database_url: SecretStr = SecretStr(
-        "postgresql+asyncpg://zentronic:change-me@localhost:5432/zentronic"
+        "postgresql+asyncpg://zentronic_runtime:change-me@localhost:5432/zentronic"
     )
+    migration_database_url: SecretStr | None = None
     database_pool_size: int = Field(default=5, ge=1, le=100)
     database_max_overflow: int = Field(default=10, ge=0, le=100)
     storage_root: str = "./var/artifacts"
@@ -83,6 +91,8 @@ class Settings(BaseSettings):
     secrets_master_key_id: str = "v1"
     secrets_legacy_key_id: str | None = None
     secrets_decryption_keys: dict[str, SecretStr] = Field(default_factory=dict)
+    crypto_profile: Literal["standard", "pqc-beta"] = "standard"
+    api_socket_path: str | None = None
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8000, ge=1, le=65535)
     session_cookie_name: str = "zentronic_session"
@@ -108,6 +118,9 @@ class Settings(BaseSettings):
     trusted_hosts: list[str] = Field(default_factory=list)
     metrics_enabled: bool = True
     metrics_auth_token: SecretStr | None = None
+    worker_organization_id: UUID | None = None
+    worker_cross_tenant_dispatch: bool = False
+    outbox_organization_id: UUID | None = None
     outbox_retention_days: int = Field(default=30, ge=7, le=3650)
     inbox_retention_days: int = Field(default=90, ge=7, le=3650)
     otlp_endpoint: str | None = None
@@ -181,9 +194,17 @@ class Settings(BaseSettings):
 
         """
 
+        if self.worker_organization_id is not None and self.worker_cross_tenant_dispatch:
+            raise ValueError("A task worker must select tenant scope or platform dispatch")
         parsed = urlsplit(self.database_url.get_secret_value())
         if parsed.scheme != "postgresql+asyncpg":
             raise ValueError("Database URL must use postgresql+asyncpg")
+        if self.migration_database_url is not None:
+            migration = urlsplit(self.migration_database_url.get_secret_value())
+            if migration.scheme != "postgresql+asyncpg":
+                raise ValueError("Migration database URL must use postgresql+asyncpg")
+            if migration.username == parsed.username:
+                raise ValueError("Migration database login must differ from the runtime login")
         if self.environment in {"staging", "production"}:
             if not self.trusted_hosts or any("*" in host for host in self.trusted_hosts):
                 raise ValueError("Explicit trusted hosts are required outside development")

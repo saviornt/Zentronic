@@ -3,7 +3,7 @@
 import asyncio
 import os
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -39,6 +39,7 @@ from zentronic.subsystems.workflows.execution import (
 )
 from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
 from zentronic.subsystems.workflows.scheduler import WorkflowTaskScheduler
+from zentronic.subsystems.workflows.service import WorkflowRegistryService
 from zentronic.subsystems.workflows.worker import build_workflow_task_handlers
 from zentronic.infrastructure.tasks.postgres import PostgresTaskQueue
 
@@ -415,6 +416,31 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                 resource_type="workflow",
                 resource_id=str(workflow.id),
             )
+            alternate = Principal(other_user_id, organization_id)
+            with pytest.raises(KeyError, match="Workflow not found"):
+                await coordinator.create_execution(
+                    session,
+                    alternate,
+                    workflow_id=workflow.id,
+                    workflow_version_id=version.id,
+                    input_data={"value": "independent"},
+                )
+            share_registry = WorkflowRegistryService(authorization, audit)
+            share_id = await share_registry.share_execution(
+                session,
+                principal,
+                workflow_id=workflow.id,
+                recipient_id=other_user_id,
+                expires_at=datetime.now(UTC) + timedelta(hours=1),
+            )
+            alternate_execution = await coordinator.create_execution(
+                session,
+                alternate,
+                workflow_id=workflow.id,
+                workflow_version_id=version.id,
+                input_data={"value": "independent"},
+            )
+            assert alternate_execution.execution_id != cancellation_id
             with pytest.raises(AuthorizationDenied, match="initiating user"):
                 await coordinator.start_task_attempt(
                     session,
@@ -428,6 +454,13 @@ async def test_worker_executes_sequential_transforms_and_completes_workflow() ->
                     replace(claim, submitted_by_user_id=uuid4()),
                     execution_id=cancellation_id,
                     task_execution_id=task_execution_id,
+                )
+            await share_registry.revoke_execution_share(
+                session, principal, workflow_id=workflow.id, share_id=share_id
+            )
+            with pytest.raises(KeyError, match="Workflow not found"):
+                await coordinator.queue_execution(
+                    session, alternate, execution_id=alternate_execution.execution_id
                 )
             await coordinator.start_task_attempt(
                 session, claim, execution_id=cancellation_id, task_execution_id=task_execution_id

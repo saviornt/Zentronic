@@ -237,6 +237,12 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
             assert rotated.headers["cache-control"] == "no-store"
             new_credentials = rotated.json()
 
+            old_token = await client.get(
+                f"/api/v1/tasks/{submitted.json()['task_id']}",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert old_token.status_code == 401
+
             old_credential = await client.post(
                 "/api/v1/auth/service-token",
                 json={"client_id": client_id, "client_secret": client_secret},
@@ -261,6 +267,12 @@ async def test_service_credentials_exchange_for_scoped_tokens_and_revoke(tmp_pat
             )
             assert new_token_response.status_code == 200
             new_token = new_token_response.json()["access_token"]
+
+            replacement_read = await client.get(
+                f"/api/v1/tasks/{submitted.json()['task_id']}",
+                headers={"Authorization": f"Bearer {new_token}"},
+            )
+            assert replacement_read.status_code == 200
 
             revoked = await client.delete(
                 f"/api/v1/service-identities/{service_identity_id}",

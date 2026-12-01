@@ -692,6 +692,23 @@ These routes expose Data Plane access mediation and grant inspection only. Secur
 
 Artifact access must be authorized through the Data Access Gateway and applicable security policies.
 
+Implemented artifact uploads are private to the creating account within the selected
+organization. Owners need the applicable artifact permission. An active owner can
+grant an individual tenant member `read` or `update` on one artifact by sending
+`recipient_id`, `action`, and an absolute `expires_at` to
+`POST /api/v1/artifacts/{artifact_id}/shares`. The response contains `share_id`
+for `DELETE /api/v1/artifacts/{artifact_id}/shares/{share_id}`. Both mutations
+require browser authentication and CSRF protection. Removing a membership revokes
+the shares issued to that membership, including after rejoining. Only the owner
+can grant or revoke shares or delete the artifact.
+
+An inaccessible artifact returns 404 to other accounts. A share permits its
+specific action on versions of the same artifact until expiry or revocation.
+Organization roles and ordinary authorization grants do not share private
+artifacts. Existing artifacts preserve their recorded owners and content.
+An already authorized download may finish after the share is revoked.
+
+
 The API MUST NOT expose unrestricted storage credentials or unrestricted filesystem paths.
 
 ### 8.6 MCP Management API
@@ -756,6 +773,21 @@ Proposed endpoints:
 - `POST /api/v1/auth/service-token`
 
 Service identity administration MUST require an authenticated human principal, organization authorization, and CSRF protection for browser-session mutations. The service-token exchange endpoint authenticates client credentials without a browser session, applies shared throttling, and returns a short-lived scoped access token with `Cache-Control: no-store`.
+
+Each exchanged token is bound to its persisted client credential. Protected
+requests verify that the credential and its tenant-bound identity are active and
+that the token's scopes are still allowed. Rotation, credential expiration and
+identity revocation invalidate associated bearer tokens. Deploy the issuer and
+verifiers together. Clients with an access token minted before credential binding
+must exchange their existing active credential for a fresh token.
+
+Public task state and cancellation require the task's recorded account or
+service submitter within the tenant, together with the applicable permission.
+A missing or inaccessible task returns 404. Internal work without a public
+submitter remains accessible through its owning platform operation.
+A caller-supplied idempotency key is scoped to the tenant and submitter.
+Existing tasks retain their original IDs and submitter metadata.
+
 
 Exact authentication, credential, role, and policy semantics must remain consistent with the Security Specification.
 
@@ -1181,6 +1213,13 @@ Credential issuance has narrowly scoped exceptions:
 Secrets must otherwise be resolved through the Security and Secrets interfaces.
 
 ## 12. Standard Request and Response Contracts
+
+Current secret endpoints operate on the creating account's private vault within
+the selected organization. Accounts may use the same name independently.
+Secret read, update and delete require the recorded owner and applicable
+permission. A tenant role or a wildcard grant does not give another account
+visibility into a private vault. Historical records retain their recorded
+creator, ciphertext and audit history.
 
 ### 12.1 Content Types
 

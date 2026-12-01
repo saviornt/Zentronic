@@ -62,6 +62,8 @@ async def _run() -> None:
     """
     logging.basicConfig(level=get_settings().log_level)
     settings = get_settings()
+    if settings.worker_organization_id is None and not settings.worker_cross_tenant_dispatch:
+        raise RuntimeError("Task workers require a tenant or explicitly authorized platform scope")
     engine = create_database_engine(settings)
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()

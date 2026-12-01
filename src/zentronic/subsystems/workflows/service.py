@@ -8,15 +8,18 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models_workflows import (
     WorkflowRecord,
+    WorkflowShareRecord,
     WorkflowVersionRecord,
 )
 from zentronic.subsystems.audit.service import AuditService
 from zentronic.subsystems.authorization.policy import Principal
 from zentronic.subsystems.authorization.service import PersistentAuthorizationService
+from zentronic.subsystems.identity.service import IdentityService
 from zentronic.subsystems.workflows.definitions import WorkflowDefinitionDocument
 from zentronic.subsystems.workflows.handlers import WorkflowTaskHandlerRegistry
 from zentronic.subsystems.workflows.validation import WorkflowDefinitionValidator
@@ -33,7 +36,7 @@ class WorkflowProjection:
         workflow_id: Stable workflow identity.
         organization_id: Tenant that owns the workflow.
         name: Human-readable workflow name.
-        slug: Tenant-unique workflow key.
+        slug: Account-unique workflow key within the tenant.
         description: Human-readable workflow description.
         created_at: Creation timestamp.
         archived_at: Archive timestamp, when the workflow is archived.
@@ -92,6 +95,7 @@ class WorkflowRegistryService:
         """
         self._authorization = authorization
         self._audit = audit
+        self._identity = IdentityService()
         self._validator = validator or WorkflowDefinitionValidator()
         self._handler_registry = handler_registry or WorkflowTaskHandlerRegistry()
 
@@ -168,13 +172,13 @@ class WorkflowRegistryService:
         slug: str,
         description: str = "",
     ) -> WorkflowProjection:
-        """Create an organization-owned workflow identity and audit the change.
+        """Create an account-private workflow identity and audit the change.
 
         Args:
             session: Active database session; transaction ownership remains with caller.
             principal: Authenticated principal whose organization owns the workflow.
             name: Human-readable workflow name.
-            slug: Lowercase, hyphen-separated tenant-unique workflow key.
+            slug: Lowercase, hyphen-separated account-unique workflow key.
             description: Optional human-readable description.
 
         Returns:
@@ -203,11 +207,12 @@ class WorkflowRegistryService:
         duplicate = await session.scalar(
             select(WorkflowRecord.id).where(
                 WorkflowRecord.organization_id == principal.organization_id,
+                WorkflowRecord.created_by_user_id == principal.user_id,
                 WorkflowRecord.slug == slug,
             )
         )
         if duplicate is not None:
-            raise ValueError("Workflow slug already exists in this organization")
+            raise ValueError("Workflow slug already exists for this account")
 
         workflow = WorkflowRecord(
             organization_id=principal.organization_id,
@@ -264,6 +269,7 @@ class WorkflowRegistryService:
             .where(
                 WorkflowRecord.id == workflow_id,
                 WorkflowRecord.organization_id == principal.organization_id,
+                WorkflowRecord.created_by_user_id == principal.user_id,
                 WorkflowRecord.archived_at.is_(None),
             )
             .with_for_update()
@@ -333,6 +339,7 @@ class WorkflowRegistryService:
             .where(
                 WorkflowRecord.id == workflow_id,
                 WorkflowRecord.organization_id == principal.organization_id,
+                WorkflowRecord.created_by_user_id == principal.user_id,
                 WorkflowRecord.archived_at.is_(None),
             )
             .with_for_update()
@@ -370,3 +377,129 @@ class WorkflowRegistryService:
             principal_id=principal.user_id,
         )
         return self._version_projection(version)
+
+    async def share_execution(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        workflow_id: UUID,
+        recipient_id: UUID,
+        expires_at: datetime,
+    ) -> UUID:
+        """Grant a current tenant member expiring permission to invoke a Workflow.
+
+        Args:
+            session: Caller-owned transaction for the grant and audit.
+            principal: Authenticated Workflow owner with execute permission.
+            workflow_id: Workflow to share.
+            recipient_id: Other tenant member receiving the share.
+            expires_at: Future timezone-aware expiration.
+
+        Returns:
+            Share identifier for revocation.
+
+        Raises:
+            AuthorizationDenied: If the owner lacks execute permission.
+            KeyError: If the Workflow or recipient is unavailable.
+            ValueError: If the expiration or recipient is invalid.
+
+        """
+        if recipient_id == principal.user_id or (
+            expires_at.utcoffset() is None or expires_at <= datetime.now(UTC)
+        ):
+            raise ValueError("Workflow share requires another account and a future expiry")
+        await self._authorization.authorize(
+            session,
+            principal,
+            action="execute",
+            resource_type="workflow",
+            resource_id=str(workflow_id),
+        )
+        await self._lock_owned_workflow(session, principal, workflow_id)
+        member = await self._identity.membership_id(
+            session, user_id=recipient_id, organization_id=principal.organization_id
+        )
+        if member is None:
+            raise KeyError("Workflow share recipient not found")
+        share = WorkflowShareRecord(
+            organization_id=principal.organization_id,
+            workflow_id=workflow_id,
+            recipient_id=recipient_id,
+            expires_at=expires_at,
+        )
+        try:
+            async with session.begin_nested():
+                session.add(share)
+                await session.flush()
+        except IntegrityError as exc:
+            if "fk_workflow_share_tenant_recipient" not in str(exc.orig):
+                raise
+            raise KeyError("Workflow share recipient not found") from exc
+        await self._audit.record(
+            session,
+            action="workflow.share_created",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+        return share.id
+
+    async def revoke_execution_share(
+        self,
+        session: AsyncSession,
+        principal: Principal,
+        *,
+        workflow_id: UUID,
+        share_id: UUID,
+    ) -> None:
+        """Revoke a previously granted share as the owner in the caller transaction.
+
+        Args:
+            session: Transaction for revocation and audit.
+            principal: Authenticated owner and current tenant member.
+            workflow_id: Workflow belonging to the owner.
+            share_id: Share identifier within the Workflow.
+
+        Raises:
+            KeyError: If the owner, Workflow or share is unavailable.
+
+        """
+        await self._lock_owned_workflow(session, principal, workflow_id)
+        member = await self._identity.membership_id(
+            session, user_id=principal.user_id, organization_id=principal.organization_id
+        )
+        share = await session.scalar(
+            select(WorkflowShareRecord).where(
+                WorkflowShareRecord.id == share_id,
+                WorkflowShareRecord.organization_id == principal.organization_id,
+                WorkflowShareRecord.workflow_id == workflow_id,
+            )
+        )
+        if member is None or share is None:
+            raise KeyError("Workflow share not found")
+        await session.delete(share)
+        await self._audit.record(
+            session,
+            action="workflow.share_revoked",
+            outcome="success",
+            organization_id=principal.organization_id,
+            principal_id=principal.user_id,
+        )
+
+    @staticmethod
+    async def _lock_owned_workflow(
+        session: AsyncSession, principal: Principal, workflow_id: UUID
+    ) -> None:
+        owned_id = await session.scalar(
+            select(WorkflowRecord.id)
+            .where(
+                WorkflowRecord.id == workflow_id,
+                WorkflowRecord.organization_id == principal.organization_id,
+                WorkflowRecord.created_by_user_id == principal.user_id,
+                WorkflowRecord.archived_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if owned_id is None:
+            raise KeyError("Workflow not found")
