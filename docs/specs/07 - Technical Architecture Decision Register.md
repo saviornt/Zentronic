@@ -1416,3 +1416,30 @@ The initial Zentronic implementation will use:
 The initial deployment target is a single self-hosted machine.
 
 The architecture must preserve the ability to evolve toward distributed execution, managed cloud, alternative storage backends, and external infrastructure adapters without changing its fundamental resource and security contracts.
+
+## 22. Foundational security ratification
+
+### TADR-039: Universal isolation and bounded execution authority
+
+**Status:** Proposed for maintainer ratification; accepted with validation only
+after approval and merge. **Priority:** P0 for current foundation and Workflow
+surfaces; later-phase runtime and infrastructure capabilities remain staged.
+
+Extend TADR-032 and TADR-037 with mandatory account privacy, explicit sharing,
+tenant-aware constraints, restricted database roles and externally enforced
+non-escalating delegation. Retain pooled PostgreSQL initially; support future
+bridged and siloed routing without changing logical ownership. Reject implicit
+organization-wide private access, agent-held database credentials and
+security-by-prompt. Session-context RLS is defense in depth, not containment
+against arbitrary SQL by a compromised shared principal. Dedicated data
+boundaries are required where that threat must be contained.
+
+Retain local-first provider interfaces. OPA, Cedar, OpenFGA, SPIFFE/SPIRE,
+external KMS and stronger sandbox adapters are evaluation candidates, not
+selected dependencies. Require threat-model, interoperability, operational
+cost and negative-test evidence before selection. TADR-038 is reserved for
+the separate PQC amendment in PR #159; reconcile its scope with Security
+section 30 before integration. Do not infer its acceptance from this decision.
+
+Validation: [security engineering and verification register](../development/SECURITY_VERIFICATION.md);
+issues #114 and #115; runtime and distributed controls in their owning phases.

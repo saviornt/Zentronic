@@ -1807,3 +1807,43 @@ All protected operations are authenticated and authorized. Data access is mediat
 The initial implementation is a modular monolith with isolated execution processes and replaceable infrastructure adapters. It begins with a self-hosted single-node deployment and evolves toward distributed and managed-cloud deployments without changing its foundational contracts.
 
 This document is the authoritative cross-specification architecture baseline for Zentronic. Its version identifies its revision; its authority follows from the scope and precedence defined in Section 2, not from comparing version numbers with other specifications.
+
+## 29. Foundational security architecture (ratification candidate)
+
+Upon approval and merge, the following shared contracts govern every subsystem.
+They supersede conflicting lower-level security defaults, not existing stronger
+controls. Implementation acceptance remains separate.
+
+| Pillar | Contract |
+| --- | --- |
+| Zero-trust architecture | Verify identity and authority for every protected operation; no implicit trust from location or membership. |
+| Hierarchical isolation | Enforce tenant, account, resource and execution boundaries with explicit sharing. |
+| Cryptographic agility | Version algorithms and keys, preserve recovery, and separate crypto policy from isolation topology. |
+| Adversarial agent containment | Externally enforce bounded, non-escalating execution authority; assume workloads can be compromised. |
+
+| ID | Architectural principle |
+| --- | --- |
+| SEC-P01 | Deny by default and fail securely. |
+| SEC-P02 | No implicit trust or inherited authority. |
+| SEC-P03 | Mandatory tenant and account isolation. |
+| SEC-P04 | Least privilege and non-escalating delegation. |
+| SEC-P05 | Complete mediation of protected operations. |
+| SEC-P06 | Defense in depth and separation of duties. |
+| SEC-P07 | External enforcement of agent security boundaries. |
+| SEC-P08 | Cryptographic agility and independent key separation. |
+| SEC-P09 | Continuous authorization and revocation at effect boundaries. |
+| SEC-P10 | Accountable, tamper-evident security auditing. |
+| SEC-P11 | Secure defaults across all deployment sizes. |
+| SEC-P12 | Explicit trust boundaries and documented residual risks. |
+| SEC-P13 | Security verification before acceptance. |
+| SEC-P14 | Preserve platform and harness ownership boundaries. |
+
+A single-user deployment uses the same logical tenancy model as an enterprise.
+Pooled infrastructure is the initial strategy; bridged (dedicated components)
+and siloed (dedicated infrastructure) are evolutionary strategies, not current
+capability claims. No strategy may disable logical isolation. Standard and
+PQC-[beta] are independent cryptographic policies. Security owns policy and
+delegation; owning subsystems enforce them. Harnesses retain internal agent
+strategy and coordination. Managed runtime containment is distinct from
+unmanaged integration trust. See the Security Specification section 30 and
+the [verification register](../development/SECURITY_VERIFICATION.md).

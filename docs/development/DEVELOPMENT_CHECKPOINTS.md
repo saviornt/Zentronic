@@ -23,6 +23,11 @@ a checkpoint's presence here does not establish completion.
 
 After Checkpoint A is merged and accepted, address [#115](https://github.com/saviornt/Zentronic/issues/115) (mandatory tenant/account isolation) and [#114](https://github.com/saviornt/Zentronic/issues/114) (optional PQC profile) in distinct focused PR streams, with tenant isolation preceding dependent PQC implementation. Independent research and design may proceed where safe. Coordinate shared key contracts, preserve existing security behavior, and validate their integration before resuming the remaining Phase 2 checkpoints. Record actual dependencies and defer only explicitly agreed later-phase scope.
 
+Before security acceptance, reconcile the foundational security contracts and
+[verification register](SECURITY_VERIFICATION.md) with the active integration
+candidate. Ratification is distinct from implementation acceptance; resolve
+applicable security gates before Checkpoint B.
+
 ## Checkpoint B — Phase 2 integration baseline
 
 - Reconcile the existing Phase 2 PR stack.

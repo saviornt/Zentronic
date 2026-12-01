@@ -1757,3 +1757,86 @@ This section resolves the initial implementation choices for the platform founda
 ### 16.6 Phase 1 acceptance evidence
 
 The Phase 1 implementation is not considered to have delivered authentication merely because password hashing or session primitives exist. Acceptance requires tested end-to-end flows for login, MFA challenge/enrollment/recovery, logout/revocation, rate limiting, protected API access, organization isolation, authorization denial, and audit persistence. Unsupported protocols or factors must be documented as not implemented.
+
+## 30. Foundational security contracts (ratification candidate)
+
+The four pillars and SEC-P01–P14 in the Architecture Baseline govern all
+deployment sizes and cryptographic profiles. The following requirements become
+normative upon approval and merge of this architecture amendment; they are not
+claims of implemented capability.
+
+### 30.1 Ownership and authorization
+
+A tenant is the organization security boundary. A global human account may
+hold independently revocable memberships in multiple tenants. A personal
+installation provisions one tenant and account without bypassing authorization.
+Resources MUST be classified as platform-owned, tenant-managed, account-private
+(default for ordinary user content), or explicitly shared. Workspace/project
+sharing is an explicit collaboration scope, not implicit tenant membership.
+Organization administration does not grant private-content access. Sharing
+requires authorized, scoped, revocable grants; cross-tenant sharing is denied
+unless a separately ratified governed mechanism exists. Ambiguous legacy
+ownership MUST be resolved without exposing or destroying data.
+
+Security owns policy decisions; owning services and gateways enforce them.
+Authenticate principals and resolve live membership, ownership, grants and
+delegation from trusted state. Treat client tenant selectors as untrusted.
+Deny missing, ambiguous, expired or revoked authority. Evaluate action,
+resource, subject, tenant, execution, policy and relevant environmental
+constraints; explicit denial wins. Enforce on reads, writes, lists, counts,
+search, streams, nested references, bulk operations and background effects.
+Prevent existence disclosure through errors and metadata.
+
+### 30.2 Execution authority and containment
+
+Human, service, worker, harness and execution principals MUST remain distinct.
+Effective delegated authority is the intersection of tenant policy, initiating
+principal authority, harness capabilities, task scope and execution constraints.
+Delegation MUST NOT amplify authority; bind it to audience, tenant, resource,
+purpose, expiry and execution identity. Enforce budgets and delegation depth
+server-side. Recheck revocation and lease fencing before committing effects,
+including retries, recovery and queued work. Use standard credential formats
+and validated issuers; do not invent a token protocol.
+
+Treat model outputs, tool results, agent messages and retrieved content as
+untrusted data, never authority. Enforce tool access, secret brokerage, network
+egress, filesystem access, resource limits and approvals outside the protected
+workload. Deny lateral discovery and invocation absent explicit grants.
+Support quarantine and revocation at platform, tenant, account, harness,
+workflow and execution scope; terminate managed runtimes where applicable.
+Cancellation cannot undo completed external effects. Unmanaged harnesses
+receive only bounded platform access; do not claim containment of their hosts
+or internal agents. Individual agent identity is required only where that
+boundary is exposed and enforceable; otherwise enforce at harness/execution
+scope and disclose the limitation.
+
+### 30.3 Persistence and cryptographic boundaries
+
+Use tenant-aware referential constraints and forced RLS where applicable,
+with separate non-owner, non-superuser, non-BYPASSRLS runtime identities.
+Separate migration, pre-authentication, API, worker, consumer, vault, audit
+and maintenance privileges by function. Bind verified context transaction-locally
+and test pool reuse, rollback and missing context. Custom SQL session settings
+are not authenticated identities against arbitrary SQL execution; agents never
+receive application database credentials. Privileged platform operations require
+principal-bound grants, not a mutable scope flag alone.
+
+Use independent tenant key custody and account/resource-scoped data keys or
+an explicitly reviewed equivalent. Authenticated encryption MUST bind tenant,
+resource, applicable account, purpose and version. Preserve historical readers,
+rotation, recovery and backup isolation; broker secret use where practical.
+Standard and PQC-[beta] are independent of tenancy and infrastructure isolation.
+Standard is secure and compatible by default; remote transport requires
+authenticated TLS. Beta is explicit opt-in and fails closed on designated
+PQC-required paths. Hybrid key establishment is not PQ authentication.
+The initial candidate scope is hybrid reference ingress and versioned ML-DSA-65
+offline audit evidence; validate provider, format, interoperability, downgrade,
+historical verification and recovery before acceptance. Do not claim blanket
+PQC protection or FIPS validation. Inventory all transport hops and residual
+classical dependencies.
+
+### 30.4 Verification
+
+Apply the [security engineering and verification register](../development/SECURITY_VERIFICATION.md).
+Current implementation gaps remain tracked by #114 and #115; future subsystem
+controls are mandatory gates in their owning phases, not implemented features.

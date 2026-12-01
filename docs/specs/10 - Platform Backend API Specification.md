@@ -2465,3 +2465,14 @@ External Integration APIs exist to make Zentronic extensible without exposing pr
 Each layer must preserve the ownership and security boundaries of the platform.
 
 The initial implementation should remain a modular monolith with clearly separated API modules and subsystem contracts. Distribution into independent services should be an evolutionary architectural decision, not a prerequisite for establishing these boundaries.
+
+## 34. Foundational API security obligations
+
+Apply SEC-P01–P14 and Security section 30 upon ratification. Authenticate
+principal, authorize tenant selector and resource/action at owning service.
+Enforce visibility on all query, mutation, stream and nested-reference paths.
+Bind delegated credentials to audience, execution and scope; reject revoked
+or malformed credentials and prevent confused-deputy escalation. Remote
+transport requires authenticated TLS; designated PQC paths fail closed.
+Document local IPC trust and alternate listener restrictions. Test negative
+authorization, enumeration, replay and downgrade cases.

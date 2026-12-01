@@ -1465,3 +1465,15 @@ The implementation must pass the required unit, integration, architecture, secur
 10. Runtime health is distinct from application readiness.
 11. Runtime termination is distinct from rollback of external operations.
 12. Runtime adapter implementation is distinct from the platform runtime contract.
+
+## 30. Adversarial workload containment obligations
+
+Apply SEC-P01–P14 and Security section 30 upon ratification. Managed runtimes
+MUST enforce identity, bounded delegation, non-root execution, restricted mounts,
+system calls, resource limits, default-deny egress and brokered protected
+operations outside the workload. No host management socket or application
+database credentials. Evaluate hardened containers, gVisor, Kata and microVMs
+against workload risk; do not equate ordinary containers with hostile-code
+containment. Quarantine and termination must not depend on agent cooperation.
+Unmanaged integrations receive bounded platform authority, not claimed host
+containment. Preserve harness ownership of internal agent coordination.
