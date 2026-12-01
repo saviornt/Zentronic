@@ -4,22 +4,27 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
 
 from zentronic.subsystems.audit.checkpoint import create_signed_export, verify_signed_export
 from zentronic.subsystems.audit.service import _GENESIS_HASH, _event_digest
 
 
-def _key_pair() -> tuple[bytes, bytes]:
-    """Return an unencrypted Ed25519 PEM key pair for deterministic test setup."""
-    private_key = Ed25519PrivateKey.generate()
-    private_pem = private_key.private_bytes(
+def _key_pair(
+    signer: Ed25519PrivateKey | MLDSA65PrivateKey | None = None,
+) -> tuple[bytes, bytes]:
+    """Return an unencrypted test key pair in PEM format."""
+    if signer is None:
+        signer = Ed25519PrivateKey.generate()
+    private_pem = signer.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.NoEncryption(),
     )
-    public_pem = private_key.public_key().public_bytes(
+    public_pem = signer.public_key().public_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     )
@@ -155,4 +160,58 @@ def test_signed_export_rejects_malformed_document_and_event() -> None:
     assert verify_signed_export(malformed, public_pem) == (
         False,
         "Audit export contains a malformed event",
+    )
+
+
+def test_mldsa_audit_export_requires_matching_trust_policy_and_verifies_history() -> None:
+    """Prefer an explicit PQ verification policy and retain historical Ed25519 verification."""
+    private_pem, public_pem = _key_pair(MLDSA65PrivateKey.generate())
+    _other_private_pem, other_public_pem = _key_pair(MLDSA65PrivateKey.generate())
+    historical_private_pem, historical_public_pem = _key_pair()
+    events = _events()
+    document = create_signed_export(events, private_pem, algorithm="ml-dsa-65")
+    historical = create_signed_export(events, historical_private_pem)
+
+    assert document["format"] == "zentronic-audit-export-v2"
+    assert document["checkpoint"]["scope"] == "platform-audit-ledger"
+    assert verify_signed_export(document, public_pem, algorithm="ml-dsa-65")[0] is True
+    assert verify_signed_export(document, other_public_pem, algorithm="ml-dsa-65")[0] is False
+    assert verify_signed_export(historical, public_pem, algorithm="ml-dsa-65")[0] is False
+    assert verify_signed_export(historical, historical_public_pem)[0] is True
+    with pytest.raises(ValueError, match="selected algorithm"):
+        verify_signed_export(document, historical_public_pem, algorithm="ml-dsa-65")
+    with pytest.raises(ValueError, match="selected algorithm"):
+        create_signed_export(events, historical_private_pem, algorithm="ml-dsa-65")
+    with pytest.raises(ValueError, match="selected algorithm"):
+        create_signed_export(events, private_pem)
+
+
+def test_mldsa_audit_export_rejects_altered_metadata_signature_and_manifest() -> None:
+    """Verify the signed scope and full event manifest with the expected algorithm."""
+    private_pem, public_pem = _key_pair(MLDSA65PrivateKey.generate())
+    document = create_signed_export(_events(), private_pem, algorithm="ml-dsa-65")
+    assert verify_signed_export(document, public_pem, algorithm="ml-dsa-65")[0] is True
+
+    for key, value in {
+        "format": "zentronic-audit-export-v1",
+        "signature_algorithm": "Ed25519",
+        "signature": document["signature"][:-4],
+    }.items():
+        changed = {**document, key: value}
+        assert verify_signed_export(changed, public_pem, algorithm="ml-dsa-65")[0] is False
+
+    changed_checkpoint = {
+        **document,
+        "checkpoint": {**document["checkpoint"], "scope": "other-ledger"},
+    }
+    assert verify_signed_export(changed_checkpoint, public_pem, algorithm="ml-dsa-65")[0] is False
+
+    changed_events = [
+        {**document["events"][0], "untrusted_extra": "value"},
+        *document["events"][1:],
+    ]
+    changed_manifest = {**document, "events": changed_events}
+    assert verify_signed_export(changed_manifest, public_pem, algorithm="ml-dsa-65") == (
+        False,
+        "Exported events do not match the signed manifest digest",
     )

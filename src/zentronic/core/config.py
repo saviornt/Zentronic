@@ -27,6 +27,8 @@ class Settings(BaseSettings):
         secrets_master_key_id: Identifier of the active encryption key.
         secrets_legacy_key_id: Key identifier for legacy ciphertext, if configured.
         secrets_decryption_keys: Historical encryption keys indexed by identifier.
+        crypto_profile: Deployment cryptographic policy.
+        api_socket_path: Private Unix socket for reference PQC ingress.
         api_host: API listener host setting.
         api_port: API listener port setting.
         session_cookie_name: Browser session cookie name.
@@ -83,6 +85,8 @@ class Settings(BaseSettings):
     secrets_master_key_id: str = "v1"
     secrets_legacy_key_id: str | None = None
     secrets_decryption_keys: dict[str, SecretStr] = Field(default_factory=dict)
+    crypto_profile: Literal["standard", "pqc-beta"] = "standard"
+    api_socket_path: str | None = None
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8000, ge=1, le=65535)
     session_cookie_name: str = "zentronic_session"

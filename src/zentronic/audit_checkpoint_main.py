@@ -1,4 +1,4 @@
-"""Create and verify offline audit exports with externally held Ed25519 keys."""
+"""Create and verify offline audit exports with externally held signing keys."""
 
 import argparse
 import asyncio
@@ -14,7 +14,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from zentronic.core.config import get_settings
 from zentronic.infrastructure.database.engine import create_database_engine
 from zentronic.infrastructure.database.models_identity import AuditEvent
-from zentronic.subsystems.audit.checkpoint import create_signed_export, verify_signed_export
+from zentronic.subsystems.audit.checkpoint import (
+    AuditSignatureAlgorithm,
+    create_signed_export,
+    verify_signed_export,
+)
 
 
 def _atomic_write(path: Path, content: bytes) -> None:
@@ -63,11 +67,21 @@ async def _export(args: argparse.Namespace) -> None:
 
     """
     key_path = Path(args.private_key)
-    if key_path.is_symlink() or stat.S_IMODE(key_path.stat().st_mode) & 0o077:
+    if (
+        key_path.is_symlink()
+        or not key_path.is_file()
+        or stat.S_IMODE(key_path.stat().st_mode) & 0o077
+    ):
         raise ValueError(
             "Audit signing key must be a regular file with permissions 0600 or stricter"
         )
     settings = get_settings()
+    required = settings.crypto_profile == "pqc-beta"
+    algorithm: AuditSignatureAlgorithm = "ml-dsa-65" if required else "ed25519"
+    if args.algorithm is not None:
+        algorithm = args.algorithm
+    if required and algorithm != "ml-dsa-65":
+        raise ValueError("PQC-[beta] requires ML-DSA-65 audit exports")
     engine = create_database_engine(settings)
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     try:
@@ -79,7 +93,7 @@ async def _export(args: argparse.Namespace) -> None:
                     )
                 ).all()
             )
-        document = create_signed_export(events, key_path.read_bytes())
+        document = create_signed_export(events, key_path.read_bytes(), algorithm=algorithm)
         content = (json.dumps(document, sort_keys=True, indent=2) + "\n").encode("utf-8")
         _atomic_write(Path(args.output), content)
     finally:
@@ -99,7 +113,9 @@ def _verify(args: argparse.Namespace) -> None:
 
     """
     document = json.loads(Path(args.input).read_text(encoding="utf-8"))
-    valid, message = verify_signed_export(document, Path(args.public_key).read_bytes())
+    valid, message = verify_signed_export(
+        document, Path(args.public_key).read_bytes(), algorithm=args.algorithm
+    )
     print(message)
     if not valid:
         raise SystemExit(1)
@@ -112,10 +128,12 @@ def main() -> None:
     export_parser = subparsers.add_parser("export", help="create a signed full-chain export")
     export_parser.add_argument("--private-key", required=True)
     export_parser.add_argument("--output", required=True)
+    export_parser.add_argument("--algorithm", choices=("ed25519", "ml-dsa-65"))
     export_parser.set_defaults(handler=lambda args: asyncio.run(_export(args)))
     verify_parser = subparsers.add_parser("verify", help="verify an export offline")
     verify_parser.add_argument("--public-key", required=True)
     verify_parser.add_argument("--input", required=True)
+    verify_parser.add_argument("--algorithm", choices=("ed25519", "ml-dsa-65"), default="ed25519")
     verify_parser.set_defaults(handler=_verify)
     args = parser.parse_args()
     args.handler(args)
