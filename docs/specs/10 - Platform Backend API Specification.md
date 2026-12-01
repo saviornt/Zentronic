@@ -2468,7 +2468,7 @@ The initial implementation should remain a modular monolith with clearly separat
 
 ## 34. Foundational API security obligations
 
-Apply SEC-P01–P14 and Security section 30 upon ratification. Authenticate
+Apply SEC-P01–P19 and Security section 30 upon ratification. Authenticate
 principal, authorize tenant selector and resource/action at owning service.
 Enforce visibility on all query, mutation, stream and nested-reference paths.
 Bind delegated credentials to audience, execution and scope; reject revoked
@@ -2476,3 +2476,7 @@ or malformed credentials and prevent confused-deputy escalation. Remote
 transport requires authenticated TLS; designated PQC paths fail closed.
 Document local IPC trust and alternate listener restrictions. Test negative
 authorization, enumeration, replay and downgrade cases.
+
+Apply Security section 30.5 to any oversight access: require explicit scoped
+policy authorization, preserve ownership and tenant boundaries, audit privileged
+access and deny implicit delegation. Unsupported oversight paths fail closed.

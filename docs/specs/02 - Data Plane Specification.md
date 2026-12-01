@@ -1384,7 +1384,7 @@ The Data Plane is a foundational platform subsystem. Its resource identity, vers
 
 ## 27. Foundational isolation obligations
 
-Apply SEC-P01–P14 and Security section 30 upon ratification. Enforce ownership
+Apply SEC-P01–P19 and Security section 30 upon ratification. Enforce ownership
 and explicit grants on metadata, bytes, versions, signed URLs, exports, cache
 keys, vector retrieval, deduplication and deletion. Tenant-aware relationships
 MUST prevent cross-tenant references; account-private children inherit parent
@@ -1392,3 +1392,7 @@ visibility. Deduplication MUST NOT reveal another owner's content existence.
 Bind encryption context to ownership and resource identity; test substitution,
 revocation, namespace escape and tenant-scoped recovery. Future adapters
 must pass these gates before acceptance.
+
+Apply Security section 30.5 to any oversight access: require explicit scoped
+policy authorization, preserve ownership and tenant boundaries, audit privileged
+access and deny implicit delegation. Unsupported oversight paths fail closed.

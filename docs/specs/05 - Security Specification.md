@@ -1760,7 +1760,7 @@ The Phase 1 implementation is not considered to have delivered authentication me
 
 ## 30. Foundational security contracts (ratification candidate)
 
-The four pillars and SEC-P01–P14 in the Architecture Baseline govern all
+The four pillars and SEC-P01–P19 in the Architecture Baseline govern all
 deployment sizes and cryptographic profiles. The following requirements become
 normative upon approval and merge of this architecture amendment; they are not
 claims of implemented capability.
@@ -1773,7 +1773,8 @@ installation provisions one tenant and account without bypassing authorization.
 Resources MUST be classified as platform-owned, tenant-managed, account-private
 (default for ordinary user content), or explicitly shared. Workspace/project
 sharing is an explicit collaboration scope, not implicit tenant membership.
-Organization administration does not grant private-content access. Sharing
+Organization administration alone does not grant private-content access.
+Explicit oversight authority under section 30.5 may authorize such access. Sharing
 requires authorized, scoped, revocable grants; cross-tenant sharing is denied
 unless a separately ratified governed mechanism exists. Ambiguous legacy
 ownership MUST be resolved without exposing or destroying data.
@@ -1840,3 +1841,98 @@ classical dependencies.
 Apply the [security engineering and verification register](../development/SECURITY_VERIFICATION.md).
 Current implementation gaps remain tracked by #114 and #115; future subsystem
 controls are mandatory gates in their owning phases, not implemented features.
+
+### 30.5 Canonical identity, tenancy, ownership and governance
+
+Ownership, ordinary visibility, custody, administrative authority and oversight
+are independent attributes. Account-private means protected against unauthorized
+access, not immunity from legitimate governance. Authorized oversight does not
+transfer ownership or create an ordinary sharing grant. Tenant membership,
+tenant ownership, infrastructure administration and supervisory status alone
+MUST NOT authorize private-content access.
+
+Use RBAC for role permissions, ABAC for resource, purpose and environmental
+constraints, and ReBAC for verified membership, ownership and supervisory
+relationships. Security owns the combined decision; explicit denial wins.
+Relationships MUST be tenant-scoped, verified, revocable and lifecycle-managed.
+Global account identity MUST NOT expose resources in another membership.
+
+#### Role templates and authority
+
+Role templates are configurable within mandatory platform constraints, not
+a privilege inheritance hierarchy. Separate role assignment, policy editing,
+content inspection, evidence export, containment, retention and key custody.
+
+| Template | Default authority boundary |
+| --- | --- |
+| Platform administrator | Infrastructure and availability; no implicit content access |
+| Platform security administrator | Explicit platform security operations; no blanket tenant content access |
+| Tenant owner / administrator | Tenant governance or membership management; separately granted oversight |
+| Tenant security administrator | Scoped security monitoring and containment; content inspection requires explicit policy |
+| Investigator / compliance officer | Authorized case or standing scope, evidence access and retention as granted |
+| Auditor | Read-only authorized evidence; export is separate |
+| Workspace administrator | Explicit workspace membership and shared-resource management |
+| Parent / guardian | Verified dependent-account relationship and permitted supervision |
+| Standard / restricted user | Own and explicitly shared resources subject to policy |
+| Service / harness / execution | Distinct non-human identities with bounded operational authority |
+
+#### Oversight modes
+
+Standing oversight permits explicitly granted monitoring or content access
+without per-request human approval when policy allows. Investigation-scoped
+access binds authority to a case, purpose, target, actions and expiry.
+Relationship-based oversight binds authority to verified supervisory targets.
+Emergency break-glass requires explicit invocation, enhanced authentication,
+narrow scope, expiry and independent review. No mode bypasses tenant boundaries;
+any platform-level cross-tenant operation requires separate explicit authority.
+
+Classify oversight access independently: L0 operational metadata; L1 activity
+metadata; L2 security evidence; L3 ordinary content; L4 sensitive content;
+L5 credential material. These are access categories, not inherited clearance
+levels or replacements for existing data classification. Map existing resource
+classifications to applicable oversight permissions. Raw passwords, private
+keys and vault secrets are not ordinary oversight evidence; use metadata,
+revocation, rotation and brokered operations instead.
+
+Require purpose limitation, least privilege, applicable disclosure and privacy
+policy, step-up authentication for sensitive operations, and separation of
+duties for high-risk grants. Prevent self-approval and unauthorized self-grants.
+Record actor, target, purpose, policy version, case where applicable, scope,
+decision, accesses, exports and revocation in protected audit evidence without
+copying sensitive payloads into logs. Review standing grants and expire
+temporary grants; recheck authority before each protected effect. Preserve
+legal holds only under explicit authorized policy.
+
+Personal, family, team and enterprise governance templates configure the same
+policy engine; none disables isolation or auditing. Guardian access requires
+a verified relationship, applicable age and legal constraints, appropriate
+notice, and a defined transition/revocation lifecycle. Do not infer authority
+over other adults, unrelated dependents or other tenants. Do not enable
+unrestricted content monitoring by default. Organizational oversight applies
+only to authorized organizational resources, not independent personal tenants.
+
+Oversight permissions are non-delegable to autonomous executions by default.
+A separately authorized evidence-analysis execution may receive only bounded
+case-specific evidence access, never the investigator's general authority.
+Enforce redaction, egress and export constraints independently of model behavior.
+
+#### Governance-compatible custody
+
+Platform-managed envelope encryption is the initial custody model. Tenant-managed
+KMS is an optional future provider capability. Account-exclusive custody is a
+future option only where declared policy permits loss of administrative
+decryption and defines recovery limitations. Never silently escrow or weaken
+account-exclusive keys. Tenant policy may require recoverable custody for
+tenant-governed business records. Key unwrap and decryption require the same
+explicit resource and purpose authorization as content access; audit them.
+Infrastructure owners with root, database and key control remain a documented
+trust boundary; stronger protection requires independent custody or infrastructure.
+
+#### Implementation staging
+
+The current #115 increment MUST preserve private-by-default access and prevent
+implicit administrative bypass. Any implemented oversight path MUST satisfy
+SV-09; unsupported oversight is denied. Full case management, guardian lifecycle,
+governance templates and optional custody providers are staged capabilities,
+not prerequisites to claim basic isolation if absent and explicitly documented.
+Their owning implementation milestones require separate approval and verification.

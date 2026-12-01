@@ -1817,7 +1817,7 @@ controls. Implementation acceptance remains separate.
 | Pillar | Contract |
 | --- | --- |
 | Zero-trust architecture | Verify identity and authority for every protected operation; no implicit trust from location or membership. |
-| Hierarchical isolation | Enforce tenant, account, resource and execution boundaries with explicit sharing. |
+| Hierarchical isolation | Enforce tenant, account, resource and execution boundaries with explicit sharing and authorized oversight. |
 | Cryptographic agility | Version algorithms and keys, preserve recovery, and separate crypto policy from isolation topology. |
 | Adversarial agent containment | Externally enforce bounded, non-escalating execution authority; assume workloads can be compromised. |
 
@@ -1825,7 +1825,7 @@ controls. Implementation acceptance remains separate.
 | --- | --- |
 | SEC-P01 | Deny by default and fail securely. |
 | SEC-P02 | No implicit trust or inherited authority. |
-| SEC-P03 | Mandatory tenant and account isolation. |
+| SEC-P03 | Mandatory tenant and account isolation with explicitly authorized sharing and oversight. |
 | SEC-P04 | Least privilege and non-escalating delegation. |
 | SEC-P05 | Complete mediation of protected operations. |
 | SEC-P06 | Defense in depth and separation of duties. |
@@ -1837,6 +1837,11 @@ controls. Implementation acceptance remains separate.
 | SEC-P12 | Explicit trust boundaries and documented residual risks. |
 | SEC-P13 | Security verification before acceptance. |
 | SEC-P14 | Preserve platform and harness ownership boundaries. |
+| SEC-P15 | Separate administrative authority, ownership, visibility and custody. |
+| SEC-P16 | Scope oversight by role, relationship, resource and policy. |
+| SEC-P17 | Independently audit privileged oversight. |
+| SEC-P18 | Never implicitly delegate oversight to autonomous executions. |
+| SEC-P19 | Preserve declared governance policy through cryptographic custody. |
 
 A single-user deployment uses the same logical tenancy model as an enterprise.
 Pooled infrastructure is the initial strategy; bridged (dedicated components)
@@ -1847,3 +1852,8 @@ delegation; owning subsystems enforce them. Harnesses retain internal agent
 strategy and coordination. Managed runtime containment is distinct from
 unmanaged integration trust. See the Security Specification section 30 and
 the [verification register](../development/SECURITY_VERIFICATION.md).
+
+Account privacy permits explicitly authorized oversight under Security section
+30.5, never implicit administrator access. Personal, family, team and enterprise
+policies share one authorization architecture. Governance does not override
+mandatory tenant boundaries or workload containment.

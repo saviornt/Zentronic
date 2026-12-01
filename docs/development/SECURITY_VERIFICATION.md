@@ -34,6 +34,7 @@ does not independently validate current external publications.
 | SV-05 profiles | Both deployed profiles, authenticated transport, downgrade and bypass denial, independent interoperability, signature migration and recovery, measured overhead | #114 |
 | SV-06 containment | Host escape, unauthorized mounts, egress, tool access, budget and quarantine tests against actual managed runtime | Runtime phase |
 | SV-07 data and tools | Cache/vector namespace, malicious tool output, lateral invocation, secret brokerage and exfiltration tests | Owning subsystem phases |
+| SV-09 governance | Deny generic admin access; verify scoped standing/case/guardian grants, unrelated-account and cross-tenant denial, expiry/revocation, self-grant denial, export and key unwrap controls, audit integrity and agent non-inheritance | #115 for existing paths; later governance capabilities before acceptance |
 | SV-08 operations | Privileged access, audit integrity, redaction, backup/restore and documented residual risks | Current scope and #105 |
 
 For each gate record requirement IDs, owning service, tested SHA, deployment
@@ -54,3 +55,9 @@ subsystem may claim acceptance without its applicable gates.
 5. Obtain maintainer merge authorization, verify merged acceptance and update
    roadmap/issue evidence. Resume Checkpoint B only after applicable security
    gates are satisfied. Future runtime controls remain staged and mandatory.
+
+Governance tests MUST distinguish ordinary sharing from oversight, test positive
+and negative access for each supported role and relationship, and verify that
+unsupported oversight is denied. Include custody-policy compatibility and
+independent review of privileged evidence access. Do not mark future governance
+features implemented merely because their semantics are ratified.

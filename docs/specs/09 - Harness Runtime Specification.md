@@ -1468,7 +1468,7 @@ The implementation must pass the required unit, integration, architecture, secur
 
 ## 30. Adversarial workload containment obligations
 
-Apply SEC-P01–P14 and Security section 30 upon ratification. Managed runtimes
+Apply SEC-P01–P19 and Security section 30 upon ratification. Managed runtimes
 MUST enforce identity, bounded delegation, non-root execution, restricted mounts,
 system calls, resource limits, default-deny egress and brokered protected
 operations outside the workload. No host management socket or application
@@ -1477,3 +1477,7 @@ against workload risk; do not equate ordinary containers with hostile-code
 containment. Quarantine and termination must not depend on agent cooperation.
 Unmanaged integrations receive bounded platform authority, not claimed host
 containment. Preserve harness ownership of internal agent coordination.
+
+Apply Security section 30.5 to any oversight access: require explicit scoped
+policy authorization, preserve ownership and tenant boundaries, audit privileged
+access and deny implicit delegation. Unsupported oversight paths fail closed.

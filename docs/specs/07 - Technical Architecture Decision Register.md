@@ -1425,7 +1425,7 @@ The architecture must preserve the ability to evolve toward distributed executio
 after approval and merge. **Priority:** P0 for current foundation and Workflow
 surfaces; later-phase runtime and infrastructure capabilities remain staged.
 
-Extend TADR-032 and TADR-037 with mandatory account privacy, explicit sharing,
+Extend TADR-032 and TADR-037 with mandatory account privacy, explicit sharing and authorized oversight,
 tenant-aware constraints, restricted database roles and externally enforced
 non-escalating delegation. Retain pooled PostgreSQL initially; support future
 bridged and siloed routing without changing logical ownership. Reject implicit
@@ -1443,3 +1443,17 @@ section 30 before integration. Do not infer its acceptance from this decision.
 
 Validation: [security engineering and verification register](../development/SECURITY_VERIFICATION.md);
 issues #114 and #115; runtime and distributed controls in their owning phases.
+
+### TADR-040: Governance-aware account privacy
+
+**Status:** Proposed for ratification through this PR. **Priority:** P0 semantics;
+implementation staged by owning capability.
+
+Compose native RBAC/ABAC with verified relationship predicates (ReBAC).
+Reject both unrestricted administrator inheritance and absolute prohibition
+of authorized oversight. Use standing, case-scoped, relationship-based and
+emergency grants with independent audit and non-delegability by default.
+Platform-managed envelope custody is initial; optional tenant-managed and
+account-exclusive custody require separate validation. Preserve local-first
+operation without mandatory external relationship or policy engines.
+See Security section 30.5 and SV-09. No new provider dependency is selected.
