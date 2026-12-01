@@ -4,6 +4,7 @@ from functools import lru_cache
 import re
 from typing import Literal, Self
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,6 +54,9 @@ class Settings(BaseSettings):
         trusted_hosts: Accepted HTTP host patterns.
         metrics_enabled: Whether to register the metrics endpoint.
         metrics_auth_token: Optional confidential metrics bearer token.
+        worker_organization_id: Tenant owned by this task worker process.
+        worker_cross_tenant_dispatch: Explicit platform authority for global task claims.
+        outbox_organization_id: Tenant owned by this outbox process, or None for platform events.
         outbox_retention_days: Delivered and failed event retention interval.
         inbox_retention_days: Processed-event deduplication retention interval.
         otlp_endpoint: Optional trace exporter HTTP endpoint.
@@ -114,6 +118,9 @@ class Settings(BaseSettings):
     trusted_hosts: list[str] = Field(default_factory=list)
     metrics_enabled: bool = True
     metrics_auth_token: SecretStr | None = None
+    worker_organization_id: UUID | None = None
+    worker_cross_tenant_dispatch: bool = False
+    outbox_organization_id: UUID | None = None
     outbox_retention_days: int = Field(default=30, ge=7, le=3650)
     inbox_retention_days: int = Field(default=90, ge=7, le=3650)
     otlp_endpoint: str | None = None
@@ -187,6 +194,8 @@ class Settings(BaseSettings):
 
         """
 
+        if self.worker_organization_id is not None and self.worker_cross_tenant_dispatch:
+            raise ValueError("A task worker must select tenant scope or platform dispatch")
         parsed = urlsplit(self.database_url.get_secret_value())
         if parsed.scheme != "postgresql+asyncpg":
             raise ValueError("Database URL must use postgresql+asyncpg")

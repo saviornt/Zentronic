@@ -226,6 +226,8 @@ async def test_hard_killed_worker_is_recovered_by_replacement_process(tmp_path) 
             )
             task_id = task.id
 
+        env["ZENTRONIC_WORKER_ORGANIZATION_ID"] = str(organization.id)
+        env.pop("ZENTRONIC_WORKER_CROSS_TENANT_DISPATCH", None)
         supervisor = await asyncio.create_subprocess_exec(
             sys.executable,
             str(root / "scripts" / "reference_worker_supervisor.py"),
