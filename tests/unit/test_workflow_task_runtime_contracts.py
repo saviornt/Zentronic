@@ -16,11 +16,14 @@ from zentronic.subsystems.workflows.handlers import (
 
 
 class _Handler:
+    """Provide a minimal handler implementing the required runtime protocol."""
+
     async def validate(
         self,
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskValidationContext,
     ) -> None:
+        """Accept task validation without additional checks."""
         return None
 
     async def execute(
@@ -28,9 +31,11 @@ class _Handler:
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult:
+        """Return an empty successful output."""
         return WorkflowTaskResult(output_data={})
 
     async def cancel(self, task_execution_id: UUID) -> None:
+        """Accept cancellation without external work."""
         return None
 
     async def recover(
@@ -39,10 +44,12 @@ class _Handler:
         task_definition: WorkflowTaskDefinition,
         context: WorkflowTaskExecutionContext,
     ) -> WorkflowTaskResult | None:
+        """Return no recovered result."""
         return None
 
 
 def _context() -> WorkflowTaskExecutionContext:
+    """Build a fresh execution context with workflow execution scope."""
     return WorkflowTaskExecutionContext(
         execution_id=uuid4(),
         task_execution_id=uuid4(),
@@ -60,6 +67,7 @@ def _context() -> WorkflowTaskExecutionContext:
 
 
 def test_task_context_enforces_delegated_scopes_and_cooperative_cancellation() -> None:
+    """Enforce explicit scope delegation and propagate cooperative cancellation."""
     context = _context()
     context.require_scope("workflow:execute")
     with pytest.raises(PermissionError, match="lacks the required"):
@@ -71,6 +79,7 @@ def test_task_context_enforces_delegated_scopes_and_cooperative_cancellation() -
 
 
 def test_handler_registry_resolves_only_with_required_delegated_scopes() -> None:
+    """Resolve a handler only when its required scope is delegated."""
     registry = WorkflowTaskHandlerRegistry(handlers={})
     handler = _Handler()
     registry.register(
@@ -94,6 +103,7 @@ def test_handler_registry_resolves_only_with_required_delegated_scopes() -> None
 
 
 def test_handler_registry_rejects_invalid_scopes_duplicates_and_post_seal_changes() -> None:
+    """Reject malformed scopes, duplicate registrations and changes after sealing."""
     registry = WorkflowTaskHandlerRegistry(handlers={})
     with pytest.raises(ValueError, match="resource:action"):
         WorkflowTaskHandlerRegistration(

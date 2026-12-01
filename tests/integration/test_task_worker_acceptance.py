@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import signal
 from pathlib import Path
 import sys
 from datetime import UTC, datetime, timedelta
@@ -177,25 +178,22 @@ async def test_worker_shutdown_is_bounded_and_expired_lease_is_recovered() -> No
 
 @pytest.mark.asyncio
 async def test_hard_killed_worker_is_recovered_by_replacement_process(tmp_path) -> None:
-    """A SIGKILL leaves a durable lease that a new worker can recover and complete."""
+    """A supervisor backs off, restarts a killed worker, and recovers its durable lease."""
     engine = create_database_engine(get_settings())
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     marker = tmp_path / "worker-process"
-    first_worker_id = f"process-kill-{uuid4()}"
-    second_worker_id = f"replacement-{uuid4()}"
     root = Path(__file__).resolve().parents[2]
     handler_path = str(Path(__file__).resolve().parent)
     existing_pythonpath = os.environ.get("PYTHONPATH", "")
     env = {
         **os.environ,
         "ZENTRONIC_TASK_HANDLERS": "worker_process_handlers:build_handlers",
-        "ZENTRONIC_WORKER_ID": first_worker_id,
         "PYTHONPATH": os.pathsep.join(
             value for value in (handler_path, str(root), existing_pythonpath) if value
         ),
     }
-    first_process: asyncio.subprocess.Process | None = None
-    replacement_process: asyncio.subprocess.Process | None = None
+    env.pop("ZENTRONIC_WORKER_ID", None)
+    supervisor: asyncio.subprocess.Process | None = None
 
     async def wait_for_marker(
         path: Path, process: asyncio.subprocess.Process, timeout: float = 20
@@ -228,19 +226,23 @@ async def test_hard_killed_worker_is_recovered_by_replacement_process(tmp_path) 
             )
             task_id = task.id
 
-        first_process = await asyncio.create_subprocess_exec(
+        supervisor = await asyncio.create_subprocess_exec(
             sys.executable,
-            "-m",
-            "zentronic.worker_main",
+            str(root / "scripts" / "reference_worker_supervisor.py"),
             cwd=root,
             env=env,
-            stdout=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        await wait_for_marker(marker.with_suffix(".started"), first_process)
+        assert supervisor.stdout is not None
+        first_line = await asyncio.wait_for(supervisor.stdout.readline(), timeout=10)
+        first_pid = int(first_line.removeprefix(b"worker_pid="))
+        assert first_pid > 1
+        await wait_for_marker(marker.with_suffix(".started"), supervisor)
+        first_worker_id = marker.with_suffix(".started").read_text(encoding="utf-8")
 
-        first_process.kill()
-        await asyncio.wait_for(first_process.wait(), timeout=5)
+        killed_at = asyncio.get_running_loop().time()
+        os.kill(first_pid, signal.SIGKILL)
 
         assert task_id is not None
         async with factory() as session, session.begin():
@@ -251,17 +253,15 @@ async def test_hard_killed_worker_is_recovered_by_replacement_process(tmp_path) 
             task.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
             task.payload = {**task.payload, "mode": "complete"}
 
-        env["ZENTRONIC_WORKER_ID"] = second_worker_id
-        replacement_process = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-m",
-            "zentronic.worker_main",
-            cwd=root,
-            env=env,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        await wait_for_marker(marker.with_suffix(".completed"), replacement_process)
+        backoff = await asyncio.wait_for(supervisor.stdout.readline(), timeout=5)
+        assert backoff.strip() == b"worker_restart_delay_seconds=1"
+        second_line = await asyncio.wait_for(supervisor.stdout.readline(), timeout=5)
+        second_pid = int(second_line.removeprefix(b"worker_pid="))
+        assert second_pid != first_pid
+        assert asyncio.get_running_loop().time() - killed_at >= 0.9
+        await wait_for_marker(marker.with_suffix(".completed"), supervisor)
+        second_worker_id = marker.with_suffix(".completed").read_text(encoding="utf-8")
+        assert second_worker_id != first_worker_id
 
         completion_deadline = asyncio.get_running_loop().time() + 10
         while asyncio.get_running_loop().time() < completion_deadline:
@@ -293,13 +293,16 @@ async def test_hard_killed_worker_is_recovered_by_replacement_process(tmp_path) 
                 second_worker_id,
             ]
 
-        replacement_process.terminate()
-        await asyncio.wait_for(replacement_process.wait(), timeout=5)
+        async with factory() as session, session.begin():
+            assert not await PostgresTaskQueue().complete(
+                session, task_id=task_id, worker_id=first_worker_id
+            )
+        supervisor.terminate()
+        assert await asyncio.wait_for(supervisor.wait(), timeout=15) == 0
     finally:
-        for process in (first_process, replacement_process):
-            if process is not None and process.returncode is None:
-                process.kill()
-                await asyncio.wait_for(process.wait(), timeout=5)
+        if supervisor is not None and supervisor.returncode is None:
+            supervisor.terminate()
+            await asyncio.wait_for(supervisor.wait(), timeout=15)
         await engine.dispose()
 
 

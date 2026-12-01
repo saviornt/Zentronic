@@ -72,7 +72,20 @@ class LocalEncryptedSecrets:
 
     @staticmethod
     def ciphertext_key_id(ciphertext: bytes) -> str | None:
-        """Read the non-secret key identifier from a versioned envelope."""
+        """Read the non-secret key identifier from a versioned envelope.
+
+        This operation parses metadata; it does not authenticate the ciphertext.
+
+        Args:
+            ciphertext: Encoded secret envelope.
+
+        Returns:
+            The key identifier, or None if no versioned identifier is detected.
+
+        Raises:
+            ValueError: If a detected identifier is malformed.
+
+        """
         if not ciphertext.startswith(_ENVELOPE) or len(ciphertext) < len(_ENVELOPE) + 1:
             return None
         key_length = ciphertext[len(_ENVELOPE)]
@@ -88,14 +101,39 @@ class LocalEncryptedSecrets:
         return key_id
 
     def encrypt(self, secret: bytes, *, context: bytes) -> bytes:
-        """Return a versioned nonce-prefixed AES-GCM envelope."""
+        """Return a versioned nonce-prefixed AES-GCM envelope.
+
+        Args:
+            secret: Plaintext bytes to protect with the active key.
+            context: Associated data authenticated but not encrypted by AES-GCM.
+
+        Returns:
+            A versioned envelope containing key ID, nonce and authenticated ciphertext.
+
+        """
         nonce = os.urandom(12)
         key_id = self._key_id.encode("ascii")
         ciphertext = self._ciphers[self._key_id].encrypt(nonce, secret, context)
         return _ENVELOPE + bytes([len(key_id)]) + key_id + nonce + ciphertext
 
     def decrypt(self, ciphertext: bytes, *, context: bytes) -> bytes:
-        """Authenticate and decrypt; reject unknown key IDs and malformed envelopes."""
+        """Authenticate and decrypt the supplied ciphertext.
+
+        Versioned envelopes select the configured key by ID. Legacy ciphertext
+        uses the configured legacy key, or the active key if none is specified.
+
+        Args:
+            ciphertext: Versioned or legacy encrypted bytes.
+            context: Associated data that must match the encryption context.
+
+        Returns:
+            Authenticated plaintext bytes.
+
+        Raises:
+            ValueError: If the envelope is malformed, the key is unavailable,
+                or authentication fails.
+
+        """
         if ciphertext.startswith(_ENVELOPE):
             if len(ciphertext) < len(_ENVELOPE) + 1:
                 raise ValueError("Encrypted secret envelope is truncated")
@@ -127,5 +165,17 @@ class LocalEncryptedSecrets:
             raise ValueError("Secret authentication failed") from exc
 
     def reencrypt(self, ciphertext: bytes, *, context: bytes) -> bytes:
-        """Re-encrypt a value with the active key after authenticating its old envelope."""
+        """Reencrypt a value with the active key after authenticating its old envelope.
+
+        Args:
+            ciphertext: Existing encrypted bytes under an available key.
+            context: Original associated data, unchanged during rotation.
+
+        Returns:
+            A new authenticated envelope encrypted with the active key.
+
+        Raises:
+            ValueError: If the existing ciphertext cannot be authenticated or decrypted.
+
+        """
         return self.encrypt(self.decrypt(ciphertext, context=context), context=context)

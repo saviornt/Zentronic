@@ -38,7 +38,26 @@ async def create_service_identity(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str | list[str]]:
-    """Create a service principal and return its client secret once."""
+    """Create a service principal and return its client secret once.
+
+    Require browser authentication, CSRF, creation permission and requested scope
+    permissions. Commit digest-only credential and audit.
+
+    Args:
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Identity identifier, client identifier, one-time plaintext secret and normalized
+        scopes.
+
+    Raises:
+        HTTPException: 401, 403, 422 or 503 for authentication, authorization, invalid input
+            or unavailable signing.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -76,7 +95,23 @@ async def list_service_identities(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> list[dict[str, str | bool]]:
-    """List service identities in the caller's organization without credentials."""
+    """List service identities in the caller's organization without credentials.
+
+    Require browser authentication and read permission; include revoked identities but no
+    credentials.
+
+    Args:
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Identity metadata and revocation status.
+
+    Raises:
+        HTTPException: 401 or 403 for authentication or authorization failure.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     principal = Principal(context.user.id, organization_id)
@@ -105,7 +140,26 @@ async def rotate_service_credential(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> dict[str, str]:
-    """Revoke existing credentials and return the replacement secret once."""
+    """Revoke existing credentials and return the replacement secret once.
+
+    Require browser authentication, CSRF and rotation permission. Commit replacement and old
+    credential revocation; existing JWTs are not individually revoked.
+
+    Args:
+        service_identity_id: Organization service identity identifier.
+        payload: Validated request body.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Returns:
+        Replacement client identifier and plaintext secret.
+
+    Raises:
+        HTTPException: 401, 403, 404, 409 or 503 for authentication, authorization, missing
+            identity, invalid rotation or unavailable signing.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)
@@ -140,7 +194,22 @@ async def revoke_service_identity(
     session: AsyncSession = Depends(get_database_session),
     organization_id: UUID = Header(alias="X-Organization-ID"),
 ) -> None:
-    """Revoke a service principal and all of its credentials."""
+    """Revoke a service principal and all of its credentials.
+
+    Require browser authentication, CSRF and revoke permission; commit identity and
+    credential revocation.
+
+    Args:
+        service_identity_id: Organization service identity identifier.
+        request: Incoming request carrying authentication and correlation context.
+        session: Request-scoped database session; the route owns transaction boundaries.
+        organization_id: Organization selected by the X-Organization-ID header.
+
+    Raises:
+        HTTPException: 401, 403 or 404 for authentication, authorization or missing
+            identity.
+
+    """
     container = get_container(request)
     context = await resolve_session(request, session)
     require_csrf(request, context)

@@ -35,7 +35,25 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def application_lifespan(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
-    """Initialize mandatory services and release acquired resources on failure."""
+    """Initialize mandatory services and release acquired resources on failure.
+
+    Own the database engine, subsystem lifecycle and tracing shutdown. Mark the
+    container ready only after subsystem startup; clear readiness before stopping
+    modules. Dispose the engine even when subsystem or telemetry cleanup fails.
+
+    Args:
+        app: FastAPI application receiving the process-scoped container.
+        settings: Validated application configuration.
+
+    Yields:
+        Control to the application after successful startup.
+
+    Raises:
+        ValueError: If production encryption is unavailable or configuration is invalid.
+        BaseExceptionGroup: If subsystem startup and rollback both fail, or shutdown
+            encounters subsystem errors.
+
+    """
 
     engine = create_database_engine(settings)
     registry = SubsystemRegistry([ArtifactStorageSubsystem()])

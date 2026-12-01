@@ -26,7 +26,20 @@ from zentronic.subsystems.tasks.service import TaskSubmissionService
 
 @dataclass(slots=True)
 class ApplicationContainer:
-    """Own process-scoped infrastructure and subsystem services."""
+    """Own process-scoped infrastructure and subsystem services.
+
+    The application lifespan constructs the container and disposes its engine.
+    Optional cryptographic services are unavailable when their required keys
+    are not configured. Request handlers obtain sessions from the factory.
+
+    Attributes:
+        secrets: Configured encryption adapter, if available.
+        token_policy: JWT policy, if signing configuration is available.
+        secret_service: Secret application service, if encryption is available.
+        mfa: MFA service, if encryption is available.
+        ready: True only after startup completes and until shutdown begins.
+
+    """
 
     settings: Settings
     database_engine: AsyncEngine

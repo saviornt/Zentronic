@@ -11,7 +11,14 @@ from zentronic.infrastructure.database.base import Base
 
 
 class Organization(Base):
-    """Logical ownership boundary for platform resources."""
+    """Logical ownership boundary for platform resources.
+
+    Attributes:
+        id: Organization identifier used for resource scoping.
+        name: Organization display name.
+        created_at: Record creation timestamp.
+
+    """
 
     __tablename__ = "organizations"
 
@@ -23,7 +30,16 @@ class Organization(Base):
 
 
 class User(Base):
-    """Local human identity; password hashes only, never plaintext credentials."""
+    """Local human identity; password hashes only, never plaintext credentials.
+
+    Attributes:
+        id: Human account identifier.
+        email: Unique registered email address.
+        password_hash: Encoded password hash; never expose in API projections.
+        is_active: Whether the account is enabled.
+        created_at: Account creation timestamp.
+
+    """
 
     __tablename__ = "users"
 
@@ -37,7 +53,18 @@ class User(Base):
 
 
 class Membership(Base):
-    """Organization membership with an explicit coarse-grained role."""
+    """Organization membership with an explicit coarse-grained role.
+
+    Membership alone does not confer all resource permissions. The authorization
+    subsystem evaluates assigned roles and direct grants separately.
+
+    Attributes:
+        id: Membership identifier.
+        organization_id: Organization joined by the account.
+        user_id: Member account identifier.
+        role: Coarse-grained membership role.
+
+    """
 
     __tablename__ = "organization_memberships"
     __table_args__ = (
@@ -55,7 +82,21 @@ class Membership(Base):
 
 
 class AuthSession(Base):
-    """Revocable, expiring opaque session-token digest."""
+    """Revocable, expiring opaque session-token digest.
+
+    Attributes:
+        id: Session record identifier.
+        user_id: Account owning the session.
+        token_digest: Digest of the opaque bearer token.
+        expires_at: Absolute session expiration.
+        idle_expires_at: Inactivity expiration, when recorded.
+        last_seen_at: Latest recorded session use.
+        csrf_digest: Digest of the session-bound CSRF secret.
+        mfa_verified: Whether the session satisfies MFA assurance.
+        revoked_at: Revocation timestamp, if revoked.
+        created_at: Session creation timestamp.
+
+    """
 
     __tablename__ = "authentication_sessions"
 
@@ -76,7 +117,24 @@ class AuthSession(Base):
 
 
 class AuditEvent(Base):
-    """Append-oriented security audit record with minimal sensitive context."""
+    """Append-oriented security audit record with minimal sensitive context.
+
+    The audit service maintains the hash chain. Optional organization and
+    principal identifiers are retained as audit context, not foreign keys.
+
+    Attributes:
+        id: Audit event identifier.
+        organization_id: Optional tenant context.
+        principal_id: Optional acting principal identifier.
+        action: Canonical audited operation.
+        outcome: Recorded operation result.
+        request_id: Optional request correlation identifier.
+        detail: Optional sanitized audit detail.
+        previous_hash: Previous event hash or genesis marker.
+        event_hash: Unique digest of the canonical event.
+        created_at: Event creation timestamp.
+
+    """
 
     __tablename__ = "security_audit_events"
 

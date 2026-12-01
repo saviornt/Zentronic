@@ -15,7 +15,21 @@ from zentronic.infrastructure.events.outbox import EventTransport, OutboxDispatc
 
 
 def _load_transport() -> EventTransport:
-    """Load an operator-trusted transport factory from module:attribute configuration."""
+    """Load an operator-trusted transport factory from module:attribute configuration.
+
+    Default to the configured SMTP delivery adapter. The factory executes trusted
+    deployment code and must return a transport with an asynchronous publish method.
+
+    Returns:
+        Configured event transport. Only publish callability is checked here.
+
+    Raises:
+        RuntimeError: If the factory target is malformed.
+        TypeError: If the returned transport has no callable publish method.
+        ImportError: If the configured module cannot be imported.
+        AttributeError: If the configured attribute is missing.
+
+    """
     target = os.environ.get(
         "ZENTRONIC_EVENT_TRANSPORT_FACTORY",
         "zentronic.infrastructure.email.outbox:build_transport",
@@ -48,7 +62,7 @@ async def _run() -> None:
 
 
 def main() -> None:
-    """Console entrypoint."""
+    """Run the supervised outbox dispatcher in a dedicated asyncio event loop."""
     asyncio.run(_run())
 
 

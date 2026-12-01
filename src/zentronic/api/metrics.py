@@ -1,4 +1,4 @@
-"""Authenticated Prometheus scrape endpoint."""
+"""Prometheus scrape endpoint with configurable bearer authentication."""
 
 import hmac
 
@@ -8,7 +8,21 @@ from starlette.responses import Response
 
 
 async def metrics_endpoint(request: Request) -> Response:
-    """Expose process metrics only to callers holding the configured bearer token."""
+    """Expose process metrics using the configured scrape authentication policy.
+
+    Require a matching bearer credential when a token is configured. Without a
+    configured token, this endpoint performs no credential check.
+
+    Args:
+        request: Incoming scrape request with application settings and headers.
+
+    Returns:
+        Prometheus exposition response with no-store and nosniff headers.
+
+    Raises:
+        HTTPException: If a configured bearer credential is missing or invalid.
+
+    """
     settings = request.app.state.settings
     if settings.metrics_auth_token is not None:
         authorization = request.headers.get("authorization", "")

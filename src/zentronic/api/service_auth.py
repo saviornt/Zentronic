@@ -17,7 +17,21 @@ async def resolve_service_principal(
     *,
     required_scope: str,
 ) -> ServicePrincipal:
-    """Verify a scoped JWT through the owning service-identity application service."""
+    """Verify a scoped JWT through the owning service-identity application service.
+
+    Args:
+        request: Incoming request containing the bearer credential.
+        session: Caller-owned database session for active identity lookup.
+        required_scope: Scope required for the protected operation.
+
+    Returns:
+        Active service principal resolved from persisted identity and token scopes.
+
+    Raises:
+        HTTPException: If token validation is unavailable, credentials are invalid,
+            or the required scope is absent.
+
+    """
     container = get_container(request)
     if container.token_policy is None:
         raise HTTPException(status_code=503, detail="Service token validation is unavailable")

@@ -56,7 +56,18 @@ class SMTPEmailSender:
         self._timeout = timeout_seconds
 
     async def send(self, *, recipient: str, subject: str, body: str) -> None:
-        """Deliver a text-only message without blocking the API event loop."""
+        """Deliver a text-only message without blocking the API event loop.
+
+        Args:
+            recipient: Destination email address.
+            subject: Message subject.
+            body: Plaintext message body; may contain a one-time credential.
+
+        Raises:
+            OSError: If connection or socket operations fail.
+            smtplib.SMTPException: If SMTP delivery fails.
+
+        """
         await asyncio.to_thread(self._send_sync, recipient=recipient, subject=subject, body=body)
 
     def _send_sync(self, *, recipient: str, subject: str, body: str) -> None:

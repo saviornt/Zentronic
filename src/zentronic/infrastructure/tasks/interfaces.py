@@ -34,6 +34,9 @@ class TaskQueue(Protocol):
     ) -> TaskRecord:
         """Submit an organization-scoped task, reusing matching idempotent submissions.
 
+        Idempotency is scoped to the organization. Reject conflicting submissions
+        that reuse a key with different request data.
+
         Args:
             session: Active session in the caller's submission transaction.
             organization_id: Organization that owns the new task.
@@ -48,6 +51,9 @@ class TaskQueue(Protocol):
 
         Returns:
             The persisted task or the matching record from an earlier submission.
+
+        Raises:
+            ValueError: If submission data is invalid or idempotency conflicts.
 
         """
 
@@ -75,7 +81,9 @@ class TaskQueue(Protocol):
         organization_id: UUID | None = None,
         task_types: tuple[str, ...] | None = None,
     ) -> TaskRecord | None:
-        """Lease one due task within the optional organization and task-type filters.
+        """Lease one due platform task within optional organization and task-type filters.
+
+        Claiming increments attempts. An empty task-type filter claims nothing.
 
         Args:
             session: Active session in the caller's claim transaction.
@@ -87,25 +95,82 @@ class TaskQueue(Protocol):
         Returns:
             The claimed task, or None when no eligible task is available.
 
+        Raises:
+            ValueError: If the worker, lease duration or task-type filter is invalid.
+
         """
 
     async def recover_expired(
         self, session: AsyncSession, *, organization_id: UUID | None = None
     ) -> int:
-        """Recover expired leases and return the number of tasks processed."""
+        """Recover expired leases and return the number processed.
+
+        Cancellation and exhausted attempt limits determine terminal outcomes;
+        otherwise eligible expired tasks can be requeued.
+
+        The caller commits or rolls back the recovery transaction.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            organization_id: Optional organization filter; None spans organizations.
+
+        Returns:
+            Number of recovered tasks.
+
+        """
 
     async def cancellation_requested(
         self, session: AsyncSession, *, task_id: UUID, worker_id: str
     ) -> bool:
-        """Check whether cancellation was requested for the worker's leased task."""
+        """Check cancellation intent for a leased task.
+
+        This check does not establish that the lease is unexpired.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+
+        Returns:
+            True if the matching leased task has a cancellation request.
+
+        """
 
     async def renew(
         self, session: AsyncSession, *, task_id: UUID, worker_id: str, lease_seconds: int = 60
     ) -> bool:
-        """Extend a live lease and return whether the worker still owned it."""
+        """Extend a currently owned, unexpired lease.
+
+        Cancellation prevents renewal.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+            lease_seconds: Requested lease duration in seconds.
+
+        Returns:
+            True if the lease was renewed.
+
+        Raises:
+            ValueError: If the requested lease duration is invalid.
+
+        """
 
     async def complete(self, session: AsyncSession, *, task_id: UUID, worker_id: str) -> bool:
-        """Complete the task and return whether the worker still held a live lease."""
+        """Settle a task under a live worker lease.
+
+        A pending cancellation takes precedence over successful completion.
+
+        Args:
+            session: Active session in the caller-owned transaction.
+            task_id: Identifier of the task.
+            worker_id: Identity of the worker recorded on the lease.
+
+        Returns:
+            True if the task was settled; False if the lease was lost.
+
+        """
 
     async def fail(
         self,
@@ -118,6 +183,9 @@ class TaskQueue(Protocol):
     ) -> bool:
         """Record an attempt failure and return whether the leased task was updated.
 
+        Require a live owned lease. Cancellation takes precedence; exhausted
+        attempts and permanent execution errors settle terminally.
+
         Args:
             session: Active session in the caller's transaction.
             task_id: Task whose execution attempt failed.
@@ -127,5 +195,8 @@ class TaskQueue(Protocol):
 
         Returns:
             Whether the current lease was valid and the outcome was recorded.
+
+        Raises:
+            ValueError: If the error code or retry delay is invalid.
 
         """

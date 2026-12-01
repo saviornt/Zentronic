@@ -2,7 +2,9 @@
 
 This checklist covers deployment-owned verification that cannot be proven by repository CI alone. The Phase 1 implementation PR stack supplies the corresponding code and automated acceptance tests; this checklist must be completed for each production environment before production use.
 
-Record completion in the [Milestones Task List](../development/Milestones%20Task%20List.md#phase-1-deployment-acceptance--per-environment).
+[#105](https://github.com/saviornt/Zentronic/issues/105) owns this checklist, including deployment configuration, security controls, validation, recovery evidence, and operational approval. Keep it open until actual target-environment evidence is available and approval is recorded. It does not block Phase 2 or later development unless a specific technical or security dependency requires it.
+
+[#55](https://github.com/saviornt/Zentronic/issues/55) tracks repository implementation and reproducible [reference deployment acceptance](REFERENCE_DEPLOYMENT_ACCEPTANCE.md). Record target-environment completion in the [Milestones Task List](../development/Milestones%20Task%20List.md#phase-1-deployment-acceptance--per-environment).
 
 ## 1. Database backup and recovery
 

@@ -49,7 +49,14 @@ class SecretService:
         authorization: PersistentAuthorizationService,
         audit: AuditService,
     ) -> None:
-        """Bind encryption, authorization, and auditing for organization secrets."""
+        """Bind encryption, authorization, and auditing for organization secrets.
+
+        Args:
+            encryption: Provider configured with active and required historical keys.
+            authorization: Service enforcing organization-scoped secret permissions.
+            audit: Audit writer participating in secret transactions.
+
+        """
 
         self._encryption = encryption
         self._authorization = authorization

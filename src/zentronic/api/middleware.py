@@ -30,6 +30,10 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
         Returns:
             The downstream response with correlation and applicable API security headers.
 
+        Raises:
+            Exception: If downstream processing fails; the exception is propagated
+                after recording failure telemetry.
+
         """
 
         request_id = str(uuid4())

@@ -30,10 +30,10 @@ class FilesystemStorage:
         self._max_artifact_bytes = max_artifact_bytes
 
     def _path(self, key: str) -> Path:
-        """Resolve only canonical UUID artifact identifiers.
+        """Normalize a UUID artifact identifier to a path beneath the private root.
 
         Args:
-            key: Canonical UUID string identifying the artifact.
+            key: UUID string identifying the artifact.
 
         Returns:
             The artifact path beneath the configured private storage root.
@@ -54,15 +54,16 @@ class FilesystemStorage:
         """Atomically persist bytes and return their SHA-256 digest.
 
         Args:
-            key: Canonical UUID string identifying the new artifact.
+            key: UUID string identifying the new artifact.
             content: Complete artifact payload.
 
         Returns:
             Lowercase SHA-256 digest of the persisted content.
 
         Raises:
-            ValueError: If the payload exceeds the configured artifact-size limit.
+            ValueError: If the key is invalid or the payload exceeds the size limit.
             FileExistsError: If an artifact already exists for the identifier.
+            OSError: If storage writes, linking or synchronization fail.
         """
         if len(content) > self._max_artifact_bytes:
             raise ValueError("Artifact exceeds configured size limit")
@@ -104,7 +105,7 @@ class FilesystemStorage:
         """Stream an artifact to an atomic temporary file with a hard size limit.
 
         Args:
-            key: Canonical UUID string identifying the new artifact.
+            key: UUID string identifying the new artifact.
             chunks: Asynchronous iterable yielding byte chunks.
 
         Returns:
@@ -112,8 +113,9 @@ class FilesystemStorage:
 
         Raises:
             TypeError: If the stream yields a value other than bytes.
-            ValueError: If the payload exceeds the configured artifact-size limit.
+            ValueError: If the key is invalid or the payload exceeds the size limit.
             FileExistsError: If an artifact already exists for the identifier.
+            OSError: If storage writes, linking or synchronization fail.
         """
         path = self._path(key)
         temporary = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
@@ -159,14 +161,14 @@ class FilesystemStorage:
         """Yield bounded chunks without following a final-component symlink.
 
         Args:
-            key: Canonical UUID string identifying the artifact.
+            key: UUID string identifying the artifact.
             chunk_size: Number of bytes requested per read.
 
         Yields:
             Byte chunks read from the artifact.
 
         Raises:
-            ValueError: If the chunk size is outside the supported range.
+            ValueError: If the key is invalid or the chunk size is outside 4 KiB–8 MiB.
             FileNotFoundError: If the artifact does not exist.
             OSError: If the artifact cannot be opened or read safely.
         """
@@ -186,10 +188,15 @@ class FilesystemStorage:
         """Read an artifact into memory; use get_stream for large objects.
 
         Args:
-            key: Canonical UUID string identifying the artifact.
+            key: UUID string identifying the artifact.
 
         Returns:
             Complete artifact content.
+
+        Raises:
+            ValueError: If the key is invalid.
+            FileNotFoundError: If the object is absent.
+            OSError: If the object cannot be opened or read safely.
         """
         return b"".join([chunk async for chunk in self.get_stream(key)])
 
@@ -197,15 +204,19 @@ class FilesystemStorage:
         """Delete an artifact if present.
 
         Args:
-            key: Canonical UUID string identifying the artifact.
+            key: UUID string identifying the artifact.
+
+        Raises:
+            ValueError: If the key is invalid.
+            OSError: If removal fails for a reason other than a missing object.
         """
         await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
 
     async def health_check(self) -> bool:
-        """Check that the storage root is a writable directory without creating data.
+        """Check that the storage root is accessible without creating data.
 
         Returns:
-            True when the root is a writable, searchable directory; otherwise False.
+            True for a non-symlink directory with read, write and search access.
         """
 
         def check() -> bool:
@@ -219,10 +230,13 @@ class FilesystemStorage:
         """Check whether an artifact exists as a regular file.
 
         Args:
-            key: Canonical UUID string identifying the artifact.
+            key: UUID string identifying the artifact.
 
         Returns:
             True when the artifact exists as a regular non-symlink file.
+
+        Raises:
+            ValueError: If the key is invalid.
         """
         path = self._path(key)
         return await asyncio.to_thread(lambda: path.is_file() and not path.is_symlink())

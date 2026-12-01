@@ -6,7 +6,7 @@ Zentronic is a specification-driven project for an extensible platform that enab
 
 The platform is designed around independently deployable components—including harnesses, agents, MCP servers, skills, workflows, connectors, models, evaluators, and data packages—coordinated through shared platform services and governed execution environments.
 
-> **Project status:** This repository currently documents the platform's architecture and proposed implementation. The specifications describe intended behavior and technical direction; they should not be interpreted as proof that the corresponding features have already been implemented or released.
+> **Project status:** Phase 1 platform foundation repository implementation has been accepted; further foundation closeout and Phase 2 development are underway. The repository contains a runnable Python backend, migrations, and automated tests. This is not production deployment approval or evidence that all specified capabilities are implemented or released. See the [Milestones Task List](docs/development/Milestones%20Task%20List.md) for verified acceptance status.
 
 ## Vision
 
@@ -112,8 +112,8 @@ The following development commands are exercised by the repository's CI workflow
 
 ```bash
 uv sync --locked --extra dev --extra docs
-uv run --locked ruff format --check src migrations tests
-uv run --locked ruff check src migrations tests
+uv run --locked ruff format --check src migrations tests scripts docs/api/conf.py
+uv run --locked ruff check src migrations tests scripts docs/api/conf.py
 uv run --locked mypy src migrations
 uv run --locked pytest -q
 uv run --locked alembic upgrade head

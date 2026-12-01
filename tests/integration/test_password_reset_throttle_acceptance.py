@@ -52,7 +52,8 @@ async def test_password_reset_expiry_and_request_throttle_boundary(tmp_path) -> 
         secrets_master_key=SecretStr(
             base64.urlsafe_b64encode(b"zentronic-test-encryption-key!!!").decode("ascii")
         ),
-        auth_throttle_key=SecretStr("test-throttle-key-with-more-than-32-bytes"),
+        # Isolate persisted throttle identifiers from other test applications.
+        auth_throttle_key=SecretStr(f"test-throttle-{uuid4().hex}"),
         auth_failure_limit=3,
         metrics_enabled=False,
     )
@@ -60,7 +61,7 @@ async def test_password_reset_expiry_and_request_throttle_boundary(tmp_path) -> 
     email = f"password-reset-throttle-{uuid4()}@example.test"
     old_password = "Old-Correct-Horse-Battery-2026!"  # noqa: S105 - deterministic test credential
     new_password = "New-Correct-Horse-Battery-2026!"  # noqa: S105 - deterministic test credential
-    client_ip = f"198.51.100.{(uuid4().int % 254) + 1}"
+    client_ip = "198.51.100.42"
 
     async with app.router.lifespan_context(app):
         container = app.state.container

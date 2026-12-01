@@ -514,6 +514,15 @@ class WorkflowExecutionCoordinator:
     def _has_cancellation_request(
         execution: WorkflowExecutionRecord, queue_task: TaskWorkerClaimProjection
     ) -> bool:
+        """Require both durable Workflow and queue cancellation requests.
+
+        Args:
+            execution: Locked Workflow execution record.
+            queue_task: Verified queue claim for the linked delivery.
+
+        Returns:
+            True if the execution is cancelling and both requests are recorded.
+        """
         return (
             execution.status == WorkflowExecutionStatus.CANCELLING.value
             and execution.cancel_requested_at is not None
@@ -771,6 +780,8 @@ class WorkflowExecutionCoordinator:
             AuthorizationDenied: If the queue claim or initiating principal is invalid.
             ValueError: If the error code is empty or exceeds the supported length.
             WorkflowExecutionTransitionError: If the task attempt cannot fail from its state.
+            WorkflowTaskCancellationNotRequested: If cancellation is acknowledged without
+                both durable requests.
 
         """
         if not error_code or len(error_code) > 100:

@@ -17,7 +17,13 @@ from zentronic.infrastructure.security.passwords import hash_password, verify_pa
 
 @dataclass(frozen=True, slots=True)
 class IdentityUserProjection:
-    """Safe user identity fields required by API adapters."""
+    """Safe user identity fields required by API adapters.
+
+    Attributes:
+        id: Authenticated account identifier.
+        email: Registered account email.
+
+    """
 
     id: UUID
     email: str
@@ -25,7 +31,14 @@ class IdentityUserProjection:
 
 @dataclass(frozen=True, slots=True)
 class SessionRecordProjection:
-    """Non-secret browser session fields required by CSRF and assurance checks."""
+    """Non-bearer browser session fields required by CSRF and assurance checks.
+
+    Attributes:
+        id: Session record identifier.
+        csrf_digest: Stored digest used for session-bound CSRF verification.
+        mfa_verified: Recorded MFA assurance flag.
+
+    """
 
     id: UUID
     csrf_digest: str | None
@@ -34,7 +47,13 @@ class SessionRecordProjection:
 
 @dataclass(frozen=True, slots=True)
 class ResolvedSessionProjection:
-    """Validated user and session projection without ORM persistence entities."""
+    """Validated user and session projection without ORM persistence entities.
+
+    Attributes:
+        record: Session metadata used by authentication dependencies.
+        user: Identity of the authenticated account.
+
+    """
 
     record: SessionRecordProjection
     user: IdentityUserProjection
@@ -42,7 +61,13 @@ class ResolvedSessionProjection:
 
 @dataclass(frozen=True, slots=True)
 class AuthenticationFlags:
-    """Current privileged-role and MFA enrollment requirements."""
+    """Current privileged-role and MFA enrollment requirements.
+
+    Attributes:
+        is_admin: Whether any membership has a privileged administrator role.
+        has_confirmed_mfa: Whether the account has a confirmed TOTP factor.
+
+    """
 
     is_admin: bool
     has_confirmed_mfa: bool
@@ -50,7 +75,15 @@ class AuthenticationFlags:
 
 @dataclass(frozen=True, slots=True)
 class SessionListingProjection:
-    """Safe active-session metadata for the account session-management API."""
+    """Safe active-session metadata for the account session-management API.
+
+    Attributes:
+        id: Session record identifier.
+        created_at: Session creation timestamp.
+        last_seen_at: Most recent recorded activity, if any.
+        expires_at: Absolute expiration timestamp.
+
+    """
 
     id: UUID
     created_at: datetime
@@ -59,7 +92,13 @@ class SessionListingProjection:
 
 
 class IdentityService:
-    """Provide local identity without coupling authentication to authorization."""
+    """Provide local identity without coupling authentication to authorization.
+
+    Callers own authorization and transaction boundaries. Authentication and
+    session operations may update persistence and return sensitive bearer
+    material that must not be logged.
+
+    """
 
     def __init__(
         self,
@@ -67,7 +106,16 @@ class IdentityService:
         idle_timeout: timedelta = timedelta(minutes=30),
         absolute_timeout: timedelta = timedelta(hours=8),
     ) -> None:
-        """Configure positive idle and absolute session timeouts, with idle below absolute."""
+        """Configure positive idle and absolute session timeouts, with idle below absolute.
+
+        Args:
+            idle_timeout: Inactivity interval used for session creation and refresh.
+            absolute_timeout: Maximum lifetime of a newly issued session.
+
+        Raises:
+            ValueError: If the idle timeout is nonpositive or not less than the absolute timeout.
+
+        """
 
         if idle_timeout <= timedelta(0) or absolute_timeout <= idle_timeout:
             raise ValueError("Session timeouts must be positive and idle < absolute")
@@ -82,7 +130,7 @@ class IdentityService:
         user_id: UUID,
         organization_id: UUID,
     ) -> UUID | None:
-        """Resolve an active organization membership through the identity owner.
+        """Resolve an organization membership through the identity owner.
 
         Args:
             session: Active database session.
@@ -291,7 +339,7 @@ class IdentityService:
     async def revoke_session_by_id(
         self, session: AsyncSession, *, user_id: UUID, session_id: UUID
     ) -> bool:
-        """Revoke one active session only when it belongs to the authenticated user.
+        """Revoke one unrevoked session only when it belongs to the authenticated user.
 
         Args:
             session: Active database session.
@@ -299,7 +347,7 @@ class IdentityService:
             session_id: Session identifier to revoke.
 
         Returns:
-            True when an active session was revoked; otherwise False.
+            True when an unrevoked session was revoked; otherwise False.
         """
         result = await session.execute(
             update(AuthSession)
@@ -325,7 +373,7 @@ class IdentityService:
             The newly persisted user entity.
 
         Raises:
-            ValueError: If the email address is malformed or exceeds the supported length.
+            ValueError: If the email is malformed or too long, or password length is invalid.
         """
         normalized = email.strip().casefold()
         if "@" not in normalized or len(normalized) > 320:
@@ -448,7 +496,7 @@ class IdentityService:
             token: Raw opaque session bearer token to revoke.
 
         Returns:
-            True when an active session was revoked; otherwise False.
+            True when an unrevoked session was revoked; otherwise False.
         """
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         result = await session.execute(
@@ -463,11 +511,11 @@ class IdentityService:
         return result.scalar_one_or_none() is not None
 
     async def revoke_all_sessions(self, session: AsyncSession, *, user_id: UUID) -> int:
-        """Revoke every active session for a user, including sessions on other devices.
+        """Revoke every unrevoked session for a user, including sessions on other devices.
 
         Args:
             session: Active database session.
-            user_id: Account whose active sessions are revoked.
+            user_id: Account whose unrevoked sessions are revoked.
 
         Returns:
             The number of sessions revoked.
@@ -483,7 +531,7 @@ class IdentityService:
     async def revoke_other_sessions(
         self, session: AsyncSession, *, user_id: UUID, current_token: str
     ) -> int:
-        """Revoke every active session except the session being rotated.
+        """Revoke every unrevoked session except the session being rotated.
 
         Args:
             session: Active database session.
@@ -510,6 +558,9 @@ class IdentityService:
         self, session: AsyncSession, *, token: str, csrf_token: str, mfa_verified: bool
     ) -> str | None:
         """Revoke the old session and issue a replacement in the same transaction.
+
+        Lock the current unrevoked, unexpired session. Preserve absolute expiration
+        and refresh idle expiration without exceeding that deadline.
 
         Args:
             session: Active database session.
