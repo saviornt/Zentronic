@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from zentronic.infrastructure.database.models import TaskAttempt, TaskRecord
 from zentronic.infrastructure.database.models_security import HarnessIdentity
+from zentronic.infrastructure.database.tenant_scope import bind_tenant_scope
 
 _SENSITIVE_KEYS = {
     "password",
@@ -270,6 +271,7 @@ class PostgresTaskQueue:
             harness_id = UUID(raw_id)
         except ValueError:
             return False
+        await bind_tenant_scope(session, organization_id)
         return (
             await session.scalar(
                 select(HarnessIdentity.id).where(
